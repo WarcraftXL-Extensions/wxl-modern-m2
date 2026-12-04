@@ -3,6 +3,8 @@
 
 #include "diagnostics/RibbonTrace.hpp"
 
+#include "render/DiagnosticsSettings.hpp"
+
 #include "wxl/Log.hpp"
 
 #include <cctype>
@@ -72,6 +74,8 @@ namespace wxl_modern_m2::diagnostics
                 wxl::Log::Info("ribbon trace: the first ribbon of the models named {} (RibbonTrace)", g_parts);
         }
     }
+
+    void Configure(const ModernM2DiagnosticsSettings& settings) { SetRibbonTrace(settings.RibbonTrace.c_str()); }
 
     void TraceRibbon(const CM2Model* model, const CRibbonEmitter* emitter, float alpha)
     {

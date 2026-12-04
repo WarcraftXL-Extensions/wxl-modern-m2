@@ -6,10 +6,12 @@
 
 #include <cstdint>
 
+struct ModernM2MemorySettings;
+
 namespace wxl_modern_m2
 {
-    /// Reserves the range now (`atStart`) or for the first buffer asked; nothing when `enabled` is false.
-    void InstallArena(bool enabled, uint32_t sizeMb, bool atStart);
+    /// Reserves the range of ArenaMb now (ArenaAtStart) or for the first buffer asked; nothing when Arena is off.
+    void InstallArena(const ModernM2MemorySettings& settings);
 
     /// Logs what is reserved and committed, and since when.
     void ArenaSummary(const char* moment);

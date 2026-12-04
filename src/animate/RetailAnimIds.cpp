@@ -3,6 +3,8 @@
 
 #include "animate/RetailAnimIds.hpp"
 
+#include "animate/AnimateSettings.hpp"
+
 #include "gen/Types.gen.hpp"
 
 #include "wxl/Hook.hpp"
@@ -252,8 +254,9 @@ namespace wxl_modern_m2::animate
         }
     }
 
-    bool Install(bool enabled)
+    bool Install(const ModernM2AnimateSettings& settings)
     {
+        const bool enabled = settings.RetailAnimationIds;
         g_enabled = enabled;
         const bool resolve = g_resolve.Attach("CGUnit_C::ResolveAnimForModel", off::CGUnit_C::ResolveAnimForModel, &hkResolve);
         const bool emote = g_emote.Attach("CGUnit_C::PlayEmoteAnimation", off::CGUnit_C::PlayEmoteAnimation, &hkEmote);
@@ -267,8 +270,9 @@ namespace wxl_modern_m2::animate
         return resolve && emote;
     }
 
-    void Configure(bool enabled)
+    void Configure(const ModernM2AnimateSettings& settings)
     {
+        const bool enabled = settings.RetailAnimationIds;
         if (g_enabled.exchange(enabled) == enabled)
             return;
         wxl::Log::Info("retail animation ids: from now {}", enabled ? "kept when the model has them (RetailAnimationIds)"

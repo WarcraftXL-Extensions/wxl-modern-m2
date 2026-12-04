@@ -5,6 +5,7 @@
 
 #include "wind/Field.hpp"
 #include "wind/Tables.hpp"
+#include "wind/WindSettings.hpp"
 
 #include "wxl/Db2.hpp"
 #include "wxl/Hook.hpp"
@@ -130,6 +131,20 @@ namespace wxl_modern_m2::wind
             wxl::Log::Info("wind: {} (Wind; WindSpeedScale {}, WindStormGain {}, WindDefaultSettings {}, WindGustWave {} over {} yd{})",
                            c.on ? "blowing" : "still (Wind off: speed 0)", c.speedScale, c.stormGain, c.defaultSettings,
                            c.gustWave, c.gustWavelength, c.forceSpeed >= 0.0f ? ", WindForceSpeed set" : "");
+    }
+
+    void Configure(const ModernM2WindSettings& s)
+    {
+        Config w;
+        w.on = s.Wind;
+        w.speedScale = s.WindSpeedScale;
+        w.stormGain = s.WindStormGain;
+        w.defaultSettings = s.WindDefaultSettings;
+        w.gustWave = s.WindGustWave;
+        w.gustWavelength = s.WindGustWavelength;
+        w.forceSpeed = s.WindForceSpeed;
+        w.forceHeading = s.WindForceHeading;
+        Configure(w);
     }
 
     bool Install()

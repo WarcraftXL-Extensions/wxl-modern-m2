@@ -22,7 +22,17 @@ list(REMOVE_ITEM WXL_MODERN_M2_SRC ${WXL_MODERN_M2_FORMAT})
 wxl_add_extension(wxl-modern-m2
     SOURCES ${WXL_MODERN_M2_SRC}
     MANIFEST wxl.json
-    SETTINGS src/ModernM2Settings.hpp
+    SETTINGS src/memory/MemorySettings.hpp
+             src/render/RenderSettings.hpp
+             src/render/DepthFadeSettings.hpp
+             src/render/DiagnosticsSettings.hpp
+             src/animate/AnimateSettings.hpp
+             src/wind/WindSettings.hpp
+             src/physics/PhysicsSettings.hpp
+             src/character/CharacterSettings.hpp
+             src/lod/LodSettings.hpp
+             src/occlusion/OcclusionSettings.hpp
+             src/native/NativeSettings.hpp
     LINK WarcraftXL::offsets wxl-modern-m2-format)
 target_include_directories(wxl-modern-m2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 

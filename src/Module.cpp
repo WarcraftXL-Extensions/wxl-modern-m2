@@ -1,24 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // wxl-modern-m2: newer model files read natively, wide submesh starts, added blend states, a large-buffer range.
 
-#include "ModernM2Settings.settings.hpp"
+#include "animate/AnimateSettings.settings.hpp"
 #include "animate/RetailAnimIds.hpp"
+#include "character/CharacterSettings.settings.hpp"
+#include "character/Install.hpp"
 #include "character/looks/LookScript.hpp"
 #include "character/looks/Looks.hpp"
+#include "diagnostics/RibbonTrace.hpp"
 #include "lod/FadeSource.hpp"
+#include "lod/Install.hpp"
+#include "lod/LodSettings.settings.hpp"
 #include "memory/Arena.hpp"
+#include "memory/MemorySettings.settings.hpp"
 #include "native/HitTestGuard.hpp"
 #include "native/Install.hpp"
+#include "native/NativeSettings.settings.hpp"
 #include "occlusion/Doodads.hpp"
-#include "render/BlendAdd.hpp"
+#include "occlusion/OcclusionSettings.settings.hpp"
+#include "physics/Physics.hpp"
+#include "physics/PhysicsSettings.settings.hpp"
 #include "render/DrawStats.hpp"
 #include "render/DecalQueryCache.hpp"
 #include "render/DepthFade.hpp"
-#include "render/BlendStates.hpp"
+#include "render/DepthFadeSettings.settings.hpp"
+#include "render/DiagnosticsSettings.settings.hpp"
 #include "render/GroundConform.hpp"
-#include "render/SceneStats.hpp"
-#include "render/WideIndices.hpp"
+#include "render/Install.hpp"
+#include "render/RenderSettings.settings.hpp"
 #include "wind/Wind.hpp"
+#include "wind/WindSettings.settings.hpp"
 
 #include "wxl/wxl.hpp"
 
@@ -26,36 +37,84 @@ using namespace wxl;
 
 class ModernM2 : public Extension
 {
-    Settings<ModernM2Settings> settings;
+    // The section ModernM2, one struct a module (src/<module>/<Module>Settings.hpp), each read by its module's
+    // Install and Configure.
+    Settings<ModernM2MemorySettings> memorySettings;
+    Settings<ModernM2RenderSettings> renderSettings;
+    Settings<ModernM2DepthFadeSettings> depthFadeSettings;
+    Settings<ModernM2DiagnosticsSettings> diagnosticsSettings;
+    Settings<ModernM2AnimateSettings> animateSettings;
+    Settings<ModernM2WindSettings> windSettings;
+    Settings<ModernM2PhysicsSettings> physicsSettings;
+    Settings<ModernM2CharacterSettings> characterSettings;
+    Settings<ModernM2LodSettings> lodSettings;
+    Settings<ModernM2OcclusionSettings> occlusionSettings;
+    Settings<ModernM2NativeSettings> nativeSettings;
     Listener follow;
     Service<WXL_LuaApi> lua;
 
     void OnStart() override
     {
-        settings.Start();
-        wxl_modern_m2::InstallArena(settings->Arena, uint32_t(settings->ArenaMb), settings->ArenaAtStart);
-        if (settings->WideIndices && !wxl_modern_m2::InstallWideIndices()) Log::Warn("wide indices: not installed");
-        const bool states = wxl_modern_m2::InstallBlendStates();
-        if (!states) Log::Warn("blend states: not installed");
-        // Always: a newer model's material blend mode past the client's seven reads past its table.
-        const bool modes = wxl_modern_m2::InstallBlendModes(states);
-        if (!modes) Log::Warn("blend modes: not installed");
-        // Before any model loads: a newer particle of blend 7 keeps the blend add state only once its reads are in.
-        wxl_modern_m2::render::blendadd::Install(states && modes, settings->ParticleBlendAdd, settings->BlendAddRule);
-        wxl_modern_m2::InstallNative(settings.Values());
+        memorySettings.Start();
+        renderSettings.Start();
+        depthFadeSettings.Start();
+        diagnosticsSettings.Start();
+        animateSettings.Start();
+        windSettings.Start();
+        physicsSettings.Start();
+        characterSettings.Start();
+        lodSettings.Start();
+        occlusionSettings.Start();
+        nativeSettings.Start();
+        wxl_modern_m2::InstallArena(*memorySettings);
+        wxl_modern_m2::render::Install(*renderSettings);
+        if (nativeSettings->Enabled)
+            InstallNewer();
         // A unit's alpha must be told apart from a doodad's distance fade before the levels list their batches.
-        wxl_modern_m2::lod::fadesource::Install();
-        wxl_modern_m2::lod::fadesource::ConfigureTrace(settings->FadeSourceTraceModels.c_str());
+        wxl_modern_m2::lod::InstallFadeSource(*diagnosticsSettings);
         // The wind: the physics reads it.
         wxl_modern_m2::wind::Install();
-        wxl_modern_m2::native::InstallHitTestGuard(settings->HitTestGuard);
-        wxl_modern_m2::occlusion::Install(&settings.Values());
-        wxl_modern_m2::render::drawstats::Install(settings->DrawStats);
-        wxl_modern_m2::render::scenestats::Configure(settings->DrawStats);
-        follow = On(settings.Changed(), [this](const auto&) { wxl_modern_m2::FollowSettings(settings.Values()); });
+        wxl_modern_m2::native::InstallHitTestGuard(*nativeSettings);
+        wxl_modern_m2::occlusion::Install(&occlusionSettings.Values());
+        wxl_modern_m2::render::InstallStats(*diagnosticsSettings);
+        follow = On(nativeSettings.Changed(), [this](const auto&) { Follow(); });
         // The developer's script functions over wxl.character-look (LookScript), through the core's wxl.lua.
-        if (settings->Enabled && settings->LookScript)
+        if (nativeSettings->Enabled && characterSettings->LookScript)
             lua.OnReady([](auto& api) { wxl_modern_m2::character::looks::RegisterScript(api); });
+    }
+
+    // The native model functions (Enabled) and every module that hangs on them, in this order: the switches the natives
+    // read before they go in, the load last but for the modules that need it in.
+    void InstallNewer()
+    {
+        wxl_modern_m2::physics::Configure(*physicsSettings);
+        wxl_modern_m2::wind::Configure(*windSettings);
+        wxl_modern_m2::render::InstallSwitches(*renderSettings);
+        wxl_modern_m2::diagnostics::Configure(*diagnosticsSettings);
+        const bool loadGroup = wxl_modern_m2::native::Install(*nativeSettings);
+        // A unit's animation past 505 its model has kept (animate/RetailAnimIds.hpp): the hooks go in whatever the
+        // setting, which is followed live.
+        wxl_modern_m2::animate::Install(*animateSettings);
+        const bool loaded = wxl_modern_m2::native::InstallLoad(loadGroup);
+        wxl_modern_m2::character::Install(*characterSettings, *diagnosticsSettings, loaded);
+        wxl_modern_m2::native::TellLoad(loaded);
+        wxl_modern_m2::render::InstallDraws(*renderSettings, *depthFadeSettings, *diagnosticsSettings, loaded);
+        wxl_modern_m2::lod::Install(*lodSettings, loaded);
+        wxl_modern_m2::render::InstallRuns(*renderSettings, *diagnosticsSettings);
+    }
+
+    // A setting changed while the game runs: each module takes its own and logs what changed.
+    void Follow()
+    {
+        wxl_modern_m2::physics::Configure(*physicsSettings);
+        wxl_modern_m2::wind::Configure(*windSettings);
+        wxl_modern_m2::native::Configure(*nativeSettings);
+        if (nativeSettings->Enabled)
+            wxl_modern_m2::animate::Configure(*animateSettings);
+        wxl_modern_m2::render::Configure(*renderSettings, *depthFadeSettings, *diagnosticsSettings);
+        wxl_modern_m2::diagnostics::Configure(*diagnosticsSettings);
+        wxl_modern_m2::character::Configure(*characterSettings);
+        wxl_modern_m2::lod::ConfigureFadeSource(*lodSettings);
     }
 
     // Once a frame, between the client's own work: the models a changed look has made again (wxl.character-look), the

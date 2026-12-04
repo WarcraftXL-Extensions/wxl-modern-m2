@@ -19,6 +19,8 @@
 
 #include <cstdint>
 
+struct ModernM2WindSettings;
+
 namespace wxl_modern_m2::wind
 {
     struct Config
@@ -66,6 +68,8 @@ namespace wxl_modern_m2::wind
     };
 
     void Configure(const Config& c);
+    /// The settings (wind/WindSettings.hpp) read into a Config, at start and at each change.
+    void Configure(const ModernM2WindSettings& settings);
 
     /// Hooks Weather::SetType. From the module's start; false when the hook is not in.
     bool Install();

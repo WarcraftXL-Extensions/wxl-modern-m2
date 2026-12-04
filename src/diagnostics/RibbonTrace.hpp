@@ -6,10 +6,15 @@
 
 #include "gen/Types.gen.hpp"
 
+struct ModernM2DiagnosticsSettings;
+
 namespace wxl_modern_m2::diagnostics
 {
     /// The comma-separated parts of the file names traced (any case); empty: none.
     void SetRibbonTrace(const char* parts);
+
+    /// Takes RibbonTrace (render/DiagnosticsSettings.hpp), at start and while the game runs.
+    void Configure(const ModernM2DiagnosticsSettings& settings);
 
     /// Whether a model is one of RibbonTrace's.
     bool RibbonTraced(const char* fileName);

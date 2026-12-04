@@ -25,6 +25,8 @@
 
 #include <cstdint>
 
+struct ModernM2AnimateSettings;
+
 namespace wxl_modern_m2::animate
 {
     /// The client's last AnimationData id (0x1F9 = 505, its 506 rows 0..505).
@@ -67,11 +69,11 @@ namespace wxl_modern_m2::animate
     }
 
     /// Hooks CGUnit_C::ResolveAnimForModel and CGUnit_C::PlayEmoteAnimation (both pass through to the client's when
-    /// `enabled` is off); logs what is in.
-    bool Install(bool enabled);
+    /// RetailAnimationIds is off); logs what is in.
+    bool Install(const ModernM2AnimateSettings& settings);
 
     /// RetailAnimationIds followed live; logs a change.
-    void Configure(bool enabled);
+    void Configure(const ModernM2AnimateSettings& settings);
 
     /// Once a frame: a summary line each minute something past 505 was asked.
     void Frame();

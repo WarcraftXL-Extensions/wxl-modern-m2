@@ -2,10 +2,10 @@
 
 #include "occlusion/Doodads.hpp"
 
-#include "ModernM2Settings.hpp"
 #include "gen/Types.gen.hpp"
 #include "lod/Config.hpp"
 #include "lod/Occlusion.hpp"
+#include "occlusion/OcclusionSettings.hpp"
 #include "occlusion/Rule.hpp"
 
 #include "wxl/Hook.hpp"
@@ -45,7 +45,8 @@ namespace wxl_modern_m2::occlusion
         // The world scene's model scene (CWorldScene::s_m2Scene), whose Draw(0) CGWorldFrame::OnWorldRender makes.
         constexpr uintptr_t kWorldModelScene = 0x00CD754C;
 
-        const ModernM2Settings*      g_settings = nullptr;
+        const ModernM2OcclusionSettings* g_settings = nullptr;
+
         wxl::Service<wxl::SceneOcclusion> g_scene;
         bool                         g_begun = false, g_ready = false, g_inWorld = false;
         uint32_t                     g_frame = 0;
@@ -278,7 +279,7 @@ namespace wxl_modern_m2::occlusion
         }
     }
 
-    bool Install(const ModernM2Settings* settings)
+    bool Install(const ModernM2OcclusionSettings* settings)
     {
         g_settings = settings;
         const bool add = g_addDoodad.Attach("CWorldScene::AddDoodadDefModelToModelScene", off::CWorldScene::AddDoodadDefModelToModelScene, &AddDoodad);

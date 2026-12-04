@@ -5,6 +5,7 @@
 #include "memory/Arena.hpp"
 
 #include "memory/ArenaRange.hpp"
+#include "memory/MemorySettings.hpp"
 
 #include "wxl/Log.hpp"
 
@@ -98,8 +99,11 @@ void wxl_modern_m2::ArenaLogAddressSpace(const char* reason)
 // before world loading fragments the address space, as was done until then: a range taken at the first large buffer
 // races the client's own loads for it. ArenaAlloc returns null when the arena is off or not reserved, and the caller
 // allocates on its own.
-void wxl_modern_m2::InstallArena(bool enabled, uint32_t sizeMb, bool atStart)
+void wxl_modern_m2::InstallArena(const ModernM2MemorySettings& settings)
 {
+    const bool enabled = settings.Arena;
+    const uint32_t sizeMb = uint32_t(settings.ArenaMb);
+    const bool atStart = settings.ArenaAtStart;
     g_enabled = enabled;
     g_sizeMb  = sizeMb;
     g_arena.Configure(enabled, uint64_t(sizeMb) * kMegabyte, atStart);

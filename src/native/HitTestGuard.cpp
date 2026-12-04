@@ -14,6 +14,7 @@
 
 #include "bind/ModelSide.hpp"
 #include "gen/Types.gen.hpp"
+#include "native/NativeSettings.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -213,8 +214,9 @@ namespace wxl_modern_m2::native
         }
     }
 
-    bool InstallHitTestGuard(bool enabled)
+    bool InstallHitTestGuard(const ModernM2NativeSettings& settings)
     {
+        const bool enabled = settings.HitTestGuard;
         g_enabled = enabled;
         if (!g_sphereTest.Attach("CM2Scene::SphereTestModels", off::CM2Scene::SphereTestModels, &hkSphereTestModels)) {
             wxl::Log::Warn("hit test: CM2Scene::SphereTestModels not hooked: a model whose shared data lost its sequences "

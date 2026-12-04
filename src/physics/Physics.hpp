@@ -32,6 +32,8 @@
 
 #include <cstdint>
 
+struct ModernM2PhysicsSettings;
+
 namespace wxl_modern_m2::bind
 {
     struct ModelSide;
@@ -63,6 +65,8 @@ namespace wxl_modern_m2::physics
     inline constexpr uint32_t kResetGapMs = 250;
 
     void Configure(const Config& c);
+    /// The settings (physics/PhysicsSettings.hpp) read into a Config, at start and at each change.
+    void Configure(const ModernM2PhysicsSettings& settings);
     bool On();
 
     /// From CM2Shared::FinishLoading, a newer model's bones parsed and its global flag 0x20 set (the

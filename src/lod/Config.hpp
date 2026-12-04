@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-struct ModernM2Settings;
+struct ModernM2LodSettings;
 
 namespace wxl_modern_m2::lod
 {
@@ -32,7 +32,7 @@ namespace wxl_modern_m2::lod
 
     /// The settings read into the config (values out of their sense corrected, logged once; LOD on only with its draw
     /// hook installed); the config in use.
-    void Configure(const ModernM2Settings& s, bool drawHook);
+    void Configure(const ModernM2LodSettings& s, bool drawHook);
     const Config& Current();
     /// The world scene's frame begins (main thread, before its models are animated and their levels chosen):
     /// LodDistanceMode and the shares read from the live settings, where the view's fog starts from the client and

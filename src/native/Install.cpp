@@ -1,39 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The client's model functions replaced whole by the native ones, group by group (low_level).
 
-#include "FixedSettings.hpp"
-#include "animate/RetailAnimIds.hpp"
-#include "render/DecalQueryCache.hpp"
-#include "render/BlendAdd.hpp"
-#include "physics/Physics.hpp"
-#include "wind/Wind.hpp"
-#include "render/DepthFade.hpp"
-#include "render/GroundConform.hpp"
-#include "render/ParticleScratch.hpp"
-#include "render/InstanceLights.hpp"
-#include "render/LateFog.hpp"
-#include "render/MultiTexture.hpp"
-#include "render/RibbonCurve.hpp"
-#include "render/TextureMatrices.hpp"
-#include "diagnostics/RibbonTrace.hpp"
 #include "native/Install.hpp"
 
-#include "native/HitTestGuard.hpp"
-#include "native/Natives.hpp"
-#include "character/looks/CharacterGeosets.hpp"
-#include "character/looks/FaceBones.hpp"
-#include "character/looks/SkinnedModels.hpp"
-#include "character/looks/PlayerModel.hpp"
-#include "character/items/RetailItems.hpp"
-#include "character/sheet/SkinSheet.hpp"
-#include "character/sheet/SheetCompose.hpp"
-#include "character/sheet/SlotTextures.hpp"
-#include "character/items/BeltBuckles.hpp"
-#include "native/Skeletons.hpp"
 #include "bind/Newer.hpp"
-#include "format/Newer.hpp"
-#include "lod/Config.hpp"
-#include "lod/Draw.hpp"
+#include "native/HitTestGuard.hpp"
+#include "native/NativeSettings.hpp"
+#include "native/Natives.hpp"
+#include "native/Skeletons.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -41,10 +15,15 @@
 #include "wxl/offsets/CM2Scene.hpp"
 #include "wxl/offsets/CM2Shared.hpp"
 
-namespace wxl_modern_m2
+#include <string>
+
+namespace wxl_modern_m2::native
 {
     namespace
     {
+        // Newer models' projected decals: projected onto the world under them.
+        constexpr int kProjectedDecals = 2;
+
         template <class H, class F>
         bool Replace(H& hook, const char* name, uintptr_t address, F* with)
         {
@@ -99,199 +78,15 @@ namespace wxl_modern_m2
                    Replace(g_primarySequence, "CM2Model::SetPrimaryBoneSequence", off::CM2Model::SetPrimaryBoneSequence,
                            &native::CM2Model_SetPrimaryBoneSequence);
         }
-
     }
 
-    namespace
-    {
-        uint8_t RibbonMode(int v) { return static_cast<uint8_t>(v < 0 ? 0 : v > 2 ? 2 : v); }
-
-        void TellMultiTexture()
-        {
-            wxl::Log::Info("models: newer particles of several textures {}; newer ribbons' textures past their materials {}",
-                           bind::g_switches.multiTextureParticles ? "combined as retail (MultiTextureParticles)" : "drawn with their first texture",
-                           bind::g_switches.ribbonTextures == 0   ? "drawn as the client does, with the materials read past the record (RibbonTextures 0)"
-                           : bind::g_switches.ribbonTextures == 1 ? "left out (RibbonTextures 1)"
-                                                                    : "combined in one pass as retail (RibbonTextures 2)");
-        }
-
-        void TellOpaqueRibbons()
-        {
-            wxl::Log::Info("models: newer ribbons of an opaque material (blend 0) whose texture has an alpha channel {}",
-                           bind::g_switches.opaqueRibbonsAdditive
-                               ? "drawn additive, without writing depth (OpaqueRibbonsAdditive; not confirmed for retail)"
-                               : "drawn opaque, as the client draws them (OpaqueRibbonsAdditive off)");
-        }
-
-        void TellRuns()
-        {
-            const int mode = render::instancelights::Runs();
-            wxl::Log::Info("models: instanced runs (InstancedRuns {}): {}", mode,
-                           mode == 0   ? "none, every combinable batch drawn alone (as the module did since its table was read as one slot)"
-                           : mode == 1 ? "the client's own, its table of 251 keys"
-                                       : "every batch grouped with the batches of its key (a table of our own, no key lost past 251)");
-        }
-    }
-
-    static void ConfigurePhysics(const ModernM2Settings& s)
-    {
-        physics::Config c;
-        c.on = s.Physics;
-        c.stepHz = s.PhysicsStepHz;
-        c.gravity = s.PhysicsGravity;
-        c.damping = s.PhysicsDamping;
-        c.bodyDamping = s.PhysicsBodyDamping;
-        c.restSpring = s.PhysicsRestSpring;
-        c.weightless = s.PhysicsWeightless;
-        c.idleMotors = s.PhysicsIdleMotors;
-        c.maxDistance = float(s.PhysicsDistance);
-        c.maxModels = s.PhysicsMaxModels;
-        c.resetDistance = s.PhysicsResetDistance;
-        c.collisions = s.PhysicsCollisions;
-        c.legRadius = s.PhysicsLegRadius;
-        c.airDensity = s.PhysicsAirDensity;
-        c.runDrag = s.PhysicsRunDrag;
-        physics::Configure(c);
-        wind::Config w;
-        w.on = s.Wind;
-        w.speedScale = s.WindSpeedScale;
-        w.stormGain = s.WindStormGain;
-        w.defaultSettings = s.WindDefaultSettings;
-        w.gustWave = s.WindGustWave;
-        w.gustWavelength = s.WindGustWavelength;
-        w.forceSpeed = s.WindForceSpeed;
-        w.forceHeading = s.WindForceHeading;
-        wind::Configure(w);
-    }
-
-    void FollowSettings(const ModernM2Settings& s)
-    {
-        ConfigurePhysics(s);
-        native::SetHitTestGuard(s.HitTestGuard);
-        if (s.Enabled)
-            animate::Configure(s.RetailAnimationIds);
-        if (render::instancelights::On() != s.MapLightInstances)
-        {
-            render::instancelights::Configure(s.MapLightInstances);
-            wxl::Log::Info("models: instanced runs {}", s.MapLightInstances ? "split by their models' point lights (MapLightInstances)"
-                                                                            : "lit by their first model's point lights, as the client draws them");
-        }
-        if (render::instancelights::Runs() != s.InstancedRuns)
-        {
-            render::instancelights::ConfigureRuns(s.InstancedRuns);
-            TellRuns();
-        }
-        render::latefog::SetTrace(s.FogTrace);
-        render::latefog::SetTraceModels(s.FogTraceModels.c_str());
-        render::particlescratch::Configure(s.ParticleScratch);
-        render::depthfade::Configure(s.DepthFade, s.DepthFadeScale, s.DepthFadeExponent, s.DepthFadeTrace.c_str());
-        render::depthfade::ConfigureModels(s.DepthFadeModels, s.DepthFadeAttached);
-        if (bind::g_switches.emitterGuard != s.EmitterGuard)
-        {
-            bind::g_switches.emitterGuard = s.EmitterGuard;
-            wxl::Log::Info("models: particles without an emitter {}", s.EmitterGuard ? "left out and logged (EmitterGuard)" : "read as the client does");
-        }
-        if (bind::g_switches.refractionParticles != s.RefractionParticles)
-        {
-            bind::g_switches.refractionParticles = s.RefractionParticles;
-            wxl::Log::Info("models: refraction particles {}", s.RefractionParticles ? "drawn as plain particles" : "not emitted");
-        }
-        if (bind::g_switches.multiTextureParticles != s.MultiTextureParticles ||
-            bind::g_switches.ribbonTextures != RibbonMode(s.RibbonTextures))
-        {
-            bind::g_switches.multiTextureParticles = s.MultiTextureParticles;
-            bind::g_switches.ribbonTextures = RibbonMode(s.RibbonTextures);
-            TellMultiTexture();
-        }
-        diagnostics::SetRibbonTrace(s.RibbonTrace.c_str());
-        render::ribboncurve::Configure(s.RibbonCurve, s.RibbonCurveSteps);
-        if (bind::g_switches.opaqueRibbonsAdditive != s.OpaqueRibbonsAdditive)
-        {
-            bind::g_switches.opaqueRibbonsAdditive = s.OpaqueRibbonsAdditive;
-            TellOpaqueRibbons();
-        }
-        render::blendadd::Configure(s.ParticleBlendAdd, s.BlendAddRule);
-        if (bind::g_switches.addAlphaEffects != s.AddAlphaEffects)
-        {
-            bind::g_switches.addAlphaEffects = s.AddAlphaEffects;
-            wxl::Log::Info("models: a newer model's effects 4 and 6 loaded from now drawn {}",
-                           s.AddAlphaEffects ? "with retail's Combiners_Mod_AddAlpha (AddAlphaEffects)"
-                                             : "with the client's Mod_Add, its alpha adding the second texture's");
-        }
-        if (bind::g_switches.opaqueAlphaEffects != s.OpaqueAlphaEffects)
-        {
-            bind::g_switches.opaqueAlphaEffects = s.OpaqueAlphaEffects;
-            wxl::Log::Info("models: a newer model's effect 23 loaded from now drawn {}",
-                           s.OpaqueAlphaEffects ? "with retail's Combiners_Opaque_Alpha (OpaqueAlphaEffects)"
-                                                : "with the client's fallback, Mod_Mod on its second coordinate set");
-        }
-        if (bind::g_switches.firstSetEffects != s.FirstSetEffects)
-        {
-            bind::g_switches.firstSetEffects = s.FirstSetEffects;
-            wxl::Log::Info("models: a newer model's effects 5, 10, 14 and 29 loaded from now drawn {}",
-                           s.FirstSetEffects ? "with their second texture on the first coordinate set (FirstSetEffects)"
-                                             : "with their second texture on the second coordinate set, as their stand-in's");
-        }
-        if (bind::g_switches.newerLightAttenuation != s.NewerLightAttenuation)
-        {
-            bind::g_switches.newerLightAttenuation = s.NewerLightAttenuation;
-            wxl::Log::Info("models: a newer model's point lights reach {}",
-                           s.NewerLightAttenuation ? "as far as their file says, 1 / (1 + (d / m)^2), m the middle of its attenuation start and end (NewerLightAttenuation; curve not confirmed)"
-                                                   : "as the client's, 1 / (0.7 d + 0.03 d^2), whatever their file says");
-        }
-        if (bind::g_switches.ribbonEdges != s.RibbonEdges)
-        {
-            bind::g_switches.ribbonEdges = s.RibbonEdges;
-            wxl::Log::Info("models: newer ribbons loaded from now {}",
-                           s.RibbonEdges ? "emit at least 8 edges a life" : "emit at their record's rate");
-        }
-        character::SetForcedChoices(s.ForcedChoices.c_str());
-        character::looks::Configure(character::On() && s.CharacterLooks, s.LookModelRebuild);
-        static std::string s_hidden;
-        if (s_hidden != s.HideModels)
-        {
-            s_hidden = s.HideModels;
-            bind::SetHiddenModels(s_hidden.c_str());
-            if (s_hidden.empty())
-                wxl::Log::Info("models: HideModels empty: every model drawn");
-        }
-        if (bind::g_switches.unitAlphaBlend != s.InvisibilityFadeBlend)
-        {
-            bind::g_switches.unitAlphaBlend = s.InvisibilityFadeBlend;
-            wxl::Log::Info("fade source: a unit's alpha drawn {}", s.InvisibilityFadeBlend ? "blended, not screen-doored"
-                                                                                         : "screen-doored as before (InvisibilityFadeBlend off)");
-        }
-        if (bind::g_switches.hideFadeEffects == s.HideFadeEffects)
-            return;
-        bind::g_switches.hideFadeEffects = s.HideFadeEffects;
-        wxl::Log::Info("models: edge-fade and depth-fade batches {}", s.HideFadeEffects ? "not drawn" : "drawn with the client's fallback");
-    }
-
-    void InstallNative(const ModernM2Settings& s)
+    bool Install(const ModernM2NativeSettings& s)
     {
         namespace off = wxl::offsets;
-        if (!s.Enabled)
-            return;
-        bind::g_switches.wideIndices = s.WideIndices;
-        ConfigurePhysics(s);
-        bind::g_switches.hideFadeEffects = s.HideFadeEffects;
-        bind::g_switches.unitAlphaBlend = s.InvisibilityFadeBlend;
-        bind::g_switches.legacyEdgeFade = true;
-        bind::g_switches.projectedDecals = static_cast<uint8_t>(fixed::kProjectedDecals);
-        bind::g_switches.refractionParticles = s.RefractionParticles;
-        bind::g_switches.multiTextureParticles = s.MultiTextureParticles;
-        bind::g_switches.ribbonTextures = RibbonMode(s.RibbonTextures);
-        bind::g_switches.ribbonEdges = s.RibbonEdges;
-        bind::g_switches.opaqueRibbonsAdditive = s.OpaqueRibbonsAdditive;
-        TellOpaqueRibbons();
-        diagnostics::SetRibbonTrace(s.RibbonTrace.c_str());
+        bind::g_switches.projectedDecals = static_cast<uint8_t>(kProjectedDecals);
         bind::g_switches.emitterGuard = s.EmitterGuard;
         bind::SetHiddenModels(s.HideModels.c_str());
         bind::g_switches.splitPalettes = s.SplitPalettes;
-        bind::g_switches.addAlphaEffects = s.AddAlphaEffects;
-        bind::g_switches.opaqueAlphaEffects = s.OpaqueAlphaEffects;
-        bind::g_switches.firstSetEffects = s.FirstSetEffects;
-        bind::g_switches.newerLightAttenuation = s.NewerLightAttenuation;
         // The record readers go in first: a newer model with particles or cameras loads only once they are in.
         bind::g_switches.records = InstallRecords();
         if (!bind::g_switches.records)
@@ -337,149 +132,42 @@ namespace wxl_modern_m2
                        bind::g_switches.skeletonParents
                            ? "read with it, the sequences its skeleton leaves to it played on the parent's keys (SkeletonParents)"
                            : "not read: such a model plays its own skeleton's sequences alone");
-        // A unit's animation past 505 its model has kept (animate/RetailAnimIds.hpp): the hooks go in whatever the setting,
-        // which is followed live.
-        animate::Install(s.RetailAnimationIds);
+        return all;
+    }
+
+    bool InstallLoad(bool loadGroup)
+    {
+        namespace off = wxl::offsets;
         // A newer section's geoset id read as its 16 low bits, before any newer model loads.
-        const bool geosets = all && Replace(g_geometryVisible, "CM2Model::SetGeometryVisible", off::CM2Model::SetGeometryVisible,
-                                            &native::CM2Model_SetGeometryVisible);
+        const bool geosets = loadGroup && Replace(g_geometryVisible, "CM2Model::SetGeometryVisible", off::CM2Model::SetGeometryVisible,
+                                                  &native::CM2Model_SetGeometryVisible);
         // The load last: no newer model is read unless everything that handles one is in.
-        const bool loaded = all && geosets && Replace(g_load, "CM2Shared::Load", off::CM2Shared::Load, &native::CM2Shared_Load);
-        // Retail character models' geosets decided where the client decides a character's (character/looks/CharacterGeosets.hpp).
-        character::Configure(s.RetailCharacters, s.RetailCharacterTextures, true);
-        character::ConfigureLooks(s.RetailNpcLooks, s.RetailHdFallback, s.RetailHdFallbackHideCustom);
-        character::ConfigureRaces(s.RetailRaceNpcs);
-        character::face::Configure(s.RetailCharacters && s.RetailFaceBones);
-        character::skinned::Configure(s.RetailCharacters && s.RetailSkinnedModels);
-        character::face::ConfigureCopies(s.RetailCopyLooks);
-        character::ConfigureItemGeosets(s.RetailItemGeosetChanges);
-        character::ConfigureConditionalModels(s.RetailConditionalModels);
-        character::ConfigureFixes(true, true);
-        character::slots::Configure(true, static_cast<uint32_t>(fixed::kRetailSlotLayersMax));
-        character::SetForcedChoices(s.ForcedChoices.c_str());
-        // The lists other modules set (character/looks/Looks.hpp), before the hooks that tell a unit's component its player.
-        character::looks::Configure(loaded && s.RetailCharacters && s.CharacterLooks, s.LookModelRebuild);
-        if (loaded && !character::Install())
-        {
-            character::Configure(false, false, false);
-            character::looks::Configure(false, s.LookModelRebuild);
-            character::face::Configure(false);
-            character::skinned::Configure(false);
-            wxl::Log::Warn("models: CCharacterComponent::GeosRenderPrep or ApplyMonsterGeosets not replaced: retail characters show the client's geosets");
-        }
-        // The retail player model and its skin sheet (character/looks/PlayerModel.hpp, character/sheet/SkinSheet.hpp).
-        character::skin::Configure({s.PlayerHdSheet, uint32_t(s.PlayerHdSheetActiveFormat), uint32_t(s.PlayerHdSheetOtherFormat),
-                                    uint32_t(s.PlayerHdSheetDivisor), uint32_t(s.PlayerHdFileCacheMb), s.PlayerHdSheetShare,
-                                    uint32_t(std::max(s.PlayerHdSheetCacheMb, 0))});
-        character::skin::ConfigureKeepHidden(true);
-        character::sheet::ConfigureOverlay(s.RetailSkinOverlay);
-        const bool sheets = loaded && character::On() && s.PlayerHdSheet && character::skin::Install();
-        if (s.PlayerHdSheet && !sheets)
-            wxl::Log::Warn("models: the skin sheet compositor is not in: retail characters keep the client's sheet");
-        // A mirror image of a race of no CharSections row (the Kul Tirans): its bytes and its component, its sheet the
-        // compositor's.
-        const bool composedRaces = character::ConfigureComposedRaces(sheets && s.RetailRaceComposed);
-        wxl::Log::Info("models: a character of a race of no CharSections row whose skin is not baked (a mirror image) {}",
-                       composedRaces ? "keeps its appearance bytes (ChrCustomizationConversion's values) and is composed as a retail "
-                                       "character (RetailRaceComposed)"
-                                     : "is the client's: its bytes put to 0, its component left as its constructor made it");
-        character::player::Configure(sheets ? uint32_t(s.PlayerHdModel) : 0u);
-        const bool players = sheets && s.PlayerHdModel && character::player::Install();
-        if (s.PlayerHdModel && !players)
-            wxl::Log::Warn("models: the retail player model is not in (it needs PlayerHdSheet): players keep their display");
-        // A retail belt's buckle: its textures past the object skin and its group 18 (character/items/BeltBuckles.hpp), a
-        // body model of ModelType 0 skinned to the character drawn as a collection, set before items::Install lays the
-        // buckles.
-        character::items::buckles::Configure(s.RetailBuckleTextures, s.RetailBuckleGeosets, s.RetailSkinnedAttachedModels);
-        // Worn items drawn with their retail appearance (character/items/RetailItems.hpp): on the bodies of the retail
-        // characters (it needs RetailCharacters for their geosets).
-        character::items::Configure({loaded && character::On() && s.RetailItems, s.RetailItemsByDisplay, uint32_t(s.RetailCreationOutfit), s.RetailItemsNpcWeapons, s.RetailItemsTrace,
-                                      true, true, true, true, true, s.RetailItemsIconOnlyRows, s.RetailItemsVisualsFromRetail,
-                                      s.RetailCapesOwnSkeleton, s.RetailItemsHandRows,
-                                      uint32_t(s.RetailCapesAnimations), s.RetailItemsOwnTextures, s.RetailItemsAttachedParticleColor});
-        if (loaded && character::On() && s.RetailItems)
-            character::items::Install();
-        // The service is published whatever the settings: off, it refuses the lists.
-        if (loaded)
-            character::looks::Install();
-        static const char* const kFormats[] = {"A8R8G8B8", "DXT1", "DXT5"};
-        wxl::Log::Info("models: players {}; retail characters' skin sheets {}",
-                       !players ? "drawn by their display" : s.PlayerHdModel == 1 ? "drawn by their race's retail model: the active player and the selection screens (PlayerHdModel 1)"
-                                                                                   : "drawn by their race's retail model (PlayerHdModel 2)",
-                       sheets ? ("composed on a worker at their layout's size / " + std::to_string(s.PlayerHdSheetDivisor) + ", the active player's " +
-                                 kFormats[std::clamp(s.PlayerHdSheetActiveFormat, 0, 2)] + ", the others' " + kFormats[std::clamp(s.PlayerHdSheetOtherFormat, 0, 2)] +
-                                 " (PlayerHdSheet); " +
-                                 (character::skin::Shares() ? "every sheet but the active player's shared by its request, one composition and one texture "
-                                                              "for all the components of the same look and outfit, those no component shows kept up to " +
-                                                                  std::to_string(s.PlayerHdSheetCacheMb) + " MiB (PlayerHdSheetShare, PlayerHdSheetCacheMb); "
-                                                            : std::string("one sheet per component (PlayerHdSheetShare off); ")) +
-                                 "their overlay layers (BlendMode 6) " +
-                                 (s.RetailSkinOverlay ? "as the retail compositor's, the skin below deciding (RetailSkinOverlay)"
-                                                      : "as the plain reading, the layer deciding (RetailSkinOverlay off)"))
-                                    .c_str()
-                              : "the client's");
-        wxl::Log::Info("models: retail character models (a ChrModel of wxl.appearance) {}",
-                       character::On() ? (s.RetailCharacterTextures ? "show the geosets and the hair, eye and jewelry textures of their customization recipe (RetailCharacters, RetailCharacterTextures)"
-                                                                     : "show the geosets of their customization recipe (RetailCharacters)")
-                                       : "show the client's geosets");
-        wxl::Log::Info("models: retail characters' faces {}",
-                       character::On() && character::face::On()
-                           ? "take their Face choice's bone set (ChrCustomizationBoneSet of wxl.appearance, a .bone file) as their bones' "
-                             "procedural transforms (RetailFaceBones)"
-                           : "keep their model's rest shape (RetailFaceBones off, or no retail characters)");
-        wxl::Log::Info("models: retail characters' skinned models (ChrCustomizationSkinnedModel: collection files) {}",
-                       character::On() && character::skinned::On()
-                           ? "are attached at their character's root and follow its bones by name (RetailSkinnedModels)"
-                           : "are not drawn (RetailSkinnedModels off, or no retail characters)");
+        return loadGroup && geosets && Replace(g_load, "CM2Shared::Load", off::CM2Shared::Load, &native::CM2Shared_Load);
+    }
+
+    void TellLoad(bool loaded)
+    {
         if (loaded)
             wxl::Log::Info("models: chunked models (MD21, 272-274) read natively");
         else
             wxl::Log::Warn("models: the native model load is not in: chunked models stay unread");
-        // Particles and ribbons of several textures (render/MultiTexture.hpp).
-        if (loaded && !render::multitexture::Install())
-            wxl::Log::Warn("models: the particle and ribbon draws are not all followed: particles and ribbons of several textures draw their first texture");
-        TellMultiTexture();
-        // Ribbons drawn as a cubic between each two edges (render/RibbonCurve.hpp), through the multi-texture link on
-        // CM2SceneRender::DrawRibbon.
-        if (loaded && !render::ribboncurve::Install())
-            wxl::Log::Warn("models: CRibbonEmitter::Render not followed: ribbons drawn with straight chords, as the client draws them");
-        render::ribboncurve::Configure(s.RibbonCurve, s.RibbonCurveSteps);
-        // A projected batch's map object query made once for its box (render/DecalQueryCache.hpp).
-        render::decalquery::Configure(true);
-        render::decalquery::ConfigureTriangles(true);
-        if (!render::decalquery::Install())
-            wxl::Log::Warn("models: the projected batches' map object query not followed: every placement walked, as the client does");
-        // The blended batches faded where they near the world's depth (render/DepthFade.hpp), any model's.
-        render::depthfade::Configure(s.DepthFade, s.DepthFadeScale, s.DepthFadeExponent, s.DepthFadeTrace.c_str());
-        render::depthfade::ConfigureModels(s.DepthFadeModels, s.DepthFadeAttached);
-        render::depthfade::Install();
-        // Flat spell sheets laid over the ground's relief (render/GroundConform.hpp), through the same batch draw.
-        render::groundconform::Configure(true, fixed::kGroundConformFlatness, fixed::kGroundConformReach, fixed::kGroundConformResolution);
-        render::groundconform::Install();
-        // A batch of three textures or more given two texture matrices, the client's programs' (render/TextureMatrices.hpp).
-        render::texturematrices::Configure(true);
-        render::texturematrices::ConfigureLayers(true);
-        if (loaded)
-            render::texturematrices::Install();
-        // Particle vertices built in ordinary memory (render/ParticleScratch.hpp).
-        render::particlescratch::Configure(s.ParticleScratch);
-        if (!render::particlescratch::Install())
-            wxl::Log::Warn("models: the particle vertex writer not followed: particles built in the device's buffer, as the client does");
-        wxl::Log::Info("models: newer ribbons {}", s.RibbonEdges ? "emit at least 8 edges a life (RibbonEdges)" : "emit at their record's rate");
-        // Their distance skins, drawn through the client's batch draw (lod/Draw.cpp) and listed by the native scene animate.
-        lod::Configure(s, loaded && lod::InstallDraw());
-        // The world's mesh draws counted and traced (render/LateFog.hpp).
-        render::latefog::SetTrace(s.FogTrace);
-        render::latefog::SetTraceModels(s.FogTraceModels.c_str());
-        bind::g_switches.ditherFade = true;
-        wxl::Log::Info("models: opaque batches faded by their model's alpha drawn opaque, screen-door, before the fog passes");
-        // Instanced doodads lit by their own point lights (render/InstanceLights.hpp), counted at their draw.
-        render::instancelights::Configure(s.MapLightInstances);
-        render::instancelights::ConfigureRuns(s.InstancedRuns);
-        TellRuns();
-        if (!render::instancelights::Install())
-            wxl::Log::Warn("models: CM2SceneRender::DrawBatchDoodad not observed: the instanced runs' lights not counted");
-        wxl::Log::Info("models: instanced runs {}", s.MapLightInstances ? "split by their models' point lights (MapLightInstances)"
-                                                                        : "lit by their first model's point lights, as the client draws them");
+    }
+
+    void Configure(const ModernM2NativeSettings& s)
+    {
+        SetHitTestGuard(s.HitTestGuard);
+        if (bind::g_switches.emitterGuard != s.EmitterGuard)
+        {
+            bind::g_switches.emitterGuard = s.EmitterGuard;
+            wxl::Log::Info("models: particles without an emitter {}", s.EmitterGuard ? "left out and logged (EmitterGuard)" : "read as the client does");
+        }
+        static std::string s_hidden;
+        if (s_hidden != s.HideModels)
+        {
+            s_hidden = s.HideModels;
+            bind::SetHiddenModels(s_hidden.c_str());
+            if (s_hidden.empty())
+                wxl::Log::Info("models: HideModels empty: every model drawn");
+        }
     }
 }

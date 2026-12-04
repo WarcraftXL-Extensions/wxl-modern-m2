@@ -9,6 +9,7 @@
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
 #include "physics/PhysicsDetail.hpp"
+#include "physics/PhysicsSettings.hpp"
 #include "physics/Solver.hpp"
 
 #include "wxl/Log.hpp"
@@ -111,6 +112,27 @@ namespace wxl_modern_m2::physics
                            c.collisions ? "on" : "off", c.collisions && c.legRadius > 0.0f ? "kept off" : "not kept off", c.legRadius,
                            c.airDensity > 0.0f ? "pushing the moving shapes with the wind" : "off", c.airDensity, c.runDrag);
         }
+    }
+
+    void Configure(const ModernM2PhysicsSettings& s)
+    {
+        Config c;
+        c.on = s.Physics;
+        c.stepHz = s.PhysicsStepHz;
+        c.gravity = s.PhysicsGravity;
+        c.damping = s.PhysicsDamping;
+        c.bodyDamping = s.PhysicsBodyDamping;
+        c.restSpring = s.PhysicsRestSpring;
+        c.weightless = s.PhysicsWeightless;
+        c.idleMotors = s.PhysicsIdleMotors;
+        c.maxDistance = float(s.PhysicsDistance);
+        c.maxModels = s.PhysicsMaxModels;
+        c.resetDistance = s.PhysicsResetDistance;
+        c.collisions = s.PhysicsCollisions;
+        c.legRadius = s.PhysicsLegRadius;
+        c.airDensity = s.PhysicsAirDensity;
+        c.runDrag = s.PhysicsRunDrag;
+        Configure(c);
     }
 
     bool On() { return g_on.load(std::memory_order_relaxed); }

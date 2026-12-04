@@ -3,9 +3,7 @@
 
 #include "lod/Config.hpp"
 
-#include "FixedSettings.hpp"
-#include "ModernM2Settings.hpp"
-
+#include "lod/LodSettings.hpp"
 #include "lod/ViewFog.hpp"
 
 #include "wxl/Log.hpp"
@@ -19,8 +17,21 @@ namespace wxl_modern_m2::lod
 {
     namespace
     {
+        // The distances a level starts at, as max(min yards, k x radius), and the levels' pace: fixed, not settings.
+        constexpr float kLodMin[3] = {40.0f, 80.0f, 140.0f};
+        constexpr float kLodK[3] = {15.0f, 30.0f, 50.0f};
+        constexpr float kLodHysteresis = 0.850000024f;
+        constexpr float kLodFadeSeconds = 0.600000024f;
+        constexpr float kLodFadeBand = 3.0f;
+        constexpr float kLodFadeShare = 0.150000006f;
+        constexpr float kLodOrbitFall = 8.32999992f;
+        constexpr float kLodOrbitRise = 8.32999992f;
+        constexpr float kLodOrbitMax = 50.0f;
+        constexpr float kLodSnapUnseen = 0.300000012f;
+        constexpr float kLodPreloadYards = 10.0f;
+
         Config g_config;
-        const ModernM2Settings* g_live = nullptr;   // the settings as /wxl set changes them (LodDistanceMode, LodFog followed at once)
+        const ModernM2LodSettings* g_live = nullptr;   // the settings as /wxl set changes them (LodDistanceMode, LodFog followed at once)
         float g_toldFog = -100.0f;
         int g_toldMode = -1, g_toldPosition = -1;
 
@@ -41,7 +52,7 @@ namespace wxl_modern_m2::lod
 
         /// The fog's rule (LodDistanceMode 1): its shares, made safe as Sanitize would, and where the fog starts (read from
         /// the client in a frame only: at start, the fixed rule until the first frame).
-        void FogOf(const ModernM2Settings& s, Thresholds& t, bool frame)
+        void FogOf(const ModernM2LodSettings& s, Thresholds& t, bool frame)
         {
             const bool fog = s.LodDistanceMode == 1;
             const float shares[3] = {s.LodFog1, s.LodFog2, s.LodFog3};
@@ -54,21 +65,21 @@ namespace wxl_modern_m2::lod
         }
     }
 
-    void Configure(const ModernM2Settings& s, bool drawHook)
+    void Configure(const ModernM2LodSettings& s, bool drawHook)
     {
         Config c;
         c.enabled = drawHook;
-        c.thresholds.minimum[0] = fixed::kLodMin[0], c.thresholds.minimum[1] = fixed::kLodMin[1], c.thresholds.minimum[2] = fixed::kLodMin[2];
-        c.thresholds.factor[0] = fixed::kLodK[0], c.thresholds.factor[1] = fixed::kLodK[1], c.thresholds.factor[2] = fixed::kLodK[2];
-        c.thresholds.hysteresis = fixed::kLodHysteresis;
+        c.thresholds.minimum[0] = kLodMin[0], c.thresholds.minimum[1] = kLodMin[1], c.thresholds.minimum[2] = kLodMin[2];
+        c.thresholds.factor[0] = kLodK[0], c.thresholds.factor[1] = kLodK[1], c.thresholds.factor[2] = kLodK[2];
+        c.thresholds.hysteresis = kLodHysteresis;
         c.thresholds.lead = 0.0f;   // the band is wxl/lod/Blend.hpp's now: a level comes in across it, not chosen earlier
         FogOf(s, c.thresholds, false);
-        c.fadeSeconds = fixed::kLodFadeSeconds;
-        c.bandYards = fixed::kLodFadeBand, c.bandShare = fixed::kLodFadeShare;
-        c.orbit = true, c.orbitFall = fixed::kLodOrbitFall, c.orbitRise = fixed::kLodOrbitRise, c.orbitMax = fixed::kLodOrbitMax;
+        c.fadeSeconds = kLodFadeSeconds;
+        c.bandYards = kLodFadeBand, c.bandShare = kLodFadeShare;
+        c.orbit = true, c.orbitFall = kLodOrbitFall, c.orbitRise = kLodOrbitRise, c.orbitMax = kLodOrbitMax;
         c.positionFromView = true;
-        c.snapUnseen = fixed::kLodSnapUnseen;
-        c.preloadYards = fixed::kLodPreloadYards;
+        c.snapUnseen = kLodSnapUnseen;
+        c.preloadYards = kLodPreloadYards;
         c.openBudgetMs = std::max(s.LodOpenBudget, 0.0f);
         c.particleFade = true;
         c.fileScale = s.LodFileScale;

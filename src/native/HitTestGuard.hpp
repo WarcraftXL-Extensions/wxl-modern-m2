@@ -3,10 +3,12 @@
 
 #pragma once
 
+struct ModernM2NativeSettings;
+
 namespace wxl_modern_m2::native
 {
-    /// Hooks CM2Scene::SphereTestModels (0x0081CFF0); `enabled` is HitTestGuard. False when the hook is not in.
-    bool InstallHitTestGuard(bool enabled);
+    /// Hooks CM2Scene::SphereTestModels (0x0081CFF0), guarded while HitTestGuard is on. False when the hook is not in.
+    bool InstallHitTestGuard(const ModernM2NativeSettings& settings);
 
     /// HitTestGuard changed while the game runs.
     void SetHitTestGuard(bool enabled);

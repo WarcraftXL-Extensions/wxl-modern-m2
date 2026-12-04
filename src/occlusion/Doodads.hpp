@@ -9,12 +9,12 @@
 
 #include <cstdint>
 
-struct ModernM2Settings;
+struct ModernM2OcclusionSettings;
 
 namespace wxl_modern_m2::occlusion
 {
     /// The settings (read again every frame: a change is followed at once) and the hooks. False when a hook is refused.
-    bool Install(const ModernM2Settings* settings);
+    bool Install(const ModernM2OcclusionSettings* settings);
     /// A world pass starts (OnWorldRender): the occlusion of the frame is asked for at the first doodad.
     void NewFrame();
     /// The counters of the whole session.
