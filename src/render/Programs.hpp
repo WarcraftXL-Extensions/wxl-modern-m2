@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Our model programs: made through the client's ShaderCreate, their vs_3_0 / ps_3_0 code compiled at run time from
-// programs/*.hlsl (none is embedded now), in the client's 90 vertex or 16 pixel permutations.
+// Our model programs: made through the client's ShaderCreate, their vs_3_0 / ps_3_0 code compiled at start from
+// programs/*.hlsl (render/ProgramBuild.hpp), in the client's 90 vertex or 16 pixel permutations.
 
 #pragma once
+
+#include "render/ProgramBuild.hpp"
 
 #include <cstdint>
 
 namespace wxl_modern_m2::programs
 {
+    /// The programs compiled at start, kept for the device to make its shaders from (replacing any before).
+    void Adopt(Library&& library);
+
     /// The edge-fade vertex programs, by the texture coordinates the effect reads.
     enum class EdgeFade : uint32_t
     {
@@ -37,8 +42,8 @@ namespace wxl_modern_m2::programs
     {
         None,
         NotCombiner,   ///< the name is not one of the client's combiners ("Combiners_...")
-        NotEmbedded,   ///< no program of ours for that combiner
-        Refused,       ///< the device made none of them, or the table of families is full
+        NotEmbedded,   ///< no program of ours for that combiner (none of that name, or it did not compile)
+        Refused,       ///< the device did not make them all, or there is no device
     };
     void* const* FadePixels(const char* combiner, FadeMiss* why = nullptr);
 
@@ -90,6 +95,12 @@ namespace wxl_modern_m2::programs
     /// kind 3), made once in the client's 90 permutations; false when the device cannot have it (logged once).
     inline constexpr const char* kFirstSetTwiceVertex = "WxlModelDiffuse_T1_T1";
     bool FirstSetTwiceVertices();
+
+    /// The ground conform pass's programs (programs/GroundConform.hlsl), made by the pass on the Direct3D 9 device itself;
+    /// null when it did not compile.
+    inline constexpr const char* kGroundConformVertex = "WxlGroundConformVertex";
+    inline constexpr const char* kGroundConformPixel = "WxlGroundConformPixel";
+    const Blob* PassProgram(const char* name);
 
     /// Families made again at next need (the tests' device stand-ins change between runs).
     void Forget();

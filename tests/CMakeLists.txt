@@ -89,6 +89,7 @@ file(GLOB WXL_MODERN_M2_NATIVE CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/nati
      "${PROJECT_SOURCE_DIR}/src/wind/*.cpp")
 list(FILTER WXL_MODERN_M2_NATIVE EXCLUDE REGEX "/Install.cpp$")
 list(APPEND WXL_MODERN_M2_NATIVE "${PROJECT_SOURCE_DIR}/src/render/DrawTag.cpp" "${PROJECT_SOURCE_DIR}/src/render/Programs.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/ProgramFamilies.cpp"
      "${PROJECT_SOURCE_DIR}/src/render/LateFog.cpp" "${PROJECT_SOURCE_DIR}/src/render/SceneStats.cpp"
      "${PROJECT_SOURCE_DIR}/src/render/wide/DrawWiden.cpp" "${PROJECT_SOURCE_DIR}/src/render/wide/SkinLayout.cpp"
      "${PROJECT_SOURCE_DIR}/src/diagnostics/RibbonTrace.cpp")
@@ -113,8 +114,17 @@ target_include_directories(wxl-modern-m2-blend-modes PRIVATE "${PROJECT_SOURCE_D
 wxl_add_stock_test(wxl-modern-m2-hand-rows SOURCES HandRowCallersTest.cpp LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-m2-hand-rows PRIVATE "${PROJECT_SOURCE_DIR}/src")
 
-# The model programs' tests (ModelProgramsTest.cpp, ModelProgramsEffects.inl, ProgramMachine.hpp) are not built: the programs are not embedded in
-# the DLL at present (src/render/Programs.cpp), so there is nothing to compare with the client's own.
+# The model programs (ModelProgramsTest.cpp, ModelProgramsEffects.inl, ProgramMachine.hpp): the family table, the compiled
+# code's form and the cache on disk, then every family compiled from programs/*.hlsl as the extension compiles them (with
+# the tests' copies of the client's combiners) and run; given the client's Shaders folder (WXL_STOCK_SHADERS: its
+# vertex\vs_3_0 and pixel\ps_3_0), each held to the client's own programs. Skipped (77) without d3dcompiler_47.dll or
+# without the client's programs.
+set(WXL_STOCK_SHADERS "$ENV{WXL_STOCK_SHADERS}" CACHE PATH "The client's Shaders folder for the model programs test")
+wxl_add_unit_test(wxl-modern-m2-programs SOURCES ModelProgramsTest.cpp "${src}/render/ProgramBuild.cpp"
+    "${src}/render/ProgramCache.cpp" "${src}/render/ProgramCode.cpp" "${src}/render/ProgramFamilies.cpp" "${src}/lod/Fade.cpp"
+    "${src}/render/DrawTag.cpp" INCLUDE "${src}" ARGS "${WXL_STOCK_SHADERS}")
+wxl_modern_m2_embed_programs(wxl-modern-m2-programs)
+set_tests_properties(wxl-modern-m2-programs PROPERTIES SKIP_RETURN_CODE 77)
 
 # The depth fade's rules, device-free: the batches faded and how, the pixel family for a vertex program and a combiner,
 # the twin's vertex permutations and its hold on the programs, the depth's row against a projection.

@@ -36,8 +36,15 @@ wxl_add_extension(wxl-modern-m2
     LINK WarcraftXL::offsets wxl-modern-m2-format)
 target_include_directories(wxl-modern-m2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
-# The model programs (programs/*.hlsl) are not built here: the extension's draws fall back to the client's program
-# families (src/render/Programs.cpp holds no embedded program).
+# Our model programs: the HLSL of programs/ embedded as text (ModelFade.hlsl.hpp and the others, constants kModelFadeHlsl
+# and the others) and compiled when the extension starts (src/render/ProgramBuild.cpp). Every target that builds that file
+# embeds them.
+function(wxl_modern_m2_embed_programs target)
+    foreach(name ModelFade ModelPixel ParticleVertex ParticlePixel GroundConform)
+        wxl_embed_text(${target} "${name}.hlsl.hpp" "k${name}Hlsl" "${PROJECT_SOURCE_DIR}/programs/${name}.hlsl")
+    endforeach()
+endfunction()
+wxl_modern_m2_embed_programs(wxl-modern-m2)
 
 enable_testing()
 wxl_add_load_test(wxl-modern-m2)

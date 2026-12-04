@@ -7,11 +7,11 @@ namespace
 {
     /// Retail's effect 3 (Combiners_Opaque_Mod2xNA_Alpha_Add, ours): the client's Combiners_Opaque_Mod2xNA_Alpha, then
     /// the third texture (sampler 2, at the first coordinates) times its alpha added before the fog, in all 16
-    /// permutations: the same discard and alpha, the colour the client's plus fog * t2.rgb * t2.a. Its fade copy embedded.
-    void AddedLayer(const std::string& ours, const std::string& stock)
+    /// permutations: the same discard and alpha, the colour the client's plus fog * t2.rgb * t2.a. Its fade copy compiled.
+    void AddedLayer(const std::string& stock)
     {
-        const Container mine = Read(ours + "/Pixel/ps_3_0/Combiners_Opaque_Mod2xNA_Alpha_Add.bls");
-        const Container fadeC = Read(ours + "/Pixel/ps_3_0/WxlModelFade_Opaque_Mod2xNA_Alpha_Add.bls");
+        const Container mine = Ours("Combiners_Opaque_Mod2xNA_Alpha_Add");
+        const Container fadeC = Ours("WxlModelFade_Opaque_Mod2xNA_Alpha_Add");
         Check(mine.programs.size() == 16 && fadeC.programs.size() == 16, "Combiners_Opaque_Mod2xNA_Alpha_Add and its fade copy: 16 permutations");
         if (mine.programs.size() != 16)
             return;
@@ -19,10 +19,7 @@ namespace
         for (const auto& p : mine.programs)
             samplers = samplers && (p.samplers & 7) == 7;
         Check(samplers, "Combiners_Opaque_Mod2xNA_Alpha_Add: every permutation reads samplers 0, 1 and 2");
-        bool named = false;
-        for (const auto& f : wxl_modern_m2::programs::embedded::kFamilies)
-            named = named || std::string(f.name) == "Combiners_Opaque_Mod2xNA_Alpha_Add";
-        Check(named, "Combiners_Opaque_Mod2xNA_Alpha_Add: embedded by retail's name");
+        Check(Named("Combiners_Opaque_Mod2xNA_Alpha_Add"), "Combiners_Opaque_Mod2xNA_Alpha_Add: a family of the extension by retail's name");
         if (stock.empty())
             return;
         const Container theirs = Read(stock + "/pixel/ps_3_0/Combiners_Opaque_Mod2xNA_Alpha.bls");
@@ -132,7 +129,7 @@ namespace
     /// colour, alpha and discard in all 16 permutations; near it, the alpha (and the colour toward its neutral value, by
     /// the row's shares) scaled by pow(saturate((scene - view) * scale), exponent), the scene's depth read at the pixel
     /// through the row (x / (raw - y), the window position times z, w) and the view depth at TEXCOORD<VIEW_AT>.
-    void Depth(const std::string& ours)
+    void Depth()
     {
         struct Case
         {
@@ -153,25 +150,16 @@ namespace
         cases.push_back({"WxlModelDepth_Mod_AddAlpha", "Combiners_Mod_AddAlpha", 2u, "WxlModelFade_Mod_AddAlpha"});
         cases.push_back({"WxlModelDepth_Opaque_Alpha", "Combiners_Opaque_Alpha", 2u, "WxlModelFade_Opaque_Alpha"});
         for (const Case& c : cases) {
-            const Container depth = Read(ours + "/Pixel/ps_3_0/" + c.depth + ".bls");
-            const Container plain = Read(ours + "/Pixel/ps_3_0/" + c.plain + ".bls");
+            const Container depth = Ours(c.depth);
+            const Container plain = Ours(c.plain);
             Check(depth.programs.size() == 16 && plain.programs.size() == 16, c.depth + " and " + c.plain + ": 16 permutations");
             if (depth.programs.size() != 16 || plain.programs.size() != 16)
                 continue;
-            const wxl_modern_m2::programs::embedded::Family* embedded = nullptr;
-            for (const auto& f : wxl_modern_m2::programs::embedded::kFamilies)
-                if (c.depth == f.name)
-                    embedded = &f;
-            bool same = embedded && embedded->count == 16 && !embedded->vertex;
-            for (uint32_t k = 0; same && k < 16; ++k) {
-                const auto& blob = wxl_modern_m2::programs::embedded::kBlobs[embedded->blobs[k]];
-                same = blob.size == depth.programs[k].code.size() * 4 &&
-                       std::memcmp(blob.code, depth.programs[k].code.data(), blob.size) == 0 && blob.samplers == depth.programs[k].samplers;
-            }
-            Check(same, c.depth + ": every embedded blob is its container's program");
+            Check(Named(c.depth.c_str()) && Whole(depth, false),
+                  c.depth + ": a family of the extension, every permutation a whole ps_3_0 program, its sampler mask its declarations");
             Check((depth.programs[0].samplers & (1u << 13)) != 0, c.depth + ": reads sampler 13");
 
-            int far = 0, near = 0, failed = 0, shown = 0;
+            int farMiss = 0, nearMiss = 0, failed = 0, shown = 0;
             for (uint32_t k = 0; k < 16; ++k)
                 for (uint32_t trial = 0; trial < 12; ++trial)
                     for (int nearCase = 0; nearCase < 2; ++nearCase) {
@@ -219,13 +207,13 @@ namespace
                             std::printf("  %s permutation %u trial %u %s: plain (%g %g %g %g%s) depth (%g %g %g %g%s) keep %g\n", c.depth.c_str(), k,
                                         trial, nearCase ? "near" : "far", a.oc[0][0], a.oc[0][1], a.oc[0][2], a.oc[0][3], a.killed ? " killed" : "",
                                         b.oc[0][0], b.oc[0][1], b.oc[0][2], b.oc[0][3], b.killed ? " killed" : "", keep);
-                        (nearCase ? near : far) += !ok;
+                        (nearCase ? nearMiss : farMiss) += !ok;
                     }
-            Check(far == 0 && failed == 0, c.depth + ": the plain combiner's colour, alpha and discard with the world far behind");
-            Check(near == 0, c.depth + ": near the world, the alpha and colour scaled by the fade, the depth read at the pixel");
+            Check(farMiss == 0 && failed == 0, c.depth + ": the plain combiner's colour, alpha and discard with the world far behind");
+            Check(nearMiss == 0, c.depth + ": near the world, the alpha and colour scaled by the fade, the depth read at the pixel");
 
             // In a level cross-fade (its row at c15, lod/Draw.cpp): the pixels the cross-fade's program keeps, the world far.
-            const Container fadeC = Read(ours + "/Pixel/ps_3_0/" + c.fade + ".bls");
+            const Container fadeC = Ours(c.fade);
             Check(fadeC.programs.size() == 16, c.fade + ": 16 permutations");
             if (fadeC.programs.size() != 16)
                 continue;
@@ -265,31 +253,16 @@ namespace
 
 namespace
 {
-    /// A family of ours embedded byte for byte as its container holds it.
-    bool Embedded(const Container& mine, const char* name, bool vertex)
-    {
-        const wxl_modern_m2::programs::embedded::Family* embedded = nullptr;
-        for (const auto& f : wxl_modern_m2::programs::embedded::kFamilies)
-            if (std::string(f.name) == name)
-                embedded = &f;
-        bool same = embedded && embedded->count == mine.programs.size() && embedded->vertex == vertex;
-        for (uint32_t k = 0; same && k < mine.programs.size(); ++k) {
-            const auto& blob = wxl_modern_m2::programs::embedded::kBlobs[embedded->blobs[k]];
-            same = blob.size == mine.programs[k].code.size() * 4 && std::memcmp(blob.code, mine.programs[k].code.data(), blob.size) == 0 &&
-                   blob.samplers == mine.programs[k].samplers;
-        }
-        return same;
-    }
-
     /// Retail's VS_Diffuse_T1_T1 (WxlModelDiffuse_T1_T1, ours, effect 6): the client's Diffuse_T1_T2 given the vertex's
     /// first coordinate set as its second, in all 90 permutations (both sets through their own matrix), no edge fade.
-    void FirstSetTwice(const std::string& ours, const std::string& stock)
+    void FirstSetTwice(const std::string& stock)
     {
-        const Container mine = Read(ours + "/Vertex/vs_3_0/WxlModelDiffuse_T1_T1.bls");
-        Check(mine.error.empty() && mine.programs.size() == 90, "WxlModelDiffuse_T1_T1: 90 permutations in the container");
+        const Container mine = Ours("WxlModelDiffuse_T1_T1");
+        Check(mine.error.empty() && mine.programs.size() == 90, "WxlModelDiffuse_T1_T1: 90 permutations compiled");
         if (mine.programs.size() != 90)
             return;
-        Check(Embedded(mine, "WxlModelDiffuse_T1_T1", true), "WxlModelDiffuse_T1_T1: every embedded blob is its container's program");
+        Check(Named("WxlModelDiffuse_T1_T1") && Whole(mine, true),
+              "WxlModelDiffuse_T1_T1: a family of the extension, every permutation a whole vs_3_0 program");
         bool one = true;
         for (const auto& p : mine.programs) {
             Machine m(p.code);
@@ -344,16 +317,16 @@ namespace
     /// Retail's Combiners_Mod_AddAlpha (ours, effects 4 and 6; 12.1.7 combiners_uber_2_2 case 16): against the client's
     /// Combiners_Mod (t0 * v, alpha t0.a * a) in all 16 permutations, given the same pixel: the same discard and alpha,
     /// the colour the client's plus fog * t1.rgb * t1.a * v (v the lit, shadowed vertex colour, taken back from the
-    /// client's colour). Its fade copy embedded.
-    void AddAlpha(const std::string& ours, const std::string& stock)
+    /// client's colour). Its fade copy compiled.
+    void AddAlpha(const std::string& stock)
     {
-        const Container mine = Read(ours + "/Pixel/ps_3_0/Combiners_Mod_AddAlpha.bls");
-        const Container fadeC = Read(ours + "/Pixel/ps_3_0/WxlModelFade_Mod_AddAlpha.bls");
+        const Container mine = Ours("Combiners_Mod_AddAlpha");
+        const Container fadeC = Ours("WxlModelFade_Mod_AddAlpha");
         Check(mine.programs.size() == 16 && fadeC.programs.size() == 16, "Combiners_Mod_AddAlpha and its fade copy: 16 permutations");
         if (mine.programs.size() != 16 || fadeC.programs.size() != 16)
             return;
-        Check(Embedded(mine, "Combiners_Mod_AddAlpha", false) && Embedded(fadeC, "WxlModelFade_Mod_AddAlpha", false),
-              "Combiners_Mod_AddAlpha and WxlModelFade_Mod_AddAlpha: embedded by those names, byte for byte");
+        Check(Named("Combiners_Mod_AddAlpha") && Named("WxlModelFade_Mod_AddAlpha") && Whole(mine, false) && Whole(fadeC, false),
+              "Combiners_Mod_AddAlpha and WxlModelFade_Mod_AddAlpha: families of the extension by those names, whole programs");
         bool samplers = true;
         for (const auto& p : mine.programs)
             samplers = samplers && (p.samplers & 3) == 3;
@@ -416,16 +389,16 @@ namespace
     /// Retail's Combiners_Opaque_Alpha (ours, effect 23; 12.1.7 combiners_uber_2_2 case 29): against the
     /// client's Combiners_Opaque (t0 * v, alpha a) in all 16 permutations, given the same pixel: the same discard and
     /// alpha, the colour fog * (lerp(t0, t1, t1.a) * v - F) + F (v the lit, shadowed vertex colour, taken back from the
-    /// client's colour). Its fade copy embedded.
-    void OpaqueAlpha(const std::string& ours, const std::string& stock)
+    /// client's colour). Its fade copy compiled.
+    void OpaqueAlpha(const std::string& stock)
     {
-        const Container mine = Read(ours + "/Pixel/ps_3_0/Combiners_Opaque_Alpha.bls");
-        const Container fadeC = Read(ours + "/Pixel/ps_3_0/WxlModelFade_Opaque_Alpha.bls");
+        const Container mine = Ours("Combiners_Opaque_Alpha");
+        const Container fadeC = Ours("WxlModelFade_Opaque_Alpha");
         Check(mine.programs.size() == 16 && fadeC.programs.size() == 16, "Combiners_Opaque_Alpha and its fade copy: 16 permutations");
         if (mine.programs.size() != 16 || fadeC.programs.size() != 16)
             return;
-        Check(Embedded(mine, "Combiners_Opaque_Alpha", false) && Embedded(fadeC, "WxlModelFade_Opaque_Alpha", false),
-              "Combiners_Opaque_Alpha and WxlModelFade_Opaque_Alpha: embedded by those names, byte for byte");
+        Check(Named("Combiners_Opaque_Alpha") && Named("WxlModelFade_Opaque_Alpha") && Whole(mine, false) && Whole(fadeC, false),
+              "Combiners_Opaque_Alpha and WxlModelFade_Opaque_Alpha: families of the extension by those names, whole programs");
         bool samplers = true;
         for (const auto& p : mine.programs)
             samplers = samplers && (p.samplers & 3) == 3;

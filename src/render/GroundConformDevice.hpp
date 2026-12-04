@@ -7,6 +7,7 @@
 #include "api/GxNative.hpp"
 #include "gen/Types.gen.hpp"
 #include "render/GroundConformRule.hpp"
+#include "render/Programs.hpp"
 #include "render/SceneDepth.hpp"
 
 #include "wxl/offsets/CGxDeviceD3d.hpp"
@@ -107,11 +108,25 @@ namespace wxl_modern_m2::render::groundconform::device_internal
             return false;
         }
         if (!g_dev.vs || !g_dev.ps || !g_dev.decl) {
-            // The pass's programs (programs/GroundConform.hlsl) are not embedded in the DLL at present: this device has none,
-            // and the pass does not run on it.
-            g_dev.broken = true;
-            why = "the pass's programs are not embedded";
-            return false;
+            // The pass's programs (programs/GroundConform.hlsl, compiled at start) and its vertex: the view position alone.
+            const programs::Blob* vertex = programs::PassProgram(programs::kGroundConformVertex);
+            const programs::Blob* pixel = programs::PassProgram(programs::kGroundConformPixel);
+            if (!vertex || !pixel) {
+                g_dev.broken = true;
+                why = "the pass's programs did not compile";
+                return false;
+            }
+            const D3DVERTEXELEMENT9 elements[] = {{0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0}, D3DDECL_END()};
+            if (FAILED(device->CreateVertexShader(reinterpret_cast<const DWORD*>(vertex->code.data()), &g_dev.vs)) ||
+                FAILED(device->CreatePixelShader(reinterpret_cast<const DWORD*>(pixel->code.data()), &g_dev.ps)) ||
+                FAILED(device->CreateVertexDeclaration(elements, &g_dev.decl))) {
+                SafeRelease(g_dev.vs);
+                SafeRelease(g_dev.ps);
+                SafeRelease(g_dev.decl);
+                g_dev.broken = true;
+                why = "the programs were refused on this device";
+                return false;
+            }
         }
         if (!g_dev.target) {
             if (FAILED(device->CreateTexture(targetSize, targetSize, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &g_dev.target, nullptr))) {

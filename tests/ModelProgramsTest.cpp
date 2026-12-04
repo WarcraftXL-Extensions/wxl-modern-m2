@@ -1,29 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The model programs: every family and permutation of the compiled containers (made by another step: nothing in this
-// tree builds them) is in the container and in the embedded table byte for byte, runs, and (given the client's own
-// programs) gives the client's outputs wherever its edge fade is off and the edge fade's alpha where it is on; the level
-// cross-fade's pixel programs are the client's combiners, colour, alpha and discard, in all 16 permutations, and keep
-// the pixels the fade's rule gives their level.
+// The model programs: the family table, the compiled code's form and the cache on disk; then every family and
+// permutation compiled from programs/*.hlsl as the extension compiles them (render/ProgramBuild.hpp) is a whole program
+// whose sampler mask is its declarations, runs, and (given the client's own programs) gives the client's outputs
+// wherever its edge fade is off and the edge fade's alpha where it is on; the level cross-fade's pixel programs are the
+// client's combiners, colour, alpha and discard, in all 16 permutations, and keep the pixels the fade's rule gives their
+// level.
 //
-//   wxl-modern-m2-programs <our Shaders folder> [<the client's Shaders folder>]   (77: no client programs given)
+//   wxl-modern-m2-programs [<the client's Shaders folder>]   (77: no shader compiler, or no client programs given)
 
 #include "ProgramMachine.hpp"
 
-#include "ModelPrograms.gen.hpp"
 #include "render/Combiner.hpp"
+#include "render/DepthFadeRule.hpp"
 #include "render/DrawTag.hpp"
+#include "render/ProgramBuild.hpp"
+#include "render/ProgramCache.hpp"
+#include "render/ProgramCode.hpp"
+#include "render/ProgramFamilies.hpp"
 #include "lod/Fade.hpp"
 #include "lod/FadeAlpha.hpp"
+
+#include "wxl/d3d9/Programs.hpp"
 
 #include <cmath>
 #include <cstring>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
+#include <system_error>
 #include <vector>
 
 using namespace programs;
+namespace mp = wxl_modern_m2::programs;
 
 namespace
 {
@@ -46,6 +57,47 @@ namespace
             c.error = "absent";
         return c;
     }
+
+    /// Every family compiled (the tests' families too), made by Compiled().
+    mp::Library g_library;
+
+    /// A family of ours as compiled: each permutation's sampler mask and code, as the client's container holds them.
+    Container Ours(const std::string& name)
+    {
+        Container c;
+        const uint32_t index = mp::FamilyOf(name.c_str(), true);
+        if (!g_library.Ready(index)) {
+            c.error = "not compiled";
+            return c;
+        }
+        for (uint32_t blob : g_library.blobOf[index]) {
+            const mp::Blob& code = g_library.blobs[blob];
+            Container::Program p;
+            p.samplers = code.samplers;
+            p.code.resize(code.code.size() / 4);
+            std::memcpy(p.code.data(), code.code.data(), p.code.size() * 4);
+            c.programs.push_back(std::move(p));
+        }
+        return c;
+    }
+
+    /// Every program of a family whole (its kind's version token, an end token last), its sampler mask (which the device
+    /// is given) the samplers it declares.
+    bool Whole(const Container& c, bool vertex)
+    {
+        bool whole = !c.programs.empty();
+        for (const auto& p : c.programs) {
+            Machine m(p.code);
+            uint32_t declared = 0;
+            for (const auto& sampler : m.Samplers())
+                declared |= 1u << sampler.first;
+            whole = whole && m.Valid() && m.Pixel() != vertex && !p.code.empty() && p.code.back() == 0x0000FFFFu && p.samplers == declared;
+        }
+        return whole;
+    }
+
+    /// A family the extension makes by that name (render/ProgramFamilies.hpp, not one of the tests').
+    bool Named(const char* name) { return mp::FamilyOf(name) < mp::FamilyCount() && mp::FamilyAt(mp::FamilyOf(name)).use == mp::Use::Model; }
 
     struct Random
     {
@@ -101,27 +153,15 @@ namespace
         m.c[30] = {rng.Range(0.01f, 0.1f), rng.Range(0.1f, 1.0f), rng.Range(0.5f, 1.5f), 0};
     }
 
-    void Families(const std::string& ours, const std::string& stock)
+    void Families(const std::string& stock)
     {
         for (const Family& family : kFamilies) {
-            const Container mine = Read(ours + "/Vertex/vs_3_0/" + family.ours + ".bls");
-            Check(mine.error.empty() && mine.programs.size() == 90, std::string(family.ours) + ": 90 permutations in the container");
+            const Container mine = Ours(family.ours);
+            Check(mine.error.empty() && mine.programs.size() == 90, std::string(family.ours) + ": 90 permutations compiled");
             if (mine.programs.size() != 90)
                 continue;
 
-            // The embedded table holds the container's code.
-            const wxl_modern_m2::programs::embedded::Family* embedded = nullptr;
-            for (const auto& f : wxl_modern_m2::programs::embedded::kFamilies)
-                if (std::string(f.name) == family.ours)
-                    embedded = &f;
-            bool same = embedded && embedded->count == 90 && embedded->vertex;
-            for (uint32_t k = 0; same && k < 90; ++k) {
-                const auto& blob = wxl_modern_m2::programs::embedded::kBlobs[embedded->blobs[k]];
-                const auto& code = mine.programs[k].code;
-                same = blob.size == code.size() * 4 && std::memcmp(blob.code, code.data(), blob.size) == 0 &&
-                       blob.samplers == mine.programs[k].samplers;
-            }
-            Check(same, std::string(family.ours) + ": every embedded blob is its container's program");
+            Check(Whole(mine, true), std::string(family.ours) + ": every permutation a whole vs_3_0 program, its sampler mask its declarations");
 
             bool runs = true;
             for (uint32_t k = 0; k < 90; ++k) {
@@ -177,9 +217,9 @@ namespace
     }
 
     // The edge fade: alpha = the client's alpha * pow(saturate((|N.V| - start) * span), exponent), N and V in view space.
-    void Fade(const std::string& ours)
+    void Fade()
     {
-        const Container mine = Read(ours + "/Vertex/vs_3_0/WxlModelEdgeFade_T1.bls");
+        const Container mine = Ours("WxlModelEdgeFade_T1");
         if (mine.programs.size() != 90)
             return;
         // Permutation 0: no blending, no light, no shadow; the palette's first matrix is the identity.
@@ -252,28 +292,19 @@ namespace
         m.sample = Texel;
     }
 
-    /// Our combiners without the fade give the client's colour, alpha and discard in all 16 permutations; the embedded
-    /// fade programs are their containers' and keep the pixels the fade's rule gives their level.
-    void Combiners(const std::string& ours, const std::string& stock)
+    /// Our combiners without the fade give the client's colour, alpha and discard in all 16 permutations; the fade
+    /// programs are whole and keep the pixels the fade's rule gives their level.
+    void Combiners(const std::string& stock)
     {
         for (const char* name : kCombiners) {
             const std::string fadeName = std::string("WxlModelFade_") + name, plainName = std::string("WxlModelCombiner_") + name;
-            const Container fadeC = Read(ours + "/Pixel/ps_3_0/" + fadeName + ".bls");
-            const Container plain = Read(ours + "/Pixel/ps_3_0/" + plainName + ".bls");
+            const Container fadeC = Ours(fadeName);
+            const Container plain = Ours(plainName);
             Check(fadeC.programs.size() == 16 && plain.programs.size() == 16, fadeName + " and its plain copy: 16 permutations");
             if (fadeC.programs.size() != 16 || plain.programs.size() != 16)
                 continue;
-            const wxl_modern_m2::programs::embedded::Family* embedded = nullptr;
-            for (const auto& f : wxl_modern_m2::programs::embedded::kFamilies)
-                if (fadeName == f.name)
-                    embedded = &f;
-            bool same = embedded && embedded->count == 16 && !embedded->vertex;
-            for (uint32_t k = 0; same && k < 16; ++k) {
-                const auto& blob = wxl_modern_m2::programs::embedded::kBlobs[embedded->blobs[k]];
-                same = blob.size == fadeC.programs[k].code.size() * 4 &&
-                       std::memcmp(blob.code, fadeC.programs[k].code.data(), blob.size) == 0 && blob.samplers == fadeC.programs[k].samplers;
-            }
-            Check(same, fadeName + ": every embedded blob is its container's program");
+            Check(Named(fadeName.c_str()) && Whole(fadeC, false) && Whole(plain, false),
+                  fadeName + ": a family of the extension, every permutation (and its plain copy's) a whole ps_3_0 program");
 
             // Found from the client's program keys: CGxDevice::ShaderCreate keys each permutation "<name>:<n>".
             bool found = true;
@@ -354,11 +385,11 @@ namespace
     /// client's particle programs' position, colour, first coordinates and fog (Color_T1 unlit, CDiffuse_T1 lit, its
     /// normal our constant c241), the second and third coordinates passed on; the pixel program is retail's combine of
     /// three textures with the client's vertex colour, alpha test and fog (Combiners_Mod).
-    void Particles(const std::string& ours, const std::string& stock)
+    void Particles(const std::string& stock)
     {
-        const Container particle = Read(ours + "/Vertex/vs_3_0/WxlParticleMulti.bls");
-        const Container ribbon = Read(ours + "/Vertex/vs_3_0/WxlRibbonMulti.bls");
-        const Container pixel = Read(ours + "/Pixel/ps_3_0/WxlParticleMultiPixel.bls");
+        const Container particle = Ours("WxlParticleMulti");
+        const Container ribbon = Ours("WxlRibbonMulti");
+        const Container pixel = Ours("WxlParticleMultiPixel");
         Check(particle.programs.size() == 90 && ribbon.programs.size() == 90 && pixel.programs.size() == 16,
               "multi-texture particle programs: 90, 90 and 16 permutations");
         if (particle.programs.size() != 90 || ribbon.programs.size() != 90 || pixel.programs.size() != 16)
@@ -467,25 +498,32 @@ namespace
     }
 }
 
+#include "ModelProgramsBuild.inl"
 #include "ModelProgramsEffects.inl"
 
 int main(int argc, char** argv)
 {
-    if (argc < 2) {
-        std::fprintf(stderr, "usage: wxl-modern-m2-programs <our Shaders folder> [<the client's Shaders folder>]\n");
-        return 2;
+    const std::string stock = argc > 1 ? argv[1] : "";
+    Table();
+    Code();
+    Cache();
+    if (!wxl::d3d9::CompilerAvailable()) {
+        std::printf("no shader compiler (d3dcompiler_47.dll): the compiled programs are skipped\n%d checks, %d failures\n", g_checks,
+                    g_failures);
+        return g_failures ? 1 : 77;
     }
-    const std::string stock = argc > 2 ? argv[2] : "";
-    Families(argv[1], stock);
-    Fade(argv[1]);
-    Combiners(argv[1], stock);
-    Particles(argv[1], stock);
-    AddedLayer(argv[1], stock);
-    ViewPositions(stock);
-    Depth(argv[1]);
-    FirstSetTwice(argv[1], stock);
-    AddAlpha(argv[1], stock);
-    OpaqueAlpha(argv[1], stock);
+    if (Compiled()) {
+        Families(stock);
+        Fade();
+        Combiners(stock);
+        Particles(stock);
+        AddedLayer(stock);
+        ViewPositions(stock);
+        Depth();
+        FirstSetTwice(stock);
+        AddAlpha(stock);
+        OpaqueAlpha(stock);
+    }
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : (stock.empty() ? 77 : 0);
 }

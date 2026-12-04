@@ -27,6 +27,7 @@
 #include "render/DiagnosticsSettings.settings.hpp"
 #include "render/GroundConform.hpp"
 #include "render/Install.hpp"
+#include "render/Programs.hpp"
 #include "render/RenderSettings.settings.hpp"
 #include "wind/Wind.hpp"
 #include "wind/WindSettings.settings.hpp"
@@ -87,6 +88,9 @@ class ModernM2 : public Extension
     // read before they go in, the load last but for the modules that need it in.
     void InstallNewer()
     {
+        // The newer models' programs compiled (or read from the cache) before the client makes its device, the core's
+        // progress window shown while some compile; a family that cannot be made leaves its draws to the client's programs.
+        wxl_modern_m2::programs::Adopt(wxl_modern_m2::programs::Build({}));
         wxl_modern_m2::physics::Configure(*physicsSettings);
         wxl_modern_m2::wind::Configure(*windSettings);
         wxl_modern_m2::render::InstallSwitches(*renderSettings);

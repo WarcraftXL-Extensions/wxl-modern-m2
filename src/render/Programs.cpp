@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Our model programs, made once a family through the client's ShaderCreate. None is held at present (the table of
-// programs below is empty), so every family is refused and the client's own programs draw.
+// Our model programs, made once a family through the client's ShaderCreate, their code the bytecode compiled at start
+// (render/ProgramBuild.hpp). A family that did not compile is refused, and the effects and batches that would use it keep
+// the client's own programs.
 
 #include "render/Programs.hpp"
+
+#include "render/ProgramFamilies.hpp"
 
 #include "wxl/Log.hpp"
 #include "wxl/game/Mem.hpp"
@@ -14,27 +17,8 @@
 
 #include <cstdio>
 #include <cstring>
-
-// The programs are to be compiled at run time from programs/*.hlsl; none is embedded in the DLL now. Every family is
-// refused, so the effects and batches that would use one keep the client's own programs.
-namespace wxl_modern_m2::programs::embedded
-{
-    struct Blob
-    {
-        const uint8_t* code;
-        uint32_t size;
-        uint16_t samplers;
-    };
-    inline constexpr Blob kBlobs[1] = {{nullptr, 0, 0}};
-    struct Family
-    {
-        const char* name;
-        bool vertex;
-        uint32_t count;
-        const uint16_t* blobs;
-    };
-    inline constexpr Family kFamilies[1] = {{"", false, 0, nullptr}};
-}
+#include <utility>
+#include <vector>
 
 namespace wxl_modern_m2::programs
 {
@@ -42,15 +26,14 @@ namespace wxl_modern_m2::programs
     {
         namespace off = ::wxl::offsets;
 
-        constexpr uint32_t kPermutations = 90;
-        constexpr uint32_t kFamilies = 3;
+        constexpr uint32_t kEdgeFamilies = 3;
         constexpr uint32_t kVertexTarget = 0, kPixelTarget = 4; // EGxShTarget
         constexpr int32_t kVertexModel3 = 3, kPixelModel3 = 4;  // the caps' profile numbers: vs_3_0, ps_3_0
 
         /// A folder under which ShaderCreate finds no container: the code is ours.
         constexpr const char* kNoFolder = "\\wxl-modern-m2-embedded";
 
-        const char* const kNames[kFamilies] = {"WxlModelEdgeFade_T1", "WxlModelEdgeFade_T1_T2", "WxlModelEdgeFade_T1_ENV"};
+        const char* const kNames[kEdgeFamilies] = {"WxlModelEdgeFade_T1", "WxlModelEdgeFade_T1_T2", "WxlModelEdgeFade_T1_ENV"};
 
         enum class State : uint8_t
         {
@@ -58,43 +41,109 @@ namespace wxl_modern_m2::programs
             Made,
             Refused
         };
-        State g_state[kFamilies];
+
+        /// One family of ours on the device: its programs once made.
+        struct Made
+        {
+            State state = State::Untried;
+            void* programs[kVertexPermutations] = {};
+        };
+
+        Library g_library;
+        std::vector<Made> g_made;
+        State g_state[kEdgeFamilies];
 
         void* Device() { return *reinterpret_cast<void**>(off::g_theGxDevicePtr); }
 
-        int32_t Profile(void* device, uint32_t target)
+        int32_t ShaderProfile(void* device, uint32_t target)
         {
             return *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(device) + off::CGxDevice::fields::m_caps_m_shaderTargets + 4 * target);
         }
 
-        const embedded::Family* Find(const char* name)
-        {
-            for (const embedded::Family& family : embedded::kFamilies)
-                if (std::strcmp(family.name, name) == 0)
-                    return &family;
-            return nullptr;
-        }
-
         /// A program's code, as CGxShader::Load reads it from a container: its sampler mask and its bytes, in the client's
         /// own array (from its heap); a program already filled is left.
-        void Fill(void* shader, const embedded::Blob& blob)
+        void Fill(void* shader, const Blob& blob)
         {
             namespace f = off::CGxShader::fields;
             auto* bytes = static_cast<uint8_t*>(shader);
             auto field = [&](size_t at) -> uint32_t& { return *reinterpret_cast<uint32_t*>(bytes + at); };
             if (field(f::m_code_m_count))
                 return;
-            void* code = ::wxl::game::mem::Alloc(blob.size, "ModelPrograms", 0, 0);
+            const auto size = static_cast<uint32_t>(blob.code.size());
+            void* code = ::wxl::game::mem::Alloc(size, "ModelPrograms", 0, 0);
             if (!code)
                 return;
-            std::memcpy(code, blob.code, blob.size);
+            std::memcpy(code, blob.code.data(), size);
             field(0x3C) = 0;
             field(0x40) = 0;
             field(0x44) = blob.samplers; // the low half: the sampler mask; the high half (0x46): 0
             field(f::m_code_m_data) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(code));
-            field(f::m_code_m_count) = blob.size;
-            field(f::m_code_m_count - 4) = blob.size; // m_alloc
+            field(f::m_code_m_count) = size;
+            field(f::m_code_m_count - 4) = size; // m_alloc
         }
+
+        /// Our family `index` made whole once through ShaderCreate and given its code; null when it has no program
+        /// (`miss` NotEmbedded: none of ours, or it did not compile) or the device cannot have it (`miss` Refused; logged
+        /// once with `refusal` when the device made some of it and not all).
+        void* const* Make(uint32_t index, bool vertex, FadeMiss& miss, const char* refusal)
+        {
+            miss = FadeMiss::None;
+            if (index >= FamilyCount() || FamilyAt(index).use != Use::Model)
+                return miss = FadeMiss::NotEmbedded, nullptr;
+            const Family& family = FamilyAt(index);
+            if (family.vertex != vertex)
+                return miss = FadeMiss::Refused, nullptr;
+            if (!g_library.Ready(index))
+                return miss = FadeMiss::NotEmbedded, nullptr;
+            if (g_made.size() < FamilyCount())
+                g_made.resize(FamilyCount());
+            Made& made = g_made[index];
+            if (made.state != State::Untried)
+                return made.state == State::Made ? made.programs : (miss = FadeMiss::Refused, nullptr);
+            made.state = State::Refused;
+            void* device = Device();
+            if (!device)
+                return miss = FadeMiss::Refused, nullptr;
+            const uint32_t count = Permutations(family);
+            // The folder names nothing on disk: ShaderCreate makes the programs and finds no container; the code is ours.
+            reinterpret_cast<off::CGxDevice::ShaderCreateFn>(off::CGxDevice::ShaderCreate)(device, nullptr, made.programs,
+                                                                                           vertex ? kVertexTarget : kPixelTarget, kNoFolder,
+                                                                                           family.name, count);
+            const std::vector<uint32_t>& blobs = g_library.blobOf[index];
+            bool all = true;
+            for (uint32_t k = 0; k < count; ++k) {
+                all = all && made.programs[k];
+                if (made.programs[k])
+                    Fill(made.programs[k], g_library.blobs[blobs[k]]);
+            }
+            if (!all) {
+                if (refusal)
+                    wxl::Log::Warn("model programs: the device made no {}: {}", family.name, refusal);
+                return miss = FadeMiss::Refused, nullptr;
+            }
+            made.state = State::Made;
+            return made.programs;
+        }
+
+        /// A family of ours by its name made whole: true when every permutation exists.
+        bool MakeNamed(const char* name, bool vertex)
+        {
+            FadeMiss ignored;
+            return Make(FamilyOf(name), vertex, ignored, nullptr) != nullptr;
+        }
+
+        State g_multiState = State::Untried;
+        void* g_multiEffect[2] = {};
+        State g_layerState = State::Untried;
+        State g_addAlphaState = State::Untried;
+        State g_opaqueAlphaState = State::Untried;
+        State g_firstSetState = State::Untried;
+    }
+
+    void Adopt(Library&& library)
+    {
+        g_library = std::move(library);
+        Forget();
     }
 
     const char* VertexName(EdgeFade which) { return kNames[static_cast<uint32_t>(which)]; }
@@ -102,7 +151,7 @@ namespace wxl_modern_m2::programs
     bool DeviceRunsShaderModel3()
     {
         void* device = Device();
-        return device && Profile(device, kVertexTarget) == kVertexModel3 && Profile(device, kPixelTarget) == kPixelModel3;
+        return device && ShaderProfile(device, kVertexTarget) == kVertexModel3 && ShaderProfile(device, kPixelTarget) == kPixelModel3;
     }
 
     bool Ensure(EdgeFade which)
@@ -110,80 +159,21 @@ namespace wxl_modern_m2::programs
         State& state = g_state[static_cast<uint32_t>(which)];
         if (state != State::Untried)
             return state == State::Made;
-        void* device = Device();
         const char* name = VertexName(which);
-        const embedded::Family* data = Find(name);
-        if (!device || !data || data->count != kPermutations)
-        {
-            state = State::Refused;
+        FadeMiss miss;
+        const bool made = Make(FamilyOf(name), true, miss, nullptr) != nullptr;
+        state = made ? State::Made : State::Refused;
+        if (!made && miss == FadeMiss::NotEmbedded)
             wxl::Log::Warn("model programs: {} has no program: its effects keep the client's programs", name);
-            return false;
-        }
-        void* programs[kPermutations] = {};
-        // The folder names nothing on disk: ShaderCreate makes the programs and finds no container; the code is ours.
-        reinterpret_cast<off::CGxDevice::ShaderCreateFn>(off::CGxDevice::ShaderCreate)(device, nullptr, programs, kVertexTarget, kNoFolder,
-                                                                                       name, kPermutations);
-        bool all = true;
-        for (uint32_t k = 0; k < kPermutations; ++k)
-        {
-            all = all && programs[k];
-            if (programs[k])
-                Fill(programs[k], embedded::kBlobs[data->blobs[k]]);
-        }
-        state = all ? State::Made : State::Refused;
-        if (!all)
+        else if (!made)
             wxl::Log::Warn("model programs: the device made no {}: its effects keep the client's programs", name);
-        return all;
+        return made;
     }
 
     void* const* PixelFamily(const char* family, FadeMiss* why, const char* refusal)
     {
         FadeMiss ignored;
-        FadeMiss& miss = why ? *why : ignored;
-        miss = FadeMiss::None;
-        constexpr uint32_t kPixelPermutations = 16;
-        constexpr uint32_t kMade = 128;
-        struct Made
-        {
-            State state = State::Untried;
-            void* programs[kPixelPermutations] = {};
-        };
-        static Made made[kMade];
-        static const char* names[kMade] = {};
-        static uint32_t count = 0;
-        const embedded::Family* data = family ? Find(family) : nullptr;
-        if (!data)
-            return miss = FadeMiss::NotEmbedded, nullptr;
-        uint32_t k = 0;
-        while (k < count && names[k] != data->name)
-            ++k;
-        if (k == count) {
-            if (count == kMade)
-                return miss = FadeMiss::Refused, nullptr;
-            names[count++] = data->name;
-        }
-        Made& m = made[k];
-        if (m.state != State::Untried)
-            return m.state == State::Made ? m.programs : (miss = FadeMiss::Refused, nullptr);
-        void* device = Device();
-        if (!device || data->count != kPixelPermutations || data->vertex) {
-            m.state = State::Refused;
-            return miss = FadeMiss::Refused, nullptr;
-        }
-        reinterpret_cast<off::CGxDevice::ShaderCreateFn>(off::CGxDevice::ShaderCreate)(device, nullptr, m.programs, kPixelTarget, kNoFolder,
-                                                                                       data->name, kPixelPermutations);
-        bool all = true;
-        for (uint32_t p = 0; p < kPixelPermutations; ++p) {
-            all = all && m.programs[p];
-            if (m.programs[p])
-                Fill(m.programs[p], embedded::kBlobs[data->blobs[p]]);
-        }
-        m.state = all ? State::Made : State::Refused;
-        if (!all) {
-            wxl::Log::Warn("model programs: the device made no {}: {}", data->name, refusal ? refusal : "its batches keep the client's program");
-            miss = FadeMiss::Refused;
-        }
-        return all ? m.programs : nullptr;
+        return Make(FamilyOf(family), false, why ? *why : ignored, refusal ? refusal : "its batches keep the client's program");
     }
 
     void* const* FadePixels(const char* combiner, FadeMiss* why)
@@ -198,39 +188,10 @@ namespace wxl_modern_m2::programs
         return PixelFamily(name, &miss, "a model fading between levels swaps at once on that combiner");
     }
 
-    namespace
-    {
-        /// A family of ours made whole through ShaderCreate and given its code: true when every permutation exists.
-        bool Make(const char* name, uint32_t target, uint32_t count)
-        {
-            void* device = Device();
-            const embedded::Family* data = Find(name);
-            if (!device || !data || data->count != count || data->vertex != (target == kVertexTarget))
-                return false;
-            void* programs[kPermutations] = {};
-            reinterpret_cast<off::CGxDevice::ShaderCreateFn>(off::CGxDevice::ShaderCreate)(device, nullptr, programs, target, kNoFolder,
-                                                                                           name, count);
-            bool all = true;
-            for (uint32_t k = 0; k < count; ++k) {
-                all = all && programs[k];
-                if (programs[k])
-                    Fill(programs[k], embedded::kBlobs[data->blobs[k]]);
-            }
-            return all;
-        }
-
-        State g_multiState = State::Untried;
-        void* g_multiEffect[2] = {};
-        State g_layerState = State::Untried;
-        State g_addAlphaState = State::Untried;
-        State g_opaqueAlphaState = State::Untried;
-        State g_firstSetState = State::Untried;
-    }
-
     bool AddedLayerPixels()
     {
         if (g_layerState == State::Untried) {
-            const bool made = DeviceRunsShaderModel3() && Make(kAddedLayerPixel, kPixelTarget, 16);
+            const bool made = DeviceRunsShaderModel3() && MakeNamed(kAddedLayerPixel, false);
             g_layerState = made ? State::Made : State::Refused;
             if (!made)
                 wxl::Log::Warn("model programs: the device made no {}: a newer model's effect 3 draws as the client's effect 1, its "
@@ -242,7 +203,7 @@ namespace wxl_modern_m2::programs
     bool AddAlphaPixels()
     {
         if (g_addAlphaState == State::Untried) {
-            const bool made = DeviceRunsShaderModel3() && Make(kAddAlphaPixel, kPixelTarget, 16);
+            const bool made = DeviceRunsShaderModel3() && MakeNamed(kAddAlphaPixel, false);
             g_addAlphaState = made ? State::Made : State::Refused;
             if (!made)
                 wxl::Log::Warn("model programs: the device made no {}: a newer model's effects 4 and 6 draw with the client's Mod_Add",
@@ -254,7 +215,7 @@ namespace wxl_modern_m2::programs
     bool OpaqueAlphaPixels()
     {
         if (g_opaqueAlphaState == State::Untried) {
-            const bool made = DeviceRunsShaderModel3() && Make(kOpaqueAlphaPixel, kPixelTarget, 16);
+            const bool made = DeviceRunsShaderModel3() && MakeNamed(kOpaqueAlphaPixel, false);
             g_opaqueAlphaState = made ? State::Made : State::Refused;
             if (!made)
                 wxl::Log::Warn("model programs: the device made no {}: a newer model's effect 23 draws with the client's fallback",
@@ -266,7 +227,7 @@ namespace wxl_modern_m2::programs
     bool FirstSetTwiceVertices()
     {
         if (g_firstSetState == State::Untried) {
-            const bool made = DeviceRunsShaderModel3() && Make(kFirstSetTwiceVertex, kVertexTarget, kPermutations);
+            const bool made = DeviceRunsShaderModel3() && MakeNamed(kFirstSetTwiceVertex, true);
             g_firstSetState = made ? State::Made : State::Refused;
             if (!made)
                 wxl::Log::Warn("model programs: the device made no {}: a newer model's effects 5, 6, 10, 14 and 29 draw their second texture on the "
@@ -278,8 +239,8 @@ namespace wxl_modern_m2::programs
     void* MultiTextureEffect(bool ribbon)
     {
         if (g_multiState == State::Untried) {
-            const bool made = DeviceRunsShaderModel3() && Make("WxlParticleMulti", kVertexTarget, kPermutations) &&
-                              Make("WxlRibbonMulti", kVertexTarget, kPermutations) && Make("WxlParticleMultiPixel", kPixelTarget, 16);
+            const bool made = DeviceRunsShaderModel3() && MakeNamed("WxlParticleMulti", true) && MakeNamed("WxlRibbonMulti", true) &&
+                              MakeNamed("WxlParticleMultiPixel", false);
             g_multiState = made ? State::Made : State::Refused;
             if (!made)
                 wxl::Log::Warn("model programs: the device made no multi-texture particle programs: such particles and ribbons draw their first texture");
@@ -309,8 +270,17 @@ namespace wxl_modern_m2::programs
         return effect;
     }
 
+    const Blob* PassProgram(const char* name)
+    {
+        const uint32_t index = FamilyOf(name);
+        if (index >= FamilyCount() || FamilyAt(index).use != Use::Pass || !g_library.Ready(index))
+            return nullptr;
+        return &g_library.blobs[g_library.blobOf[index][0]];
+    }
+
     void Forget()
     {
+        g_made.clear();
         for (State& s : g_state)
             s = State::Untried;
         g_multiState = State::Untried;
