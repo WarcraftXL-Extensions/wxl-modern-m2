@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Which animation ids past the client's 505 are kept at its resolution (anim/RetailAnimIds.hpp), device-free: the
+// Which animation ids past the client's 505 are kept at its resolution (animate/RetailAnimIds.hpp), device-free: the
 // client's own ids always its walk; past 505, kept only with the setting on, on the ground tier, a loaded model that has
 // the sequence; otherwise the client's fallback.
 
-#include "anim/RetailAnimIds.hpp"
+#include "animate/RetailAnimIds.hpp"
 
 #include <cstdio>
 
-using namespace wxl_modern_m2::anim;
+using namespace wxl_modern_m2::animate;
 
 namespace
 {

@@ -8,7 +8,8 @@
 #include "character/looks/SkinnedModels.hpp"
 #include "lod/FadeSource.hpp"
 #include "lod/Models.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 #include "physics/Physics.hpp"
 #include "render/SceneStats.hpp"
 #include "wind/Wind.hpp"
@@ -91,7 +92,7 @@ namespace wxl_modern_m2::native
         for (CM2Model* model = self->m_animateList; model; model = model->m_animateNext) {
             if (!model->m_attachParent) {
                 // Propagate on every root after all worker threads have finished AnimateMT (the MT loop above steps by two).
-                if (g_switches.unitAlphaBlend)
+                if (bind::g_switches.unitAlphaBlend)
                     lod::fadesource::Propagate(model);
                 stock::CM2Model_AnimateST(model, nullptr);
             }

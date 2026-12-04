@@ -3,7 +3,7 @@
 
 #include "render/LateFog.hpp"
 
-#include "lod/Track.hpp"
+#include "render/DrawTag.hpp"
 
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CWorldScene.hpp"
@@ -38,9 +38,9 @@ namespace wxl_modern_m2::render::latefog
 
         Kind KindOf(const M2Element& e)
         {
-            if (e.m_type == 0 && lod::Untag(e.m_doodadKey).role != lod::fade::Role::kNone)
+            if (e.m_type == 0 && render::drawtag::Untag(e.m_doodadKey).role != render::drawtag::Role::kNone)
                 return Kind::kFade;
-            return lod::LevelOfIndex(static_cast<uint32_t>(e.m_index)) ? Kind::kLevel : Kind::kBase;
+            return render::drawtag::LevelOfIndex(static_cast<uint32_t>(e.m_index)) ? Kind::kLevel : Kind::kBase;
         }
 
         /// The minute's counts: [kind][pass].
@@ -134,7 +134,7 @@ namespace wxl_modern_m2::render::latefog
             const float distance = Distance(model);
             if (!named && distance < 30.0f)
                 return;
-            const uint64_t level = lod::LevelOfIndex(static_cast<uint32_t>(e->m_index));
+            const uint64_t level = render::drawtag::LevelOfIndex(static_cast<uint32_t>(e->m_index));
             const uint64_t key = (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(model->m_shared)) << 24) ^
                                  (static_cast<uint64_t>(kind) | level << 2 | static_cast<uint64_t>(pass) << 5 |
                                   static_cast<uint64_t>(self->m_curFogMode) << 7 | static_cast<uint64_t>(depthless) << 10 |

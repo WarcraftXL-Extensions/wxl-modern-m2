@@ -10,7 +10,8 @@
 
 #include "Check.hpp"
 
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 
 #include <cstring>
 #include <filesystem>
@@ -43,7 +44,7 @@ namespace
     const char* Refusal(const std::vector<uint8_t>& block, bool skeleton)
     {
         const auto size = static_cast<uint32_t>(block.size());
-        return native::NewerSequenceRefusal(*reinterpret_cast<const gen::M2Data*>(block.data()), size, block.data(), size, skeleton);
+        return bind::NewerSequenceRefusal(*reinterpret_cast<const gen::M2Data*>(block.data()), size, block.data(), size, skeleton);
     }
 
     bool Has(const char* text, const char* part) { return text && std::strstr(text, part); }
@@ -53,9 +54,9 @@ namespace
         CHECK(Refusal(Block(3, 3), false) == nullptr);                       // embedded sequences, a track of each
         CHECK(Refusal(Block(3, 1), false) == nullptr);                       // a track of fewer arrays
         CHECK(Refusal(Block(3, 3, true), false) == nullptr);                 // a sequence streamed from its .anim, read
-        native::g_switches.streamedSequences = false;
+        bind::g_switches.streamedSequences = false;
         CHECK(Has(Refusal(Block(3, 3, true), false), "streamed"));           // ... unless StreamedSequences is off
-        native::g_switches.streamedSequences = true;
+        bind::g_switches.streamedSequences = true;
         CHECK(Has(Refusal(Block(0, 1), true), "skeleton"));                  // SKID, and no sequence taken from it
         CHECK(Has(Refusal(Block(0, 1), false), "more sequences"));           // none, and a track naming one
         CHECK(Has(Refusal(Block(2, 5), false), "more sequences"));
@@ -113,10 +114,10 @@ namespace
                 ++models;
                 const auto* data = reinterpret_cast<const gen::M2Data*>(block.data());
                 const auto size = static_cast<uint32_t>(block.size());
-                const char* why = native::NewerSequenceRefusal(*data, size, block.data(), size, skeleton);
+                const char* why = bind::NewerSequenceRefusal(*data, size, block.data(), size, skeleton);
                 refused += why != nullptr;
                 // What the guard lets through never has a track past its sequences.
-                past += !why && native::NewerTracksPastSequences(*data, static_cast<uint32_t>(block.size()));
+                past += !why && format::NewerTracksPastSequences(*data, static_cast<uint32_t>(block.size()));
                 const std::string name = it->path().filename().string();
                 for (Named& n : named)
                     if (name == n.file && !n.seen) {

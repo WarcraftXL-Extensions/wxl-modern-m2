@@ -5,7 +5,7 @@
 
 #include "gen/Types.gen.hpp"
 #include "physics/Physics.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
 #include "bind/ModelExtras.hpp"
 #include "bind/Skeleton.hpp"
 #include "bind/WideSkins.hpp"

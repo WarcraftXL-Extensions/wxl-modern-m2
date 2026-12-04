@@ -7,8 +7,6 @@
 
 #include "wind/Tables.hpp"
 
-#include "api/WindApi.h"
-
 #include "wxl/Db2.hpp"
 #include "wxl/db2/AreaTable.h"
 #include "wxl/db2/BoneWindModifierModel.h"
@@ -231,7 +229,7 @@ namespace
 
     const char* Source(uint32_t s)
     {
-        return s == WXL_WIND_SOURCE_WEATHER ? "weather" : s == WXL_WIND_SOURCE_AREA ? "area" : "default";
+        return s == wind::kSourceWeather ? "weather" : s == wind::kSourceArea ? "area" : "default";
     }
 
     void Picks(const wind::Tables& t, uint32_t weather, uint32_t area, int def, uint32_t row, uint32_t source, const std::string& what)
@@ -252,7 +250,7 @@ int main()
         wind::Tables t;
         t.Read(nullptr);
         Check(t.Report().find("no wxl.db2") != std::string::npos, "without wxl.db2: the line says so");
-        Picks(t, 21, 9621, 1, 0, WXL_WIND_SOURCE_DEFAULT, "without wxl.db2: the built-in breeze (row 0)");
+        Picks(t, 21, 9621, 1, 0, wind::kSourceDefault, "without wxl.db2: the built-in breeze (row 0)");
         const wxl::Db2 absent;
         wind::Tables a;
         a.Read(&absent);
@@ -267,7 +265,7 @@ int main()
         std::printf("     %s\n", t.Report().c_str());
         Check(t.Report().rfind("none (", 0) == 0 && t.Report().find("not deployed: WindSettings.db2, Weather.db2, AreaTable.db2") != std::string::npos,
               "nothing deployed: the files are named as not deployed");
-        Picks(t, 21, 9621, 1, 0, WXL_WIND_SOURCE_DEFAULT, "nothing deployed: the built-in breeze (row 0)");
+        Picks(t, 21, 9621, 1, 0, wind::kSourceDefault, "nothing deployed: the built-in breeze (row 0)");
     }
 
     // Deployed: the tables asked, the rows picked.
@@ -286,17 +284,17 @@ int main()
           "the rows kept: 3 wind rows, 2 weathers naming one, 8 areas (2 naming one), 1 model");
     Check(t.Report().find("not deployed: none") != std::string::npos, "all deployed: the line names none missing");
 
-    Picks(t, 21, 87, 1, 13, WXL_WIND_SOURCE_WEATHER, "weather 21 (rain) in Goldshire: WindSettings 13, the weather's");
-    Picks(t, 21, 9734, 1, 13, WXL_WIND_SOURCE_WEATHER, "weather 21 in an area naming 11: the weather wins");
-    Picks(t, 5, 9621, 1, 13, WXL_WIND_SOURCE_AREA, "weather 5 (naming none) in 9621: the area's 13");
-    Picks(t, 0, 9734, 1, 11, WXL_WIND_SOURCE_AREA, "no weather in 9734: the area's 11");
-    Picks(t, 0, 70001, 1, 13, WXL_WIND_SOURCE_AREA, "an area naming none under 9621: its parent's 13");
-    Picks(t, 0, 87, 1, 1, WXL_WIND_SOURCE_DEFAULT, "Goldshire (none, nor its parent): the default row 1, from the table");
-    Picks(t, 300, 87, 1, 1, WXL_WIND_SOURCE_DEFAULT, "a weather naming a row WindSettings lacks: skipped, the default row");
-    Picks(t, 0, 70002, 1, 1, WXL_WIND_SOURCE_DEFAULT, "a loop of parents: ends, the default row");
-    Picks(t, 0, 2706, 1, 1, WXL_WIND_SOURCE_DEFAULT, "an area the table lacks: the default row");
-    Picks(t, 0, 87, 0, 0, WXL_WIND_SOURCE_DEFAULT, "WindDefaultSettings 0: the built-in breeze");
-    Picks(t, 0, 87, 42, 0, WXL_WIND_SOURCE_DEFAULT, "WindDefaultSettings naming a missing row: the built-in breeze");
+    Picks(t, 21, 87, 1, 13, wind::kSourceWeather, "weather 21 (rain) in Goldshire: WindSettings 13, the weather's");
+    Picks(t, 21, 9734, 1, 13, wind::kSourceWeather, "weather 21 in an area naming 11: the weather wins");
+    Picks(t, 5, 9621, 1, 13, wind::kSourceArea, "weather 5 (naming none) in 9621: the area's 13");
+    Picks(t, 0, 9734, 1, 11, wind::kSourceArea, "no weather in 9734: the area's 11");
+    Picks(t, 0, 70001, 1, 13, wind::kSourceArea, "an area naming none under 9621: its parent's 13");
+    Picks(t, 0, 87, 1, 1, wind::kSourceDefault, "Goldshire (none, nor its parent): the default row 1, from the table");
+    Picks(t, 300, 87, 1, 1, wind::kSourceDefault, "a weather naming a row WindSettings lacks: skipped, the default row");
+    Picks(t, 0, 70002, 1, 1, wind::kSourceDefault, "a loop of parents: ends, the default row");
+    Picks(t, 0, 2706, 1, 1, wind::kSourceDefault, "an area the table lacks: the default row");
+    Picks(t, 0, 87, 0, 0, wind::kSourceDefault, "WindDefaultSettings 0: the built-in breeze");
+    Picks(t, 0, 87, 42, 0, wind::kSourceDefault, "WindDefaultSettings naming a missing row: the built-in breeze");
     const wind::Settings* s13 = t.Row(13);
     Check(s13 && s13->baseDir[0] == -1.0f && s13->baseDir[1] == 10.0f && s13->baseMag == 12.0f && s13->maxStepMag == 0.5f,
           "WindSettings 13 read field by field (BaseDir, BaseMag, MaxStepMag as floats)");
@@ -313,8 +311,8 @@ int main()
     Check(r.Report().find("refused: AreaTable.db2 (the file does not match the declaration)") != std::string::npos &&
               r.Report().find("not deployed: none") != std::string::npos,
           "a refused file: named with the reason, not as missing");
-    Picks(r, 0, 9621, 1, 1, WXL_WIND_SOURCE_DEFAULT, "AreaTable refused: the default row");
-    Picks(r, 21, 9621, 1, 13, WXL_WIND_SOURCE_WEATHER, "AreaTable refused: the weather's row still");
+    Picks(r, 0, 9621, 1, 1, wind::kSourceDefault, "AreaTable refused: the default row");
+    Picks(r, 21, 9621, 1, 13, wind::kSourceWeather, "AreaTable refused: the weather's row still");
 
     // A service that holds no BoneWindModifierModel: the others are read, no model has a bone wind.
     Deploy();

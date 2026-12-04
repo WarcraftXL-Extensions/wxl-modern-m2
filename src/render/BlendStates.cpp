@@ -5,9 +5,11 @@
 // to back in read-only data, so nothing can be appended in place. Each table has one reader, an instruction
 // that carries its address as a displacement: rewriting those two displacements moves the tables.
 
-#include "../ModernM2.hpp"
+#include "BlendStates.hpp"
 #include "BlendModes.hpp"
 
+#include "wxl/Log.hpp"
+#include "wxl/Patch.hpp"
 #include "wxl/offsets/CGxDeviceD3d.hpp"
 
 #include <array>

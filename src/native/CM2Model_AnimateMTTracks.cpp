@@ -2,7 +2,8 @@
 // CM2Model::AnimateMT: the colour, texture weight, light, camera and ribbon tracks.
 
 #include "native/CM2Model_AnimateMT.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 #include "native/Records.hpp"
 #include "render/LightAttenuation.hpp"
 
@@ -96,9 +97,9 @@ namespace wxl_modern_m2::native::detail::model_animate
             // A newer model's point light reaches as far as its file says (render/LightAttenuation.hpp): the
             // client keeps every model light at 0, 0.7, 0.03 and never reads these two tracks. Off, or a reach the file
             // does not give: the client's terms.
-            if (lightData->m_type == 1 && data->m_version >= kFirstNewer) {
+            if (lightData->m_type == 1 && data->m_version >= format::kFirstNewer) {
                 render::Attenuation terms;
-                if (g_switches.newerLightAttenuation) {
+                if (bind::g_switches.newerLightAttenuation) {
                     count = lightData->m_attenuationStart.m_sequenceTimes.m_count;
                     if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(lightData->m_attenuationStart.m_sequenceTimes), 0).m_count > self->m_uint90)) {
                         float zero = 0.0f;

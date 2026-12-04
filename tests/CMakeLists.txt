@@ -12,7 +12,7 @@ wxl_add_unit_test(wxl-modern-m2-free-list SOURCES FreeListTest.cpp INCLUDE "${sr
 wxl_add_unit_test(wxl-modern-m2-arena-range SOURCES ArenaRangeTest.cpp INCLUDE "${src}")
 # Which doodads the occlusion may leave out, device-free: the verdict, the misses, the sphere's box, the client's camera.
 wxl_add_unit_test(wxl-modern-m2-occlusion-rule SOURCES OcclusionRuleTest.cpp INCLUDE "${src}")
-# Which animation ids past the client's 505 are kept at its resolution (anim/RetailAnimIds.hpp), device-free.
+# Which animation ids past the client's 505 are kept at its resolution (animate/RetailAnimIds.hpp), device-free.
 wxl_add_unit_test(wxl-modern-m2-retail-anim-ids SOURCES RetailAnimIdsTest.cpp INCLUDE "${src}")
 # A ribbon's curve without the client: through every edge, straight on a straight trail, by the circle on a turning one.
 wxl_add_unit_test(wxl-modern-m2-ribbon-curve SOURCES RibbonCurveTest.cpp INCLUDE "${src}")
@@ -53,8 +53,6 @@ wxl_add_unit_test(wxl-modern-m2-own-textures SOURCES OwnTexturesTest.cpp "${src}
 # A newer model's point light given its file's reach: the client's terms, the curve, the reaches refused.
 wxl_add_unit_test(wxl-modern-m2-light-attenuation SOURCES LightAttenuationTest.cpp INCLUDE "${src}")
 
-wxl_add_abi_lock(wxl-modern-m2-abi LOCK "${PROJECT_SOURCE_DIR}/abi.lock" INCLUDE "${src}" HEADERS api/M2ArenaApi.h)
-
 # Every chunk and header array of every model file of a corpus has a named handler and fits its layout
 # (WXL_CORPUS_DIR, folders separated by ';'; skipped without).
 add_executable(wxl-modern-m2-corpus CorpusCoverage.cpp)
@@ -86,9 +84,10 @@ file(GLOB WXL_MODERN_M2_NATIVE CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/nati
      "${PROJECT_SOURCE_DIR}/src/character/items/*.cpp" "${PROJECT_SOURCE_DIR}/src/character/looks/*.cpp" "${PROJECT_SOURCE_DIR}/src/physics/*.cpp"
      "${PROJECT_SOURCE_DIR}/src/wind/*.cpp")
 list(FILTER WXL_MODERN_M2_NATIVE EXCLUDE REGEX "/Install.cpp$")
-list(APPEND WXL_MODERN_M2_NATIVE "${PROJECT_SOURCE_DIR}/src/render/Programs.cpp" "${PROJECT_SOURCE_DIR}/src/render/LateFog.cpp"
-     "${PROJECT_SOURCE_DIR}/src/render/SceneStats.cpp" "${PROJECT_SOURCE_DIR}/src/render/wide/DrawWiden.cpp"
-     "${PROJECT_SOURCE_DIR}/src/render/wide/SkinLayout.cpp")
+list(APPEND WXL_MODERN_M2_NATIVE "${PROJECT_SOURCE_DIR}/src/render/DrawTag.cpp" "${PROJECT_SOURCE_DIR}/src/render/Programs.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/LateFog.cpp" "${PROJECT_SOURCE_DIR}/src/render/SceneStats.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/wide/DrawWiden.cpp" "${PROJECT_SOURCE_DIR}/src/render/wide/SkinLayout.cpp"
+     "${PROJECT_SOURCE_DIR}/src/diagnostics/RibbonTrace.cpp")
 wxl_add_stock_test(wxl-modern-m2-native SOURCES NativeStockTest.cpp ${WXL_MODERN_M2_NATIVE}
                    LINK WarcraftXL::sdk wxl-modern-m2-format)
 target_include_directories(wxl-modern-m2-native PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -147,7 +146,7 @@ wxl_add_unit_test(wxl-modern-m2-physics-solver SOURCES PhysicsSolverTest.cpp "${
                   "${src}/physics/SolverStep.cpp" INCLUDE "${src}"
                   LINK wxl-modern-m2-format ARGS "${WXL_PHYSICS_CAPES}" "${WXL_PHYSICS_MODELS}" "${WXL_PHYSICS_CHAINS}")
 
-# The wind field (wxl.wind), device-free: a WindSettings row walked within its variances and steps, the
+# The wind field (wind/Field.hpp), device-free: a WindSettings row walked within its variances and steps, the
 # travelling gusts.
 wxl_add_unit_test(wxl-modern-m2-wind-field SOURCES WindFieldTest.cpp "${src}/wind/Field.cpp" INCLUDE "${src}")
 # The wind's retail tables read through the typed tables of wxl.db2, client-free, on a made-up wxl.db2: the tables asked,
@@ -158,7 +157,7 @@ wxl_add_unit_test(wxl-modern-m2-wind-tables SOURCES WindTablesTest.cpp "${src}/w
 # Model levels of detail, device-free: the level rule, the cross-fade rule and a model's track over made-up walks, the
 # batches' tag, LDV1 and distance skins held to their profile on made-up files.
 wxl_add_unit_test(wxl-modern-m2-lod-select SOURCES LodTest.cpp "${src}/lod/Select.cpp" "${src}/lod/Fade.cpp" "${src}/lod/Track.cpp"
-                  INCLUDE "${src}" LINK wxl-modern-m2-format)
+                  "${src}/render/DrawTag.cpp" INCLUDE "${src}" LINK wxl-modern-m2-format)
 
 # The distance skins of every newer model of WXL_LOD_MODELS (folders separated by ';', the exported files with their
 # names): LDV1, the levels, each _lodNN.skin found and held to the model's first profile, the missing ones named (skipped

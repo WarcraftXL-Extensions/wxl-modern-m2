@@ -3,9 +3,9 @@
 
 // baseline: gen/M2Init_00839EF0.gen.cpp 0x56a302e69c9526a5
 
+#include "format/Newer.hpp"
 #include "gen/Types.gen.hpp"
 #include "native/Natives.hpp"
-#include "native/Newer.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -280,7 +280,7 @@ namespace wxl_modern_m2::native
     int32_t __cdecl M2Init_NewerCameras(uint8_t * base, uint32_t size, const M2Data & data, M2Array_M2Camera & array)
     {
         if (stock::s_sequenceIndex == 0xFFFFFFFF) {
-            if (array.m_offset > size || (size - array.m_offset) / kCameraStride < array.m_count) {
+            if (array.m_offset > size || (size - array.m_offset) / format::kCameraStride < array.m_count) {
                 return 0;
             }
 
@@ -288,12 +288,12 @@ namespace wxl_modern_m2::native
         }
 
         for (uint32_t i = 0; i < array.m_count; i++) {
-            uint8_t* camera = reinterpret_cast<uint8_t*>(M2Array_M2Camera_Data(&(array))) + kCameraStride * i;
+            uint8_t* camera = reinterpret_cast<uint8_t*>(M2Array_M2Camera_Data(&(array))) + format::kCameraStride * i;
             auto track = [&](uint32_t at) -> M2Track_M2SplineKey_C3Vector& { return *reinterpret_cast<M2Track_M2SplineKey_C3Vector*>(camera + at); };
             auto scalar = [&](uint32_t at) -> M2Track_M2SplineKey_float& { return *reinterpret_cast<M2Track_M2SplineKey_float*>(camera + at); };
 
-            if (!M2Init(base, size, data, track(kCameraTracks[0])) || !M2Init(base, size, data, track(kCameraTracks[1])) ||
-                !M2Init(base, size, data, scalar(kCameraTracks[2])) || !M2Init(base, size, data, scalar(kCameraFovTrack))) {
+            if (!M2Init(base, size, data, track(format::kCameraTracks[0])) || !M2Init(base, size, data, track(format::kCameraTracks[1])) ||
+                !M2Init(base, size, data, scalar(format::kCameraTracks[2])) || !M2Init(base, size, data, scalar(format::kCameraFovTrack))) {
                 return 0;
             }
         }

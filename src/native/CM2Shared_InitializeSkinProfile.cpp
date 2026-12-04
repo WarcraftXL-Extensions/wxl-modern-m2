@@ -4,7 +4,7 @@
 // baseline: gen/CM2Shared_InitializeSkinProfile.gen.cpp 0x2f6fed6031fa4fe4
 
 #include "gen/Types.gen.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
 #include "bind/Influences.hpp"
 #include "bind/SkinSplit.hpp"
 
@@ -116,7 +116,7 @@ namespace wxl_modern_m2::native
     int32_t __fastcall CM2Shared_InitializeSkinProfile(CM2Shared* self, void* /* edx */)
     {
         M2SkinProfile* skinData = self->m_skinData;
-        bind::ModelSide* side = Newer(self);
+        bind::ModelSide* side = bind::Newer(self);
 
         if (side) {
             // A skin set up again: the model's bone lookup put back before this one is split.
@@ -126,17 +126,17 @@ namespace wxl_modern_m2::native
             }
 
             // Sections past the device's bone palette split into parts that fit, drawn in turn.
-            if (g_switches.splitPalettes) {
+            if (bind::g_switches.splitPalettes) {
                 bind::SplitRefusal why = bind::SplitRefusal::None;
                 side->split = bind::SplitSkin(*self->m_data, *skinData, side->bones, why);
 
                 if (why != bind::SplitRefusal::None) {
-                    Refuse(self->m_fileName, bind::SplitRefusalText(why));
+                    bind::Refuse(self->m_fileName, bind::SplitRefusalText(why));
                     return 0;
                 }
 
                 if (side->split) {
-                    NoteSplit(*side, self->m_fileName, side->split->sectionCount, side->split->parts, side->bones, side->split->bytes);
+                    bind::NoteSplit(*side, self->m_fileName, side->split->sectionCount, side->split->parts, side->bones, side->split->bytes);
                 }
             }
 
@@ -144,13 +144,13 @@ namespace wxl_modern_m2::native
             // whole, triangle starts past 65,535 without the wide-index draw.
             for (uint32_t i = 0; i < skinData->m_skinSections.m_count; i++) {
                 if (M2Array_M2SkinSection_operator(&(skinData->m_skinSections), i).m_boneCount > side->bones) {
-                    Refuse(self->m_fileName, "a skin section has more bones than the device's palette and SplitPalettes is off");
+                    bind::Refuse(self->m_fileName, "a skin section has more bones than the device's palette and SplitPalettes is off");
                     return 0;
                 }
             }
 
-            if (skinData->m_indices.m_count > 0xFFFF && !g_switches.wideIndices) {
-                Refuse(self->m_fileName, "its skin holds more than 65,535 indices and WideIndices is off");
+            if (skinData->m_indices.m_count > 0xFFFF && !bind::g_switches.wideIndices) {
+                bind::Refuse(self->m_fileName, "its skin holds more than 65,535 indices and WideIndices is off");
                 return 0;
             }
 
@@ -159,7 +159,7 @@ namespace wxl_modern_m2::native
             const uint32_t filled = bind::FillInfluences(*self->m_data, *skinData);
 
             if (filled) {
-                NoteCount(*side, bind::kNoteInfluences, self->m_fileName, filled, "skin sections of no bone influences given their vertices' own");
+                bind::NoteCount(*side, bind::kNoteInfluences, self->m_fileName, filled, "skin sections of no bone influences given their vertices' own");
             }
         }
 

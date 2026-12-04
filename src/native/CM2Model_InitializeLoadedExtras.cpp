@@ -288,9 +288,9 @@ namespace wxl_modern_m2::native
                 stock::CParticleEmitter2_SetMaterial(emitter, nullptr, material, self->m_shared->m_textures[ParticleTexture(self->m_shared, *particleData)]);
 
                 if (RefractionParticle(*particleData)) {
-                    if (bind::ModelSide* side = Newer(self->m_shared)) {
-                        NoteOnce(*side, bind::kNoteRefraction, self->m_shared->m_fileName,
-                                 g_switches.refractionParticles
+                    if (bind::ModelSide* side = bind::Newer(self->m_shared)) {
+                        bind::NoteOnce(*side, bind::kNoteRefraction, self->m_shared->m_fileName,
+                                 bind::g_switches.refractionParticles
                                      ? "refraction particles (flag 0x100000: retail bends the scene behind them with their distortion map) drawn as plain particles, their map's colours seen (RefractionParticles on)"
                                      : "refraction particles (flag 0x100000: retail bends the scene behind them with their distortion map, never drawn as colours) not emitted while RefractionParticles is off");
                     }

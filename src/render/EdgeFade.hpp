@@ -10,7 +10,7 @@
 #include <cstring>
 #include <span>
 
-namespace wxl_modern_m2::native
+namespace wxl_modern_m2::render::edgefade
 {
     /// The programs of an edge-fade effect (retail 19, 21, 25 and 33): our vertex program, which scales the batch's
     /// alpha by the fade, and the client's own pixel program of the same blend. The depth fade of the retail effects

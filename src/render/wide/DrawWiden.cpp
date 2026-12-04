@@ -3,9 +3,10 @@
 
 #include "Wide.hpp"
 
+#include "bind/Newer.hpp"
 #include "bind/SkinSplit.hpp"
-#include "native/EdgeFade.hpp"
-#include "native/Newer.hpp"
+#include "format/Newer.hpp"
+#include "render/EdgeFade.hpp"
 #include "render/Programs.hpp"
 
 #include "wxl/Log.hpp"
@@ -57,10 +58,10 @@ namespace wxl_modern_m2::wide
         {
             // M2Element::m_batch (0x28), not in the atlas's offsets yet.
             const auto* batch = element ? *At<const off::layout::M2Batch*>(element, 0x28) : nullptr;
-            if (!batch || !native::FadeEffect(batch->m_shader) || native::g_switches.hideFadeEffects) return;
+            if (!batch || !format::FadeEffect(batch->m_shader) || bind::g_switches.hideFadeEffects) return;
             const bind::ModelSide* side = shared ? bind::FindModel(shared) : nullptr;
             if (!side) return;
-            native::EdgeFadeParams params;
+            render::edgefade::EdgeFadeParams params;
             if (skin && (batch->m_geosetIndex & 0x8))
             {
                 // A batch of neither the skin nor the model's optimized geometry keeps no edge fade.
@@ -71,13 +72,13 @@ namespace wxl_modern_m2::wide
                 {
                     uint32_t ordinal = 0;
                     for (const auto* b = skin->batches; b < own; ++b) ordinal += (b->m_geosetIndex & 0x8) != 0;
-                    params = native::EdgeFadeOf(native::ChunkOf(*side, "EDGF"), ordinal);
+                    params = render::edgefade::EdgeFadeOf(bind::ChunkOf(*side, "EDGF"), ordinal);
                 }
             }
-            else if (native::g_switches.legacyEdgeFade)
+            else if (bind::g_switches.legacyEdgeFade)
             {
-                // No record of its own: the older curve (native/EdgeFade.hpp), logged at the first draw of each effect.
-                params                   = native::kLegacyEdgeFade;
+                // No record of its own: the older curve (render/EdgeFade.hpp), logged at the first draw of each effect.
+                params                   = render::edgefade::kLegacyEdgeFade;
                 static uint64_t s_logged = 0;
                 const uint32_t  effect   = batch->m_shader & 0x7FFF;
                 if (effect < 64 && !(s_logged & (1ull << effect)))

@@ -10,6 +10,7 @@
 #include "lod/Occlusion.hpp"
 #include "lod/Select.hpp"
 #include "lod/Track.hpp"
+#include "render/DrawTag.hpp"
 #include "render/LateFog.hpp"
 
 #include "wxl/Log.hpp"
@@ -313,7 +314,7 @@ namespace wxl_modern_m2::lod
             g_counts.resting += !s.moved;
             choice.passes = 2;
             choice.level[1] = p.lo;
-            choice.role[0] = fade::Role::kEnter, choice.role[1] = fade::Role::kLeave;
+            choice.role[0] = render::drawtag::Role::kEnter, choice.role[1] = render::drawtag::Role::kLeave;
             choice.mix = p.mix, choice.mirrored = false;
         }
         const format::lod::LodData* lodData = levels->hasData ? &levels->data : nullptr;
@@ -343,7 +344,7 @@ namespace wxl_modern_m2::lod
             return;
         // The client's own key (HashDoodadElement: the shared model, the element's index, the lighting, the colours): the
         // level rides in the index; the profile's batch keyed with its own index.
-        const uint32_t level = LevelOfIndex(static_cast<uint32_t>(element.m_index));
+        const uint32_t level = render::drawtag::LevelOfIndex(static_cast<uint32_t>(element.m_index));
         g_with.Add(static_cast<uint64_t>(HashDoodadElement(&element)) | static_cast<uint64_t>(level) << 32, maxInstances, combinable);
         if (!profileBatch)
             return;
@@ -361,7 +362,7 @@ namespace wxl_modern_m2::lod
             const M2Element& head = elements[indices[i]];
             const uint32_t n = head.m_count > 1 ? head.m_count : 1;
             ++g_draws.groups, g_draws.grouped += n;
-            g_draws.levelGroups += LevelOfIndex(static_cast<uint32_t>(head.m_index)) != 0;
+            g_draws.levelGroups += render::drawtag::LevelOfIndex(static_cast<uint32_t>(head.m_index)) != 0;
             i += n;
         }
     }
@@ -375,13 +376,13 @@ namespace wxl_modern_m2::lod
             g_draws.levelDraws += draws;
     }
 
-    void NoteBatch(uint32_t level, uint32_t triangles, uint32_t baseTriangles, fade::Role role, bool dithered)
+    void NoteBatch(uint32_t level, uint32_t triangles, uint32_t baseTriangles, render::drawtag::Role role, bool dithered)
     {
         ++g_counts.batches[level < kMaxLevels ? level : kMaxLevels - 1];
         // The frame's triangles counted once a model: the level coming in (or the only one) against the base's.
-        if (role != fade::Role::kLeave)
+        if (role != render::drawtag::Role::kLeave)
             g_counts.triangles += triangles, g_counts.baseTriangles += baseTriangles;
-        if (role != fade::Role::kNone)
+        if (role != render::drawtag::Role::kNone)
             ++(dithered ? g_counts.dithered : g_counts.whole);
     }
 

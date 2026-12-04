@@ -25,7 +25,7 @@
 
 #include <cstdint>
 
-namespace wxl_modern_m2::anim
+namespace wxl_modern_m2::animate
 {
     /// The client's last AnimationData id (0x1F9 = 505, its 506 rows 0..505).
     inline constexpr uint32_t kClientAnimLast = 505;

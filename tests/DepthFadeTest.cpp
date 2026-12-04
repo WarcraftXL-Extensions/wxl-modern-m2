@@ -115,31 +115,31 @@ namespace
         auto shader = [](Program& p) { return reinterpret_cast<gen::CGxShader*>(p.bytes); };
         gen::CShaderEffect original{}, twin{};
         for (uint32_t k = 0; k < 90; ++k)
-            original.m_vertexShaders[k] = shader(vertex[k]), lod::Holders(shader(vertex[k])) = 1;
+            original.m_vertexShaders[k] = shader(vertex[k]), render::fadetwin::Holders(shader(vertex[k])) = 1;
         original.m_fixedFuncPassCount = 1;
         void* pixels[16];
         for (int k = 0; k < 16; ++k)
-            pixels[k] = ours[k].bytes, lod::Holders(shader(ours[k])) = 1;
+            pixels[k] = ours[k].bytes, render::fadetwin::Holders(shader(ours[k])) = 1;
         CHECK(CopyDepthTwin(twin, original, pixels));
         CHECK(twin.m_vertexShaders[3] == shader(vertex[33]) && twin.m_vertexShaders[33] == shader(vertex[33]) &&
               twin.m_vertexShaders[70] == shader(vertex[70]) && twin.m_pixelShaders[9] == shader(ours[9]));
         CHECK(twin.m_fixedFuncPassCount == 1);
         // Held once for each slot naming it: the shadow-1 programs twice, the shadow-0 ones not at all.
-        CHECK(lod::Holders(shader(vertex[3])) == 1 && lod::Holders(shader(vertex[33])) == 3 && lod::Holders(shader(vertex[70])) == 2 &&
-              lod::Holders(shader(ours[0])) == 2);
+        CHECK(render::fadetwin::Holders(shader(vertex[3])) == 1 && render::fadetwin::Holders(shader(vertex[33])) == 3 && render::fadetwin::Holders(shader(vertex[70])) == 2 &&
+              render::fadetwin::Holders(shader(ours[0])) == 2);
         // Given back as often as held.
-        lod::ReleaseTwin(twin, [](gen::CGxShader** slot) { --lod::Holders(*slot); });
+        render::fadetwin::ReleaseTwin(twin, [](gen::CGxShader** slot) { --render::fadetwin::Holders(*slot); });
         uint32_t wrong = 0;
         for (Program& p : vertex)
-            wrong += lod::Holders(shader(p)) != 1;
+            wrong += render::fadetwin::Holders(shader(p)) != 1;
         for (Program& p : ours)
-            wrong += lod::Holders(shader(p)) != 1;
+            wrong += render::fadetwin::Holders(shader(p)) != 1;
         CHECK(wrong == 0);
 
         // A shadow-1 permutation missing: no twin, nothing held.
         gen::CShaderEffect gap = original, none{};
         gap.m_vertexShaders[31] = nullptr;
-        CHECK(!CopyDepthTwin(none, gap, pixels) && none.m_pixelShaders[0] == nullptr && lod::Holders(shader(ours[0])) == 1);
+        CHECK(!CopyDepthTwin(none, gap, pixels) && none.m_pixelShaders[0] == nullptr && render::fadetwin::Holders(shader(ours[0])) == 1);
     }
 
     void Row()

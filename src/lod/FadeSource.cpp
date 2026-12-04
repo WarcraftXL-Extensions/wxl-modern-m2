@@ -3,8 +3,8 @@
 
 #include "lod/FadeSource.hpp"
 
+#include "bind/Newer.hpp"
 #include "gen/Types.gen.hpp"
-#include "native/Newer.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -162,12 +162,12 @@ namespace wxl_modern_m2::lod::fadesource
         ++g_traceLines;
         wxl::Log::Info("fade source decision: {} alpha {:.3f} marked {} role {} mix {:.3f} screen-door {} (InvisibilityFadeBlend {})",
                        name, alpha, UnitFaded(model) ? 1 : 0, role, mix, screenDoor ? 1 : 0,
-                       native::g_switches.unitAlphaBlend ? "on" : "off");
+                       bind::g_switches.unitAlphaBlend ? "on" : "off");
     }
 
     void Summary()
     {
-        const char* const state = native::g_switches.unitAlphaBlend ? "blended" : "screen-door";
+        const char* const state = bind::g_switches.unitAlphaBlend ? "blended" : "screen-door";
         wxl::Log::Info("fade source: a unit's alpha drawn {} (InvisibilityFadeBlend): {:.1f} batches blended a frame"
                        " ({} in all), {} models marked a frame ({} of them attached), {} frames, {} forced world models",
                        state, g_frames ? static_cast<double>(g_blended) / static_cast<double>(g_frames) : 0.0, g_blended,

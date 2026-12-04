@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace wxl_modern_m2::lod
+namespace wxl_modern_m2::render::combiner
 {
     inline constexpr uint32_t kCombinerNameSize = 64;
 

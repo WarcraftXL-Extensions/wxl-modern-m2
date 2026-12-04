@@ -377,7 +377,7 @@
         {
             ++d.particles;
             const uint32_t rec = at + 0x1EC * i;
-            M2Particle& p = native::ParticleAt(&data->m_particles, i);
+            M2Particle& p = wxl_modern_m2::format::ParticleAt(&data->m_particles, i);
             d.recordsWrong += reinterpret_cast<const uint8_t*>(&p) != parsed + rec;
             const uint32_t flags = U32At(block, rec + 4);
             // Compressed gravity: every key the client animates is the file's key read as its gravity.

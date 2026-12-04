@@ -13,13 +13,15 @@
 #include "bind/Skeleton.hpp"
 #include "format/Walk.hpp"
 #include "native/Natives.hpp"
+#include "format/Records.hpp"
 #include "native/Records.hpp"
 #include "character/looks/CharacterGeosets.hpp"
 #include "character/sheet/SheetCompose.hpp"
 #include "character/sheet/SkinSheet.hpp"
 #include "native/Skeletons.hpp"
 #include "physics/Physics.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 #include "render/Programs.hpp"
 #include "SplitCheck.hpp"
 #include "wxl/abi/Fdid.h"
@@ -93,8 +95,8 @@ int main(int argc, char** argv)
         bool all = !image.empty();
         for (uint32_t id = 0; id < 64; ++id)
         {
-            wxl_modern_m2::native::StandIn standIn{};
-            if (wxl_modern_m2::native::StandInFor(id, standIn))
+            wxl_modern_m2::format::StandIn standIn{};
+            if (wxl_modern_m2::format::StandInFor(id, standIn))
                 all = all && bytes.find(std::string(standIn.vertex) + '\0') != std::string::npos &&
                       bytes.find(std::string(standIn.pixel) + '\0') != std::string::npos;
         }

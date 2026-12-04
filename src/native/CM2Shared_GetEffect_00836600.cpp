@@ -3,8 +3,8 @@
 
 // baseline: gen/CM2Shared_GetEffect_00836600.gen.cpp 0xccb46652ef425c07
 
+#include "bind/Newer.hpp"
 #include "gen/Types.gen.hpp"
-#include "native/Newer.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -48,7 +48,7 @@ namespace wxl_modern_m2::native
     // CM2Shared::GetEffect, Wow.exe 0x00836600 (thiscall).
     CShaderEffect * __fastcall CM2Shared_GetEffect_00836600(CM2Shared* self, void* /* edx */, uint32_t textureCount, uint16_t shader, uint16_t textureCoordComboIndex)
     {
-        bind::ModelSide* side = Newer(self);
+        bind::ModelSide* side = bind::Newer(self);
         const uint32_t stages = textureCount < 2 ? textureCount : 2;
 
         // An old-style shader id (no 0x8000) of more than two textures: retail draws its first two as well (the
@@ -56,8 +56,8 @@ namespace wxl_modern_m2::native
         // combiners_uber_3_3 serves only effects 15, 19, 25, 27 and 35). An effect's fallback (GetEffect, batch: shader
         // 0x11) comes here too, told by its own line.
         if (side && textureCount > 2) {
-            NoteOnce(*side, bind::kNoteTextures, self->m_fileName,
-                     "batches of more than two textures and no effect draw with their first two, as retail's two-texture programs (an effect's fallback: its own line)");
+            bind::NoteOnce(*side, bind::kNoteTextures, self->m_fileName,
+                           "batches of more than two textures and no effect draw with their first two, as retail's two-texture programs (an effect's fallback: its own line)");
         }
 
         uint32_t ops[2];

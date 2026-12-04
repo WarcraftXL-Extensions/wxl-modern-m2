@@ -29,8 +29,8 @@
 #include "render/MultiTexture.hpp"
 #include "render/BlendAdd.hpp"
 
-#include "native/Newer.hpp"
-#include "native/Records.hpp"
+#include "bind/Newer.hpp"
+#include "format/Records.hpp"
 #include "render/Programs.hpp"
 #include "render/RibbonCurve.hpp"
 
@@ -165,11 +165,11 @@ namespace wxl_modern_m2::render::multitexture
 
         bool Describe(const CM2Model* model, const CParticleEmitter2* emitter, Multi& out)
         {
-            if (!native::g_switches.multiTextureParticles || !model || !emitter || !model->m_shared || !model->m_particleEmitters ||
+            if (!bind::g_switches.multiTextureParticles || !model || !emitter || !model->m_shared || !model->m_particleEmitters ||
                 emitter->m_params.m_hasModel)
                 return false;
             const CM2Shared* shared = model->m_shared;
-            if (!native::Newer(shared) || !shared->m_data || !model->m_textures)
+            if (!bind::Newer(shared) || !shared->m_data || !model->m_textures)
                 return false;
             M2Data* data = shared->m_data;
             uint32_t i = 0;
@@ -177,7 +177,7 @@ namespace wxl_modern_m2::render::multitexture
                 ++i;
             if (i == data->m_particles.m_count)
                 return false;   // a child emitter: its record is another model's
-            const M2Particle& p = native::ParticleAt(&data->m_particles, i);
+            const M2Particle& p = format::ParticleAt(&data->m_particles, i);
             if (!(p.m_flags & 0x10000000))
                 return false;
             const auto* raw = reinterpret_cast<const uint8_t*>(&p);
@@ -374,8 +374,8 @@ namespace wxl_modern_m2::render::multitexture
         public:
             OpaqueRibbon(const CM2Model* model, const M2Data* data, const M2Element* element)
             {
-                if (!native::g_switches.opaqueRibbonsAdditive || !model || !data || !element || !model->m_ribbonEmitters ||
-                    !model->m_shared || !native::Newer(model->m_shared) || static_cast<uint32_t>(element->m_index) >= data->m_ribbons.m_count)
+                if (!bind::g_switches.opaqueRibbonsAdditive || !model || !data || !element || !model->m_ribbonEmitters ||
+                    !model->m_shared || !bind::Newer(model->m_shared) || static_cast<uint32_t>(element->m_index) >= data->m_ribbons.m_count)
                     return;
                 const uint32_t i = static_cast<uint32_t>(element->m_index);
                 const M2Ribbon& r = reinterpret_cast<const M2Ribbon*>(static_cast<uintptr_t>(data->m_ribbons.m_offset))[i];
@@ -438,7 +438,7 @@ namespace wxl_modern_m2::render::multitexture
             const M2Element* element = self->m_curElement;
             const M2Data* data = self->m_data;
             const CM2Shared* shared = model ? model->m_shared : nullptr;
-            if (!element || !data || !shared || !model->m_ribbonEmitters || !native::Newer(shared) ||
+            if (!element || !data || !shared || !model->m_ribbonEmitters || !bind::Newer(shared) ||
                 static_cast<uint32_t>(element->m_index) >= data->m_ribbons.m_count)
                 return g_drawRibbon(self, edx);
             const uint32_t i = static_cast<uint32_t>(element->m_index);
@@ -448,14 +448,14 @@ namespace wxl_modern_m2::render::multitexture
             if (!emitter || emitter->m_textures.m_count >= textures || !r.m_materialIndices.m_count)
                 return g_drawRibbon(self, edx);   // every texture its own pass (the client's models, RibbonTextures 0)
             const auto* ids = reinterpret_cast<const uint16_t*>(static_cast<uintptr_t>(r.m_textureIndices.m_offset));
-            void* effect = native::g_switches.ribbonTextures == 2 && textures >= 3 ? programs::MultiTextureEffect(true) : nullptr;
+            void* effect = bind::g_switches.ribbonTextures == 2 && textures >= 3 ? programs::MultiTextureEffect(true) : nullptr;
             void* gx1 = effect && ids[1] < data->m_textures.m_count ? GxTex(model->m_textures[ids[1]]) : nullptr;
             void* gx2 = effect && ids[2] < data->m_textures.m_count ? GxTex(model->m_textures[ids[2]]) : nullptr;
             if (!gx1 || !gx2) {
                 if (FirstTime(shared, 2))
                     wxl::Log::Info("{}: ribbon {} of {} textures and {} material(s) drawn with its first texture alone ({})", shared->m_fileName,
                                    i, textures, r.m_materialIndices.m_count,
-                                   native::g_switches.ribbonTextures != 2 ? "RibbonTextures 1"
+                                   bind::g_switches.ribbonTextures != 2 ? "RibbonTextures 1"
                                    : textures < 3                          ? "retail's combine takes three"
                                                                            : "our programs or its textures are not there");
                 return g_drawRibbon(self, edx);

@@ -425,7 +425,7 @@
                 const bind::ParticleExtra& e = side->extras->particle[p];
                 if (!e.compressedGravity || i >= e.gravity.m_sequenceKeys.m_count)
                     continue;
-                const M2Particle& record = wxl_modern_m2::native::ParticleAt(&data.m_particles, p);
+                const M2Particle& record = wxl_modern_m2::format::ParticleAt(&data.m_particles, p);
                 const auto& track = *reinterpret_cast<const M2Track_float*>(reinterpret_cast<const uint8_t*>(&record) + 0x84);
                 const auto* inner = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(track.m_sequenceKeys.m_offset));
                 const auto* outer = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(e.gravity.m_sequenceKeys.m_offset));

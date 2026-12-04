@@ -5,9 +5,10 @@
 
 // baseline: gen/CM2Shared_GetEffect_00836C90.gen.cpp 0x1618e810384baf05
 
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 #include "gen/Types.gen.hpp"
-#include "native/EdgeFade.hpp"
-#include "native/Newer.hpp"
+#include "render/EdgeFade.hpp"
 #include "render/Programs.hpp"
 
 #include <new>
@@ -46,18 +47,18 @@ namespace wxl_modern_m2::native
             EGxTexOp alphaOp = static_cast<EGxTexOp>(0);
 
             uint32_t effectId = batch->m_shader & 0x7FFF;
-            StandIn standIn{};
+            format::StandIn standIn{};
             bool stoodIn = false;
-            EdgeEffect edge{};
+            render::edgefade::EdgeEffect edge{};
             bool edged = false;
             bool addedLayer = false;
             bool addAlpha = false, firstSetTwice = false;
             bool opaqueAlpha = false;
 
-            if (bind::ModelSide* side = Newer(self)) {
+            if (bind::ModelSide* side = bind::Newer(self)) {
                 const uint32_t effect = effectId;
                 effectId += 1;
-                stoodIn = StandInFor(effect, standIn);
+                stoodIn = format::StandInFor(effect, standIn);
 
                 // Effect 3 (three textures, the last one added): the client's own effect 1 with our pixel program in its place,
                 // retail's Combiners_Opaque_Mod2xNA_Alpha_Add (programs/ModelPixel.hlsl), its third texture bound at stage 2 by
@@ -66,65 +67,65 @@ namespace wxl_modern_m2::native
                     effectId = 1;
                     addedLayer = programs::AddedLayerPixels();
                     if (addedLayer)
-                        NoteOnce(*side, bind::kNoteTextures, self->m_fileName,
-                                 "effect 3 (Combiners_Opaque_Mod2xNA_Alpha_Add) drawn with retail's program, its third texture added after the light (ThirdLayers)");
+                        bind::NoteOnce(*side, bind::kNoteTextures, self->m_fileName,
+                                       "effect 3 (Combiners_Opaque_Mod2xNA_Alpha_Add) drawn with retail's program, its third texture added after the light (ThirdLayers)");
                 }
 
                 // Effects 4 and 6 (retail's Combiners_Mod_AddAlpha): colour t0 + t1 * t1.a, lit, alpha t0.a (12.1.7
                 // combiners_uber_2_2, case 16); the client's Mod_Add they stood in for adds t1.a to the alpha, so a batch of
                 // alpha blend whose second texture is opaque drew whole. Effect 6 reads both textures on the first set
                 // (VS_Diffuse_T1_T1): our vertex program, the second through its own matrix. Without our programs, the stand-in.
-                if (g_switches.addAlphaEffects && AddAlphaEffect(effect, firstSetTwice))
+                if (bind::g_switches.addAlphaEffects && format::AddAlphaEffect(effect, firstSetTwice))
                     addAlpha = programs::AddAlphaPixels() && (!firstSetTwice || programs::FirstSetTwiceVertices());
                 if (addAlpha) {
                     stoodIn = false;
-                    NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
-                             "effects 4 and 6 (Combiners_Mod_AddAlpha: t0 + t1 * t1.a, alpha t0.a) drawn with retail's program, "
-                             "effect 6's textures both on the first coordinate set (AddAlphaEffects)");
+                    bind::NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
+                                   "effects 4 and 6 (Combiners_Mod_AddAlpha: t0 + t1 * t1.a, alpha t0.a) drawn with retail's program, "
+                                   "effect 6's textures both on the first coordinate set (AddAlphaEffects)");
                 }
 
                 // Effect 23 (retail's Combiners_Opaque_Alpha, VS_Diffuse_T1_T1: lerp(t0, t1, t1.a), both textures on the
                 // first set): ours. Without our programs, the fallback (the client's Mod_Mod on Diffuse_T1_T2: its second
                 // texture read at a second set the files leave at zero, black on knife_1h_stratholme_d_03).
-                if (g_switches.opaqueAlphaEffects && OpaqueAlphaEffect(effect) && programs::OpaqueAlphaPixels() &&
+                if (bind::g_switches.opaqueAlphaEffects && format::OpaqueAlphaEffect(effect) && programs::OpaqueAlphaPixels() &&
                     programs::FirstSetTwiceVertices()) {
                     opaqueAlpha = true;
-                    NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
-                             "effect 23 (Combiners_Opaque_Alpha: lerp(t0, t1, t1.a), both textures on the first coordinate set) "
-                             "drawn with retail's program (OpaqueAlphaEffects)");
+                    bind::NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
+                                   "effect 23 (Combiners_Opaque_Alpha: lerp(t0, t1, t1.a), both textures on the first coordinate set) "
+                                   "drawn with retail's program (OpaqueAlphaEffects)");
                 }
 
                 // Effects 5, 10, 14 and 29 (retail's VS_Diffuse_T1_T1): the stand-in's program, but our vertex program reading
-                // both textures on the first set (Newer.hpp, FirstSetEffect). Without it, the stand-in's Diffuse_T1_T2.
-                if (stoodIn && g_switches.firstSetEffects && FirstSetEffect(effect) && programs::FirstSetTwiceVertices()) {
+                // both textures on the first set (format/Newer.hpp, FirstSetEffect). Without it, the stand-in's Diffuse_T1_T2.
+                if (stoodIn && bind::g_switches.firstSetEffects && format::FirstSetEffect(effect) && programs::FirstSetTwiceVertices()) {
                     standIn.vertex = programs::kFirstSetTwiceVertex;
-                    NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
-                             "effects 5, 10, 14 and 29 (retail's VS_Diffuse_T1_T1) drawn with their stand-in's program, both "
-                             "textures on the first coordinate set (FirstSetEffects)");
+                    bind::NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
+                                   "effects 5, 10, 14 and 29 (retail's VS_Diffuse_T1_T1) drawn with their stand-in's program, both "
+                                   "textures on the first coordinate set (FirstSetEffects)");
                 }
 
                 if ((effect == 3 && !addedLayer) || stoodIn) {
-                    NoteOnce(*side, bind::kNoteStandIn, self->m_fileName,
-                             "effects past the client's three drawn with the nearest program it has (an added layer as AddAlpha or Mod_Add, an environment map as its effect 1) until the effect step");
-                } else if (effectId > 3 && !FadeEffect(batch->m_shader) && !addAlpha && !opaqueAlpha) {
-                    NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
-                             "effects past the client's three draw with its fallback until the effect step");
+                    bind::NoteOnce(*side, bind::kNoteStandIn, self->m_fileName,
+                                   "effects past the client's three drawn with the nearest program it has (an added layer as AddAlpha or Mod_Add, an environment map as its effect 1) until the effect step");
+                } else if (effectId > 3 && !format::FadeEffect(batch->m_shader) && !addAlpha && !opaqueAlpha) {
+                    bind::NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
+                                   "effects past the client's three draw with its fallback until the effect step");
                 }
 
-                if (FadeEffect(batch->m_shader)) {
+                if (format::FadeEffect(batch->m_shader)) {
                     // Ours when the effect has them and the device runs the client's shader model 3 programs (ours are paired
                     // with its pixel programs); else undrawn while HideFadeEffects is on, the fallback's when it is off.
-                    edged = !g_switches.hideFadeEffects && EdgeEffectFor(effect, edge) && programs::DeviceRunsShaderModel3() &&
+                    edged = !bind::g_switches.hideFadeEffects && render::edgefade::EdgeEffectFor(effect, edge) && programs::DeviceRunsShaderModel3() &&
                             programs::Ensure(edge.vertex);
                     if (edged && !(batch->m_geosetIndex & 0x8)) {
-                        NoteOnce(*side, bind::kNoteLegacyFade, self->m_fileName,
-                                 g_switches.legacyEdgeFade
+                        bind::NoteOnce(*side, bind::kNoteLegacyFade, self->m_fileName,
+                                       bind::g_switches.legacyEdgeFade
                                      ? "edge-fade batches without an EDGF record (fog volumes, smoke, light shafts made before it) faded edge-on by the older curve, saturate(2.7 d^2 - 0.4)"
                                      : "edge-fade batches without an EDGF record drawn without a fade while LegacyEdgeFade is off");
                     }
                     if (!edged) {
-                        NoteOnce(*side, bind::kNoteFadeEffects, self->m_fileName,
-                                 g_switches.hideFadeEffects
+                        bind::NoteOnce(*side, bind::kNoteFadeEffects, self->m_fileName,
+                                       bind::g_switches.hideFadeEffects
                                      ? "edge-fade and depth-fade batches (fog volumes, soft glows) not drawn while HideFadeEffects is on"
                                      : "an edge-fade or depth-fade batch of an effect with no program of ours (or on a device without shader model 3) drawn with the client's fallback");
                     }

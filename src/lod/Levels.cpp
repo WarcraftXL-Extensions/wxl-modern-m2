@@ -6,9 +6,9 @@
 #include "bind/FileNames.hpp"
 #include "bind/Influences.hpp"
 #include "bind/ModelSide.hpp"
+#include "bind/Newer.hpp"
 #include "bind/WideSkins.hpp"
 #include "lod/Config.hpp"
-#include "native/Newer.hpp"
 #include "render/SceneStats.hpp"
 
 #include "wxl/Log.hpp"
@@ -237,14 +237,14 @@ namespace wxl_modern_m2::lod
         if (!base || !shared->m_skinSections || !(shared->m_cache->m_flags & 8) || base->m_vertices.m_count > 0xFFFF ||
             base->m_indices.m_count > 0xFFFF)
             return levels;
-        const std::span<const uint8_t> sfid = native::ChunkOf(*side, "SFID");
-        const std::span<const uint8_t> ldv1 = native::ChunkOf(*side, "LDV1");
+        const std::span<const uint8_t> sfid = bind::ChunkOf(*side, "SFID");
+        const std::span<const uint8_t> ldv1 = bind::ChunkOf(*side, "LDV1");
         levels->hasData = format::lod::ReadLodData(ldv1, levels->data);
         levels->scale = levels->hasData ? format::lod::FileScale(levels->data) : 1.0f;
         const uint32_t views = shared->m_data->m_numSkinProfiles;
         levels->count = format::lod::LevelCount(levels->hasData ? &levels->data : nullptr, static_cast<uint32_t>(sfid.size() / 4), views);
         for (uint32_t l = 1; l < levels->count; ++l)
-            levels->level[l].fileId = native::IdAt(sfid, format::lod::SkinIndex(views, l));
+            levels->level[l].fileId = bind::IdAt(sfid, format::lod::SkinIndex(views, l));
         levels->baseSections = base->m_skinSections.m_count;
         levels->baseBatches = base->m_batches.m_count;
         levels->baseTriangles = base->m_indices.m_count / 3;

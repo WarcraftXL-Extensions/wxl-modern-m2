@@ -3,6 +3,7 @@
 
 // baseline: gen/CM2Model_ReplaceParticleColor.gen.cpp 0xdd79d3a990700220
 
+#include "format/Records.hpp"
 #include "gen/Types.gen.hpp"
 #include "native/Records.hpp"
 
@@ -46,7 +47,7 @@ namespace wxl_modern_m2::native
     // M2Array<M2Particle>::operator[], inlined in Wow.exe: a function of its own here.
     static M2Particle & __cdecl M2Array_M2Particle_operator(M2Array_M2Particle* self, uint32_t index)
     {
-        return ParticleAt(self, index); // at the model's stride
+        return format::ParticleAt(self, index); // at the model's stride
     }
 
     // CM2Model::ReplaceParticleColor, Wow.exe 0x00825410 (thiscall).

@@ -7,7 +7,7 @@
 // the elements CM2Scene::Animate gave one key (s_doodadHash: HashDoodadElement 0x0081CC50 and CM2Scene::SortDoodad compare the
 // shared model, the batch, the fog, the sun's colours and the model's colours, never the point lights, CM2Lighting +0x84 to
 // +0xA4). So every model of a run is lit by the point lights of its first: the map's lights near the others are lost. A
-// model at a level of detail combines with the same model's at the same level (lod/Track.hpp), so a level's models often
+// model at a level of detail combines with the same model's at the same level (render/DrawTag.hpp), so a level's models often
 // draw in runs.
 //
 // MapLightInstances: two elements share a key only when their models are lit by the same point lights as well (the same

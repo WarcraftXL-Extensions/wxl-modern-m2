@@ -5,7 +5,8 @@
 
 #include "gen/Types.gen.hpp"
 #include "native/Natives.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 #include "bind/ModelExtras.hpp"
 #include "bind/Skeleton.hpp"
 #include "bind/SkeletonParent.hpp"
@@ -98,7 +99,7 @@ namespace wxl_modern_m2::native
             wxl::Log::Info("models: {}: {} point light(s), {} of them given their file's reach (ends {:.1f} to {:.1f} yd) as "
                            "1 / (1 + (d / m)^2), m the middle of start and end (not confirmed), {}; {} directional light(s)",
                            fileName, points, reached, nearest, farthest,
-                           g_switches.newerLightAttenuation ? "in place of the client's 1 / (0.7 d + 0.03 d^2) (NewerLightAttenuation)"
+                           bind::g_switches.newerLightAttenuation ? "in place of the client's 1 / (0.7 d + 0.03 d^2) (NewerLightAttenuation)"
                                                             : "not used while NewerLightAttenuation is off: the client's 1 / (0.7 d + 0.03 d^2)",
                            directional);
         }
@@ -119,7 +120,7 @@ namespace wxl_modern_m2::native
             return 0;
         }
 
-        if (newer ? data.m_version < kFirstNewer || data.m_version > kLastNewer : data.m_version != kClientVersion) {
+        if (newer ? data.m_version < format::kFirstNewer || data.m_version > format::kLastNewer : data.m_version != format::kClientVersion) {
             return 0;
         }
 
@@ -190,7 +191,7 @@ namespace wxl_modern_m2::native
             keys(anim->model);
         }
 
-        return stock::M2Init_00836E40(base, size, data, data.m_events) && stock::M2Init_00839270(base, size, data, data.m_lights) && (newer ? M2Init_NewerCameras(base, size, data, data.m_cameras) : stock::M2Init_00839EF0(base, size, data, data.m_cameras)) && stock::M2Init_00835DF0(base, size, data, data.m_cameraIndicesById) && stock::M2Init_0083A460(base, size, data, data.m_ribbons) && (newer ? M2Init_StridedParticles(base, size, data, data.m_particles, kParticleStride) : stock::M2Init_0083AF90(base, size, data, data.m_particles)) && (!(data.m_flags & 8) || stock::M2Init_00835DF0(base, size, data, data.m_textureCombinerCombos));
+        return stock::M2Init_00836E40(base, size, data, data.m_events) && stock::M2Init_00839270(base, size, data, data.m_lights) && (newer ? M2Init_NewerCameras(base, size, data, data.m_cameras) : stock::M2Init_00839EF0(base, size, data, data.m_cameras)) && stock::M2Init_00835DF0(base, size, data, data.m_cameraIndicesById) && stock::M2Init_0083A460(base, size, data, data.m_ribbons) && (newer ? M2Init_StridedParticles(base, size, data, data.m_particles, format::kParticleStride) : stock::M2Init_0083AF90(base, size, data, data.m_particles)) && (!(data.m_flags & 8) || stock::M2Init_00835DF0(base, size, data, data.m_textureCombinerCombos));
     }
 
     // M2Array<M2Sequence>::Data, inlined in Wow.exe: a function of its own here.
@@ -267,8 +268,8 @@ namespace wxl_modern_m2::native
                 why = "its parent holds no sequences or no bones";
             }
 
-            if (!why && !g_switches.streamedSequences &&
-                !NewerSequencesEmbedded(block, sources.sequences.base, sources.sequences.size)) {
+            if (!why && !bind::g_switches.streamedSequences &&
+                !format::NewerSequencesEmbedded(block, sources.sequences.base, sources.sequences.size)) {
                 why = "its parent's streamed sequences (.anim by FileDataID) are read with StreamedSequences on";
             }
 
@@ -284,9 +285,9 @@ namespace wxl_modern_m2::native
             if (!why) {
                 const bind::ParentArrays parent{block.m_loops, block.m_sequences, block.m_sequenceIdxHashById, block.m_bones,
                                                 block.m_attachments};
-                const std::span<const uint8_t> events = ChunkOf(side, "PEDC");
+                const std::span<const uint8_t> events = bind::ChunkOf(side, "PEDC");
                 why = bind::ComposeWithParent(*self->m_data, parent, {const_cast<uint8_t*>(events.data()), events.size()},
-                                              ChunkOf(side, "PSBC"), g_switches.skeletonParentPivots, chain, use);
+                                              bind::ChunkOf(side, "PSBC"), bind::g_switches.skeletonParentPivots, chain, use);
             }
         }
 
@@ -329,12 +330,12 @@ namespace wxl_modern_m2::native
             return 1;
         }
 
-        bind::ModelSide* side = Newer(self);
+        bind::ModelSide* side = bind::Newer(self);
 
         // Without the record step, what reads particles and cameras takes the client's records; streamed sequences
         // are read by name until the animation step: a newer model with either waits.
-        if (side && !g_switches.records && (self->m_data->m_particles.m_count || self->m_data->m_cameras.m_count)) {
-            Refuse(self->m_fileName, "its particles and cameras are read from the record step on");
+        if (side && !bind::g_switches.records && (self->m_data->m_particles.m_count || self->m_data->m_cameras.m_count)) {
+            bind::Refuse(self->m_fileName, "its particles and cameras are read from the record step on");
             return 0;
         }
 
@@ -342,24 +343,24 @@ namespace wxl_modern_m2::native
         // they lie (the client's readers take a base and a size: the chunk's data, the documented skeleton layout's
         // offsets).
         bind::ArraySources sources{};
-        const bool skeleton = side && !ChunkOf(*side, "SKID").empty();
+        const bool skeleton = side && !bind::ChunkOf(*side, "SKID").empty();
         const auto started = std::chrono::steady_clock::now();
 
         if (skeleton) {
-            if (!g_switches.skeletons) {
-                Refuse(self->m_fileName, "its bones and sequences are in its skeleton file (SKID, .skel), read with Skeletons on");
+            if (!bind::g_switches.skeletons) {
+                bind::Refuse(self->m_fileName, "its bones and sequences are in its skeleton file (SKID, .skel), read with Skeletons on");
                 return 0;
             }
 
             if (!side->skeleton) {
-                if (const char* why = ReadSkeletonFile(self, *side, IdAt(ChunkOf(*side, "SKID"), 0))) {
-                    Refuse(self->m_fileName, why);
+                if (const char* why = ReadSkeletonFile(self, *side, bind::IdAt(bind::ChunkOf(*side, "SKID"), 0))) {
+                    bind::Refuse(self->m_fileName, why);
                     return 0;
                 }
             }
 
             if (const char* why = bind::TakeSkeletonArrays(*self->m_data, self->m_fileSize, *side->skeleton, sources)) {
-                Refuse(self->m_fileName, why);
+                bind::Refuse(self->m_fileName, why);
                 return 0;
             }
         }
@@ -369,29 +370,29 @@ namespace wxl_modern_m2::native
             const uint8_t* sequences = sources.sequences.base ? sources.sequences.base : reinterpret_cast<const uint8_t*>(self->m_data);
             const uint32_t sequencesSize = sources.sequences.base ? sources.sequences.size : self->m_fileSize;
 
-            if (const char* why = NewerSequenceRefusal(*self->m_data, self->m_fileSize, sequences, sequencesSize, skeleton)) {
-                Refuse(self->m_fileName, why);
+            if (const char* why = bind::NewerSequenceRefusal(*self->m_data, self->m_fileSize, sequences, sequencesSize, skeleton)) {
+                bind::Refuse(self->m_fileName, why);
                 return 0;
             }
         }
 
         if (!M2InitNewer(reinterpret_cast<uint8_t*>(self->m_data), self->m_fileSize, *self->m_data, side != nullptr, sources, nullptr)) {
             if (side) {
-                Refuse(self->m_fileName, skeleton ? "its MD20 block or its skeleton's chunks are not ones this load reads (version 272 to 274, arrays inside them)"
+                bind::Refuse(self->m_fileName, skeleton ? "its MD20 block or its skeleton's chunks are not ones this load reads (version 272 to 274, arrays inside them)"
                                                   : "its MD20 block is not one this load reads (version 272 to 274, arrays inside it)");
             }
             return 0;
         }
 
         // The sequences its skeleton leaves to its parent (SKPD) made its own too.
-        if (skeleton && g_switches.skeletonParents) {
+        if (skeleton && bind::g_switches.skeletonParents) {
             UseSkeletonParent(self, *side);
         }
 
         // Its streamed sequences named by AFID: the model's, then its skeleton's, then (read only when one is named
         // nowhere else) each SKPD parent's, as the documented skeleton layout has a child use its parent's .anim files.
         if (side) {
-            const std::span<const uint8_t> afid = ChunkOf(*side, "AFID");
+            const std::span<const uint8_t> afid = bind::ChunkOf(*side, "AFID");
             uint32_t missing = 0;
 
             while (!bind::EveryStreamedSequenceNamed(*self->m_data, afid, side->skeleton, missing) && side->skeleton &&
@@ -446,12 +447,12 @@ namespace wxl_modern_m2::native
 
         // A newer model's particles: their EXP2 source heights, their compressed gravity read as the client's.
         if (side && self->m_data->m_particles.m_count) {
-            side->extras = bind::BuildExtras(*self->m_data, bind::FileOf(*side), kParticleStride);
+            side->extras = bind::BuildExtras(*self->m_data, bind::FileOf(*side), format::kParticleStride);
 
             for (uint32_t i = 0; side->extras && i < side->extras->particles; i++) {
                 if (side->extras->particle[i].sidewaysGravity) {
-                    NoteOnce(*side, bind::kNoteGravity, self->m_fileName,
-                             "sideways gravity is dropped: the client's emitters pull along z only");
+                    bind::NoteOnce(*side, bind::kNoteGravity, self->m_fileName,
+                                   "sideways gravity is dropped: the client's emitters pull along z only");
                 }
             }
         }

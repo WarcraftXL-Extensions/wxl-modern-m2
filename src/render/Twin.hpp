@@ -14,7 +14,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace wxl_modern_m2::lod
+namespace wxl_modern_m2::render::fadetwin
 {
     /// A program's holder count (CGxShader 0x1C).
     inline uint32_t& Holders(gen::CGxShader* shader)

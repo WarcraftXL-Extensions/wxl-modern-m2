@@ -2,7 +2,7 @@
 // The client's model functions replaced whole by the native ones, group by group (low_level).
 
 #include "FixedSettings.hpp"
-#include "anim/RetailAnimIds.hpp"
+#include "animate/RetailAnimIds.hpp"
 #include "render/DecalQueryCache.hpp"
 #include "render/BlendAdd.hpp"
 #include "physics/Physics.hpp"
@@ -15,7 +15,7 @@
 #include "render/MultiTexture.hpp"
 #include "render/RibbonCurve.hpp"
 #include "render/TextureMatrices.hpp"
-#include "native/RibbonTrace.hpp"
+#include "diagnostics/RibbonTrace.hpp"
 #include "native/Install.hpp"
 
 #include "native/HitTestGuard.hpp"
@@ -30,7 +30,8 @@
 #include "character/sheet/SlotTextures.hpp"
 #include "character/items/BeltBuckles.hpp"
 #include "native/Skeletons.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 #include "lod/Config.hpp"
 #include "lod/Draw.hpp"
 
@@ -108,16 +109,16 @@ namespace wxl_modern_m2
         void TellMultiTexture()
         {
             wxl::Log::Info("models: newer particles of several textures {}; newer ribbons' textures past their materials {}",
-                           native::g_switches.multiTextureParticles ? "combined as retail (MultiTextureParticles)" : "drawn with their first texture",
-                           native::g_switches.ribbonTextures == 0   ? "drawn as the client does, with the materials read past the record (RibbonTextures 0)"
-                           : native::g_switches.ribbonTextures == 1 ? "left out (RibbonTextures 1)"
+                           bind::g_switches.multiTextureParticles ? "combined as retail (MultiTextureParticles)" : "drawn with their first texture",
+                           bind::g_switches.ribbonTextures == 0   ? "drawn as the client does, with the materials read past the record (RibbonTextures 0)"
+                           : bind::g_switches.ribbonTextures == 1 ? "left out (RibbonTextures 1)"
                                                                     : "combined in one pass as retail (RibbonTextures 2)");
         }
 
         void TellOpaqueRibbons()
         {
             wxl::Log::Info("models: newer ribbons of an opaque material (blend 0) whose texture has an alpha channel {}",
-                           native::g_switches.opaqueRibbonsAdditive
+                           bind::g_switches.opaqueRibbonsAdditive
                                ? "drawn additive, without writing depth (OpaqueRibbonsAdditive; not confirmed for retail)"
                                : "drawn opaque, as the client draws them (OpaqueRibbonsAdditive off)");
         }
@@ -168,7 +169,7 @@ namespace wxl_modern_m2
         ConfigurePhysics(s);
         native::SetHitTestGuard(s.HitTestGuard);
         if (s.Enabled)
-            anim::Configure(s.RetailAnimationIds);
+            animate::Configure(s.RetailAnimationIds);
         if (render::instancelights::On() != s.MapLightInstances)
         {
             render::instancelights::Configure(s.MapLightInstances);
@@ -185,62 +186,62 @@ namespace wxl_modern_m2
         render::particlescratch::Configure(s.ParticleScratch);
         render::depthfade::Configure(s.DepthFade, s.DepthFadeScale, s.DepthFadeExponent, s.DepthFadeTrace.c_str());
         render::depthfade::ConfigureModels(s.DepthFadeModels, s.DepthFadeAttached);
-        if (native::g_switches.emitterGuard != s.EmitterGuard)
+        if (bind::g_switches.emitterGuard != s.EmitterGuard)
         {
-            native::g_switches.emitterGuard = s.EmitterGuard;
+            bind::g_switches.emitterGuard = s.EmitterGuard;
             wxl::Log::Info("models: particles without an emitter {}", s.EmitterGuard ? "left out and logged (EmitterGuard)" : "read as the client does");
         }
-        if (native::g_switches.refractionParticles != s.RefractionParticles)
+        if (bind::g_switches.refractionParticles != s.RefractionParticles)
         {
-            native::g_switches.refractionParticles = s.RefractionParticles;
+            bind::g_switches.refractionParticles = s.RefractionParticles;
             wxl::Log::Info("models: refraction particles {}", s.RefractionParticles ? "drawn as plain particles" : "not emitted");
         }
-        if (native::g_switches.multiTextureParticles != s.MultiTextureParticles ||
-            native::g_switches.ribbonTextures != RibbonMode(s.RibbonTextures))
+        if (bind::g_switches.multiTextureParticles != s.MultiTextureParticles ||
+            bind::g_switches.ribbonTextures != RibbonMode(s.RibbonTextures))
         {
-            native::g_switches.multiTextureParticles = s.MultiTextureParticles;
-            native::g_switches.ribbonTextures = RibbonMode(s.RibbonTextures);
+            bind::g_switches.multiTextureParticles = s.MultiTextureParticles;
+            bind::g_switches.ribbonTextures = RibbonMode(s.RibbonTextures);
             TellMultiTexture();
         }
-        native::SetRibbonTrace(s.RibbonTrace.c_str());
+        diagnostics::SetRibbonTrace(s.RibbonTrace.c_str());
         render::ribboncurve::Configure(s.RibbonCurve, s.RibbonCurveSteps);
-        if (native::g_switches.opaqueRibbonsAdditive != s.OpaqueRibbonsAdditive)
+        if (bind::g_switches.opaqueRibbonsAdditive != s.OpaqueRibbonsAdditive)
         {
-            native::g_switches.opaqueRibbonsAdditive = s.OpaqueRibbonsAdditive;
+            bind::g_switches.opaqueRibbonsAdditive = s.OpaqueRibbonsAdditive;
             TellOpaqueRibbons();
         }
         render::blendadd::Configure(s.ParticleBlendAdd, s.BlendAddRule);
-        if (native::g_switches.addAlphaEffects != s.AddAlphaEffects)
+        if (bind::g_switches.addAlphaEffects != s.AddAlphaEffects)
         {
-            native::g_switches.addAlphaEffects = s.AddAlphaEffects;
+            bind::g_switches.addAlphaEffects = s.AddAlphaEffects;
             wxl::Log::Info("models: a newer model's effects 4 and 6 loaded from now drawn {}",
                            s.AddAlphaEffects ? "with retail's Combiners_Mod_AddAlpha (AddAlphaEffects)"
                                              : "with the client's Mod_Add, its alpha adding the second texture's");
         }
-        if (native::g_switches.opaqueAlphaEffects != s.OpaqueAlphaEffects)
+        if (bind::g_switches.opaqueAlphaEffects != s.OpaqueAlphaEffects)
         {
-            native::g_switches.opaqueAlphaEffects = s.OpaqueAlphaEffects;
+            bind::g_switches.opaqueAlphaEffects = s.OpaqueAlphaEffects;
             wxl::Log::Info("models: a newer model's effect 23 loaded from now drawn {}",
                            s.OpaqueAlphaEffects ? "with retail's Combiners_Opaque_Alpha (OpaqueAlphaEffects)"
                                                 : "with the client's fallback, Mod_Mod on its second coordinate set");
         }
-        if (native::g_switches.firstSetEffects != s.FirstSetEffects)
+        if (bind::g_switches.firstSetEffects != s.FirstSetEffects)
         {
-            native::g_switches.firstSetEffects = s.FirstSetEffects;
+            bind::g_switches.firstSetEffects = s.FirstSetEffects;
             wxl::Log::Info("models: a newer model's effects 5, 10, 14 and 29 loaded from now drawn {}",
                            s.FirstSetEffects ? "with their second texture on the first coordinate set (FirstSetEffects)"
                                              : "with their second texture on the second coordinate set, as their stand-in's");
         }
-        if (native::g_switches.newerLightAttenuation != s.NewerLightAttenuation)
+        if (bind::g_switches.newerLightAttenuation != s.NewerLightAttenuation)
         {
-            native::g_switches.newerLightAttenuation = s.NewerLightAttenuation;
+            bind::g_switches.newerLightAttenuation = s.NewerLightAttenuation;
             wxl::Log::Info("models: a newer model's point lights reach {}",
                            s.NewerLightAttenuation ? "as far as their file says, 1 / (1 + (d / m)^2), m the middle of its attenuation start and end (NewerLightAttenuation; curve not confirmed)"
                                                    : "as the client's, 1 / (0.7 d + 0.03 d^2), whatever their file says");
         }
-        if (native::g_switches.ribbonEdges != s.RibbonEdges)
+        if (bind::g_switches.ribbonEdges != s.RibbonEdges)
         {
-            native::g_switches.ribbonEdges = s.RibbonEdges;
+            bind::g_switches.ribbonEdges = s.RibbonEdges;
             wxl::Log::Info("models: newer ribbons loaded from now {}",
                            s.RibbonEdges ? "emit at least 8 edges a life" : "emit at their record's rate");
         }
@@ -250,19 +251,19 @@ namespace wxl_modern_m2
         if (s_hidden != s.HideModels)
         {
             s_hidden = s.HideModels;
-            native::SetHiddenModels(s_hidden.c_str());
+            bind::SetHiddenModels(s_hidden.c_str());
             if (s_hidden.empty())
                 wxl::Log::Info("models: HideModels empty: every model drawn");
         }
-        if (native::g_switches.unitAlphaBlend != s.InvisibilityFadeBlend)
+        if (bind::g_switches.unitAlphaBlend != s.InvisibilityFadeBlend)
         {
-            native::g_switches.unitAlphaBlend = s.InvisibilityFadeBlend;
+            bind::g_switches.unitAlphaBlend = s.InvisibilityFadeBlend;
             wxl::Log::Info("fade source: a unit's alpha drawn {}", s.InvisibilityFadeBlend ? "blended, not screen-doored"
                                                                                          : "screen-doored as before (InvisibilityFadeBlend off)");
         }
-        if (native::g_switches.hideFadeEffects == s.HideFadeEffects)
+        if (bind::g_switches.hideFadeEffects == s.HideFadeEffects)
             return;
-        native::g_switches.hideFadeEffects = s.HideFadeEffects;
+        bind::g_switches.hideFadeEffects = s.HideFadeEffects;
         wxl::Log::Info("models: edge-fade and depth-fade batches {}", s.HideFadeEffects ? "not drawn" : "drawn with the client's fallback");
     }
 
@@ -271,29 +272,29 @@ namespace wxl_modern_m2
         namespace off = wxl::offsets;
         if (!s.Enabled)
             return;
-        native::g_switches.wideIndices = s.WideIndices;
+        bind::g_switches.wideIndices = s.WideIndices;
         ConfigurePhysics(s);
-        native::g_switches.hideFadeEffects = s.HideFadeEffects;
-        native::g_switches.unitAlphaBlend = s.InvisibilityFadeBlend;
-        native::g_switches.legacyEdgeFade = true;
-        native::g_switches.projectedDecals = static_cast<uint8_t>(fixed::kProjectedDecals);
-        native::g_switches.refractionParticles = s.RefractionParticles;
-        native::g_switches.multiTextureParticles = s.MultiTextureParticles;
-        native::g_switches.ribbonTextures = RibbonMode(s.RibbonTextures);
-        native::g_switches.ribbonEdges = s.RibbonEdges;
-        native::g_switches.opaqueRibbonsAdditive = s.OpaqueRibbonsAdditive;
+        bind::g_switches.hideFadeEffects = s.HideFadeEffects;
+        bind::g_switches.unitAlphaBlend = s.InvisibilityFadeBlend;
+        bind::g_switches.legacyEdgeFade = true;
+        bind::g_switches.projectedDecals = static_cast<uint8_t>(fixed::kProjectedDecals);
+        bind::g_switches.refractionParticles = s.RefractionParticles;
+        bind::g_switches.multiTextureParticles = s.MultiTextureParticles;
+        bind::g_switches.ribbonTextures = RibbonMode(s.RibbonTextures);
+        bind::g_switches.ribbonEdges = s.RibbonEdges;
+        bind::g_switches.opaqueRibbonsAdditive = s.OpaqueRibbonsAdditive;
         TellOpaqueRibbons();
-        native::SetRibbonTrace(s.RibbonTrace.c_str());
-        native::g_switches.emitterGuard = s.EmitterGuard;
-        native::SetHiddenModels(s.HideModels.c_str());
-        native::g_switches.splitPalettes = s.SplitPalettes;
-        native::g_switches.addAlphaEffects = s.AddAlphaEffects;
-        native::g_switches.opaqueAlphaEffects = s.OpaqueAlphaEffects;
-        native::g_switches.firstSetEffects = s.FirstSetEffects;
-        native::g_switches.newerLightAttenuation = s.NewerLightAttenuation;
+        diagnostics::SetRibbonTrace(s.RibbonTrace.c_str());
+        bind::g_switches.emitterGuard = s.EmitterGuard;
+        bind::SetHiddenModels(s.HideModels.c_str());
+        bind::g_switches.splitPalettes = s.SplitPalettes;
+        bind::g_switches.addAlphaEffects = s.AddAlphaEffects;
+        bind::g_switches.opaqueAlphaEffects = s.OpaqueAlphaEffects;
+        bind::g_switches.firstSetEffects = s.FirstSetEffects;
+        bind::g_switches.newerLightAttenuation = s.NewerLightAttenuation;
         // The record readers go in first: a newer model with particles or cameras loads only once they are in.
-        native::g_switches.records = InstallRecords();
-        if (!native::g_switches.records)
+        bind::g_switches.records = InstallRecords();
+        if (!bind::g_switches.records)
             wxl::Log::Warn("models: the record readers are not all in: newer models with particles or cameras stay unread");
         // The load group goes together: a model the native load reads is only freed, parsed and drawn by natives.
         const bool all =
@@ -320,25 +321,25 @@ namespace wxl_modern_m2
                     &native::CM2Model_RenderBatchShadowMap);
         // Skeleton files (SKID) read with their model; streamed sequences' key files (.anim) named by AFID and parsed
         // from their chunks, through the natives of the client's two sequence functions (or none: such models refused).
-        native::g_switches.skeletons = true;
-        native::g_switches.streamedSequences =
+        bind::g_switches.skeletons = true;
+        bind::g_switches.streamedSequences =
             all &&
             Replace(g_loadSequence, "CM2Shared::LoadLowPrioritySequence", off::CM2Shared::CancelAllDeferredSequences::CM2Shared::LoadLowPrioritySequence,
                     &native::CM2Shared_LoadLowPrioritySequence) &&
             Replace(g_finishSequence, "CM2Shared::FinishLoadingLowPrioritySequence", off::CM2Shared::FinishLoadingLowPrioritySequence,
                     &native::CM2Shared_FinishLoadingLowPrioritySequence);
-        native::g_switches.skeletonParents = s.SkeletonParents;
-        native::g_switches.skeletonParentPivots = s.SkeletonParentPivots;
+        bind::g_switches.skeletonParents = s.SkeletonParents;
+        bind::g_switches.skeletonParentPivots = s.SkeletonParentPivots;
         wxl::Log::Info("models: chunked models' skeleton files (SKID) {}; their streamed sequences (.anim by AFID) {}; a "
                        "skeleton's parent (SKPD) {}",
-                       native::g_switches.skeletons ? "read with them (Skeletons)" : "not read: such models are not loaded",
-                       native::g_switches.streamedSequences ? "read when first played (StreamedSequences)" : "not read: such models are not loaded",
-                       native::g_switches.skeletonParents
+                       bind::g_switches.skeletons ? "read with them (Skeletons)" : "not read: such models are not loaded",
+                       bind::g_switches.streamedSequences ? "read when first played (StreamedSequences)" : "not read: such models are not loaded",
+                       bind::g_switches.skeletonParents
                            ? "read with it, the sequences its skeleton leaves to it played on the parent's keys (SkeletonParents)"
                            : "not read: such a model plays its own skeleton's sequences alone");
-        // A unit's animation past 505 its model has kept (anim/RetailAnimIds.hpp): the hooks go in whatever the setting,
+        // A unit's animation past 505 its model has kept (animate/RetailAnimIds.hpp): the hooks go in whatever the setting,
         // which is followed live.
-        anim::Install(s.RetailAnimationIds);
+        animate::Install(s.RetailAnimationIds);
         // A newer section's geoset id read as its 16 low bits, before any newer model loads.
         const bool geosets = all && Replace(g_geometryVisible, "CM2Model::SetGeometryVisible", off::CM2Model::SetGeometryVisible,
                                             &native::CM2Model_SetGeometryVisible);
@@ -470,7 +471,7 @@ namespace wxl_modern_m2
         // The world's mesh draws counted and traced (render/LateFog.hpp).
         render::latefog::SetTrace(s.FogTrace);
         render::latefog::SetTraceModels(s.FogTraceModels.c_str());
-        native::g_switches.ditherFade = true;
+        bind::g_switches.ditherFade = true;
         wxl::Log::Info("models: opaque batches faded by their model's alpha drawn opaque, screen-door, before the fog passes");
         // Instanced doodads lit by their own point lights (render/InstanceLights.hpp), counted at their draw.
         render::instancelights::Configure(s.MapLightInstances);

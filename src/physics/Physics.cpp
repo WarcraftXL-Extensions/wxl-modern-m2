@@ -6,7 +6,8 @@
 #include "bind/FileNames.hpp"
 #include "bind/ModelSide.hpp"
 #include "format/phys/Rig.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 #include "physics/PhysicsDetail.hpp"
 #include "physics/Solver.hpp"
 
@@ -108,7 +109,7 @@ namespace wxl_modern_m2::physics
                            c.on ? "simulated" : "left to their animation", g_params.stepHz, c.gravity, c.bodyDamping, c.damping,
                            c.restSpring, c.weightless ? "moved" : "on their bones", c.idleMotors ? "pulling" : "idle", c.maxDistance, c.maxModels,
                            c.collisions ? "on" : "off", c.collisions && c.legRadius > 0.0f ? "kept off" : "not kept off", c.legRadius,
-                           c.airDensity > 0.0f ? "pushing the moving shapes (wxl.wind)" : "off", c.airDensity, c.runDrag);
+                           c.airDensity > 0.0f ? "pushing the moving shapes with the wind" : "off", c.airDensity, c.runDrag);
         }
     }
 
@@ -118,13 +119,13 @@ namespace wxl_modern_m2::physics
     {
         if (!On() || !shared || !shared->m_data)
             return;
-        std::span<const uint8_t> bytes = native::ChunkOf(side, "PFDC");
+        std::span<const uint8_t> bytes = bind::ChunkOf(side, "PFDC");
         std::vector<uint8_t> file;
         uint32_t fileDataId = 0;
         const char* why = nullptr;
         if (bytes.empty())
         {
-            fileDataId = native::IdAt(native::ChunkOf(side, "PFID"), 0);
+            fileDataId = bind::IdAt(bind::ChunkOf(side, "PFID"), 0);
             if (!fileDataId)
                 return; // flag 0x20 without physics
             why = ReadPhysFile(shared, fileDataId, file);

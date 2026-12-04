@@ -10,7 +10,8 @@
 #include "ProgramMachine.hpp"
 
 #include "ModelPrograms.gen.hpp"
-#include "lod/Combiner.hpp"
+#include "render/Combiner.hpp"
+#include "render/DrawTag.hpp"
 #include "lod/Fade.hpp"
 #include "lod/FadeAlpha.hpp"
 
@@ -277,9 +278,9 @@ namespace
             // Found from the client's program keys: CGxDevice::ShaderCreate keys each permutation "<name>:<n>".
             bool found = true;
             for (uint32_t k = 0; k < 16; ++k) {
-                char family[wxl_modern_m2::lod::kCombinerNameSize];
+                char family[wxl_modern_m2::render::combiner::kCombinerNameSize];
                 const std::string key = std::string("Combiners_") + name + ":" + std::to_string(k);
-                found = found && wxl_modern_m2::lod::FamilyOf(key.c_str(), family) && std::string("WxlModelFade_") + (family + 10) == fadeName;
+                found = found && wxl_modern_m2::render::combiner::FamilyOf(key.c_str(), family) && std::string("WxlModelFade_") + (family + 10) == fadeName;
             }
             Check(found, fadeName + ": named from the keys of the client's 16 permutations of its combiner");
 
@@ -298,7 +299,7 @@ namespace
                                     FeedPixel(f, Random{x * 131u + y + 1});
                                     FeedPixel(p, Random{x * 131u + y + 1});
                                     // At alpha 1 the runtime's rows (RowOf); under it a model fading too (lod/FadeAlpha.hpp).
-                                    const fade::Role r = role ? fade::Role::kLeave : fade::Role::kEnter;
+                                    const wxl_modern_m2::render::drawtag::Role r = role ? wxl_modern_m2::render::drawtag::Role::kLeave : wxl_modern_m2::render::drawtag::Role::kEnter;
                                     const fade::Row row = alpha < 1.0f ? fade::RowOfAlpha(r, mix, mirrored, alpha) : fade::RowOf(r, mix, mirrored);
                                     f.c[15] = {row.x, row.y, row.z, row.w};
                                     const float half = centre ? 0.5f : 0.0f;
@@ -310,8 +311,8 @@ namespace
                                             colour += !Near(f.oc[0][c], p.oc[0][c]);
                                 }
                                 const float t = fade::Bayer(x, y);
-                                wrong += kept[0] != fade::KeepAlpha(fade::Role::kEnter, mix, t, mirrored, alpha) ||
-                                         kept[1] != fade::KeepAlpha(fade::Role::kLeave, mix, t, mirrored, alpha);
+                                wrong += kept[0] != fade::KeepAlpha(wxl_modern_m2::render::drawtag::Role::kEnter, mix, t, mirrored, alpha) ||
+                                         kept[1] != fade::KeepAlpha(wxl_modern_m2::render::drawtag::Role::kLeave, mix, t, mirrored, alpha);
                             }
             Check(wrong == 0 && colour == 0, fadeName + ": the levels keep complementary pixels by the Bayer rule, the kept ones the combiner's");
 

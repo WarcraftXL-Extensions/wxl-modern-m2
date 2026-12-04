@@ -10,7 +10,8 @@
 #include "character/looks/PlayerModel.hpp"
 #include "character/sheet/SkinSheet.hpp"
 
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -260,7 +261,7 @@ namespace wxl_modern_m2::character
             const uint32_t baked = *reinterpret_cast<const uint32_t*>(self + 0x3C) & 1;
             const uint8_t* raceRow = RaceRow(race);
             const WXL_AppearanceApi* api = Api();
-            if ((baked ? !g_raceNpcs : !g_raceComposed) || !raceRow || !model || !native::Newer(model->m_shared) || !api ||
+            if ((baked ? !g_raceNpcs : !g_raceComposed) || !raceRow || !model || !bind::Newer(model->m_shared) || !api ||
                 !api->ChrModelForRace(c.Race(), c.Sex()))
                 return false;
             // A skin not baked: the compositor's sheet, from a layout of the ChrModel (else the client's refusal stands).

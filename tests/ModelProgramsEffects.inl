@@ -237,7 +237,7 @@ namespace
                             Machine a(fadeC.programs[k].code), b(depth.programs[k].code);
                             FeedPixelAll(a, Random{k * 59u + y * 4u + x + 1});
                             FeedPixelAll(b, Random{k * 59u + y * 4u + x + 1});
-                            const fade::Row row = fade::RowOf(fade::Role::kEnter, mix, false);
+                            const fade::Row row = fade::RowOf(wxl_modern_m2::render::drawtag::Role::kEnter, mix, false);
                             a.c[15] = b.c[15] = {row.x, row.y, row.z, row.w};
                             b.c[16] = {2.0f, 0.5f, 1.0f / 64.0f, 1.0f / 32.0f};
                             b.c[17] = {1.0f, 1.0f, 1.0f, 0.0f};

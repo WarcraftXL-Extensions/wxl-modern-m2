@@ -8,7 +8,8 @@
 #include "lod/FadeSource.hpp"
 #include "lod/Levels.hpp"
 #include "lod/Models.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 #include "render/LateFog.hpp"
 #include "render/SceneStats.hpp"
 
@@ -37,7 +38,7 @@ namespace wxl_modern_m2::native::detail::scene_animate
             listedModels++;
 
             // Debug (HideModels): a model left out by name lists no batch, as one the client does not draw.
-            if (g_switches.hideModels && HiddenModel(model->m_shared->m_fileName)) {
+            if (bind::g_switches.hideModels && bind::HiddenModel(model->m_shared->m_fileName)) {
                 continue;
             }
 
@@ -85,7 +86,7 @@ namespace wxl_modern_m2::native::detail::scene_animate
                 M2Batch* batch;
                 M2SkinSection* section;
                 const uint32_t levelIndex = choice.level[pass];
-                lod::fade::Role role = choice.role[pass];
+                render::drawtag::Role role = choice.role[pass];
                 const lod::Level* level = levelIndex ? &choice.levels->level[levelIndex] : nullptr;
 
                 if (optimized) {
@@ -104,16 +105,16 @@ namespace wxl_modern_m2::native::detail::scene_animate
                 M2Batch* const profileBatch = batch;
                 // A newer model's projected decal (Newer.hpp, ProjectedDecal) as ProjectedDecals says: left out, its quad, or
                 // projected as the client projects its own batches of flag 0x4 (in a scene that projects; else its quad).
-                const bool decal = ProjectedDecal(*model->m_shared->m_data, *batch);
+                const bool decal = format::ProjectedDecal(*model->m_shared->m_data, *batch);
                 if (decal) {
-                    NoteDecal(model->m_shared, model->m_shared->m_fileName, g_switches.projectedDecals);
-                    if (g_switches.projectedDecals == 0) {
+                    bind::NoteDecal(model->m_shared, model->m_shared->m_fileName, bind::g_switches.projectedDecals);
+                    if (bind::g_switches.projectedDecals == 0) {
                         continue;
                     }
                 }
 
                 const bool projectedBatch =
-                    ((batch->m_flags & 4) || (decal && g_switches.projectedDecals == 2)) && self->m_projectTextureCallback;
+                    ((batch->m_flags & 4) || (decal && bind::g_switches.projectedDecals == 2)) && self->m_projectTextureCallback;
 
                 // A projected batch lights the world under it (CM2SceneRender::DrawBatchProj, its region from the profile's
                 // section): listed once, from the profile, untagged.
@@ -133,14 +134,14 @@ namespace wxl_modern_m2::native::detail::scene_animate
                 }
 
                 if (projectedBatch) {
-                    role = lod::fade::Role::kNone;
+                    role = render::drawtag::Role::kNone;
                 }
 
-                if (MergedLayer(*model->m_shared->m_data, batch->m_shader)) {
+                if (format::MergedLayer(*model->m_shared->m_data, batch->m_shader)) {
                     continue;
                 }
 
-                if (HiddenFade(*model->m_shared->m_data, batch->m_shader)) {
+                if (bind::HiddenFade(*model->m_shared->m_data, batch->m_shader)) {
                     continue;
                 }
 
@@ -189,20 +190,20 @@ namespace wxl_modern_m2::native::detail::scene_animate
                 const uint32_t traceRole = static_cast<uint32_t>(role);
                 const float traceAlpha = alpha;
                 bool traceScreen = false;
-                if (g_switches.ditherFade && transparent && !projectedBatch && baseMaterial->m_blendMode <= 1 &&
+                if (bind::g_switches.ditherFade && transparent && !projectedBatch && baseMaterial->m_blendMode <= 1 &&
                     ownAlpha >= 0.99998999f && lod::Current().enabled) {
-                    if (role == lod::fade::Role::kNone) {
+                    if (role == render::drawtag::Role::kNone) {
                         // A unit's alpha (an invisibility aura, its fade in/out) is not the doodads' distance fade the
                         // screen door was made for: keep the client's blended pass so it fades as a whole.
-                        if (lod::fadesource::ScreenDoor(lod::fadesource::UnitFaded(model), g_switches.unitAlphaBlend)) {
+                        if (lod::fadesource::ScreenDoor(lod::fadesource::UnitFaded(model), bind::g_switches.unitAlphaBlend)) {
                             traceScreen = true;
-                            if (!lod::fade::Draws(lod::fade::Role::kEnter, alpha)) {
+                            if (!lod::fade::Draws(render::drawtag::Role::kEnter, alpha)) {
                                 continue;   // under the first threshold: no pixel kept
                             }
 
                             if (lod::FadeTwin(effect)) {
                                 ditherMix = alpha;
-                                role = lod::fade::Role::kEnter;
+                                role = render::drawtag::Role::kEnter;
                                 transparent = 0;
                                 alpha = 1.0f;
                                 ::wxl_modern_m2::render::latefog::NoteDitherFade(true);
@@ -214,15 +215,15 @@ namespace wxl_modern_m2::native::detail::scene_animate
                             ::wxl_modern_m2::render::latefog::NoteDitherFade(false);
                         }
                     } else if (lod::FadeTwin(effect)) {
-                        if (g_switches.unitAlphaBlend && lod::fadesource::UnitFaded(model)) {
+                        if (bind::g_switches.unitAlphaBlend && lod::fadesource::UnitFaded(model)) {
                             // A piece of armour sits in a level band while the body does not: its Bayer door, whether
                             // the mix's or the alpha's, is the dots left on a helmet or shoulders.
                             // Draw one level from half the band on, as an effect without a twin is drawn, and leave the
                             // unit's alpha to the client's blend: no screen door on a transparent unit at all.
-                            if ((role == lod::fade::Role::kEnter) != (choice.mix >= 0.5f)) {
+                            if ((role == render::drawtag::Role::kEnter) != (choice.mix >= 0.5f)) {
                                 continue;
                             }
-                            role = lod::fade::Role::kNone;
+                            role = render::drawtag::Role::kNone;
                             lod::fadesource::NoteBlended();
                             ::wxl_modern_m2::render::latefog::NoteDitherFade(false);
                         } else {
@@ -242,20 +243,20 @@ namespace wxl_modern_m2::native::detail::scene_animate
                 }
                 lod::fadesource::NoteDecision(model, traceAlpha, traceRole, choice.mix, traceScreen);
 
-                if (role != lod::fade::Role::kNone) {
+                if (role != render::drawtag::Role::kNone) {
                     // A semi-transparent batch (a faded unit/creature/item, a batch with ownAlpha < 1, or a blended material)
                     // must never get a 4x4 Bayer screen door in a LOD cross-fade: draw the active level whole from the midpoint on.
-                    if (!(g_switches.unitAlphaBlend && transparent)) {
+                    if (!(bind::g_switches.unitAlphaBlend && transparent)) {
                         if (CShaderEffect* twin = lod::FadeTwin(effect)) {
                             effect = twin;
                             dithered = true;
                         }
                     }
                     if (!dithered) {
-                        if ((role == lod::fade::Role::kEnter) != (choice.mix >= 0.5f)) {
+                        if ((role == render::drawtag::Role::kEnter) != (choice.mix >= 0.5f)) {
                             continue;
                         }
-                        role = lod::fade::Role::kNone;
+                        role = render::drawtag::Role::kNone;
                     }
                 }
 
@@ -272,10 +273,10 @@ namespace wxl_modern_m2::native::detail::scene_animate
                 // A batch of a level combines with the same model's at the same level: the level rides in m_index
                 // (lod/Track.hpp, LevelIndex), which the client's doodad key reads. A batch of a fade is drawn alone, its
                 // role and mix in m_doodadKey (which only the combined batches use).
-                const bool fadingBatch = !projected && role != lod::fade::Role::kNone;
+                const bool fadingBatch = !projected && role != render::drawtag::Role::kNone;
                 const uint32_t tag = !fadingBatch ? 0u
-                                     : ditherMix >= 0.0f ? lod::Tag(levelIndex, role, ditherMix, false)
-                                                         : lod::Tag(levelIndex, role, choice.mix, choice.mirrored, fadeAlpha);
+                                     : ditherMix >= 0.0f ? render::drawtag::Tag(levelIndex, role, ditherMix, false)
+                                                         : render::drawtag::Tag(levelIndex, role, choice.mix, choice.mirrored, fadeAlpha);
                 const bool combinable = !projected && stock::CM2Model_IsBatchDoodadCompatible(model, nullptr, batch) && !transparent;
 
                 if (projected) {
@@ -300,7 +301,7 @@ namespace wxl_modern_m2::native::detail::scene_animate
                 }
 
                 element->m_alpha = alpha;
-                element->m_index = projected ? i : lod::LevelIndex(i, levelIndex);
+                element->m_index = projected ? i : render::drawtag::LevelIndex(i, levelIndex);
                 element->m_priorityPlane = batch->m_priorityPlane;
                 element->m_batch = batch;
                 element->m_skinSection = section;
@@ -314,7 +315,7 @@ namespace wxl_modern_m2::native::detail::scene_animate
                     const bool profileCombinable = !projected && stock::CM2Model_IsBatchDoodadCompatible(model, nullptr, profileBatch) &&
                                                    !transparent;
                     lod::NoteElement(self, *element, combinable && !fadingBatch, levelIndex ? levelInstances : model->m_shared->m_maxInstances,
-                                     choice.role[pass] == lod::fade::Role::kLeave ? nullptr : profileBatch, profileCombinable,
+                                     choice.role[pass] == render::drawtag::Role::kLeave ? nullptr : profileBatch, profileCombinable,
                                      model->m_shared->m_maxInstances);
                 } else if (!projected) {
                     lod::NoteElement(self, *element, combinable, model->m_shared->m_maxInstances, profileBatch, combinable,

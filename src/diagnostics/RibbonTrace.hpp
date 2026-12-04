@@ -6,7 +6,7 @@
 
 #include "gen/Types.gen.hpp"
 
-namespace wxl_modern_m2::native
+namespace wxl_modern_m2::diagnostics
 {
     /// The comma-separated parts of the file names traced (any case); empty: none.
     void SetRibbonTrace(const char* parts);

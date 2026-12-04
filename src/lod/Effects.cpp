@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Fade twins of the client's model effects: ours alone, outside the client's effect manager (whose list
 // CMapObj::DestroyGlobalList, Wow.exe 0x008764D0, destroys at World::Destroy), each holding the programs it names
-// (lod/Twin.hpp) and giving them back when the twins are forgotten.
+// (render/Twin.hpp) and giving them back when the twins are forgotten.
 
 #include "lod/Effects.hpp"
 
-#include "lod/Combiner.hpp"
-#include "lod/Twin.hpp"
+#include "render/Combiner.hpp"
 #include "render/Programs.hpp"
+#include "render/Twin.hpp"
 
 #include "wxl/offsets/CGxDeviceD3d.hpp"
 #include "wxl/offsets/CGxShader.hpp"
@@ -66,14 +66,14 @@ namespace wxl_modern_m2::lod
         {
             if (!t.effect)
                 return;
-            ReleaseTwin(*t.effect, &Release);
+            render::fadetwin::ReleaseTwin(*t.effect, &Release);
             ::operator delete(t.effect);
             t.effect = nullptr;
         }
 
-        CShaderEffect* MakeTwin(CShaderEffect* effect, char (&family)[kCombinerNameSize], TwinMiss& miss)
+        CShaderEffect* MakeTwin(CShaderEffect* effect, char (&family)[render::combiner::kCombinerNameSize], TwinMiss& miss)
         {
-            if (!FamilyOf(KeyOf(effect->m_pixelShaders[0]), family))
+            if (!render::combiner::FamilyOf(KeyOf(effect->m_pixelShaders[0]), family))
                 return miss = TwinMiss::NoPixel, nullptr;
             programs::FadeMiss why = programs::FadeMiss::None;
             void* const* programs = programs::FadePixels(family, &why);
@@ -90,7 +90,7 @@ namespace wxl_modern_m2::lod
                 return miss = TwinMiss::NoEffect, nullptr;
             std::memset(memory, 0, sizeof(CShaderEffect));
             auto* twin = static_cast<CShaderEffect*>(memory);
-            CopyTwin(*twin, *effect, programs);
+            render::fadetwin::CopyTwin(*twin, *effect, programs);
             return twin;
         }
     }
@@ -111,7 +111,7 @@ namespace wxl_modern_m2::lod
             Free(it->second);   // another effect at the address of one freed
             g_twins.erase(it);
         }
-        char family[kCombinerNameSize] = {};
+        char family[render::combiner::kCombinerNameSize] = {};
         TwinMiss miss = TwinMiss::NoPixel;
         CShaderEffect* twin = MakeTwin(effect, family, miss);
         ++(twin ? g_counts.twins : g_counts.without);

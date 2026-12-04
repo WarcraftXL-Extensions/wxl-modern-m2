@@ -7,13 +7,14 @@
 #include "Check.hpp"
 
 #include "format/Lod.hpp"
-#include "lod/Combiner.hpp"
 #include "lod/Fade.hpp"
 #include "lod/FadeAlpha.hpp"
 #include "lod/FadeSource.hpp"
 #include "lod/Select.hpp"
 #include "lod/Track.hpp"
-#include "lod/Twin.hpp"
+#include "render/Combiner.hpp"
+#include "render/DrawTag.hpp"
+#include "render/Twin.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -24,6 +25,9 @@ namespace
 {
     using namespace wxl_modern_m2;
     using namespace wxl_modern_m2::lod;
+    using namespace wxl_modern_m2::render::combiner;
+    using namespace wxl_modern_m2::render::drawtag;
+    using namespace wxl_modern_m2::render::fadetwin;
 
     void Starts()
     {
@@ -77,28 +81,28 @@ namespace
                 for (uint32_t y = 0; y < 4; ++y)
                     for (uint32_t x = 0; x < 4; ++x) {
                         const float th = fade::Bayer(x, y);
-                        const bool a = fade::Keep(fade::Role::kEnter, mix, th, mirrored), b = fade::Keep(fade::Role::kLeave, mix, th, mirrored);
+                        const bool a = fade::Keep(render::drawtag::Role::kEnter, mix, th, mirrored), b = fade::Keep(render::drawtag::Role::kLeave, mix, th, mirrored);
                         CHECK(a != b);
                         enter += a;
                         // The row the programs read keeps the same pixels.
-                        const fade::Row ra = fade::RowOf(fade::Role::kEnter, mix, mirrored), rb = fade::RowOf(fade::Role::kLeave, mix, mirrored);
+                        const fade::Row ra = fade::RowOf(render::drawtag::Role::kEnter, mix, mirrored), rb = fade::RowOf(render::drawtag::Role::kLeave, mix, mirrored);
                         CHECK((ra.x * th + ra.y >= 0.0f) == a && (rb.x * th + rb.y >= 0.0f) == b);
                     }
                 CHECK(std::fabs(enter / 16.0f - mix) <= 1.0f / 16.0f + 1e-6f);
             }
-        CHECK(!fade::Draws(fade::Role::kEnter, 0.0f) && fade::Draws(fade::Role::kLeave, 0.0f) && !fade::Draws(fade::Role::kLeave, 1.0f));
+        CHECK(!fade::Draws(render::drawtag::Role::kEnter, 0.0f) && fade::Draws(render::drawtag::Role::kLeave, 0.0f) && !fade::Draws(render::drawtag::Role::kLeave, 1.0f));
         CHECK(fade::Advance(0.0f, 0.3f, 0.6f) == 0.5f && fade::Advance(0.9f, 1.0f, 0.6f) == 1.0f && fade::Advance(0.2f, 0.1f, 0.0f) == 1.0f);
     }
 
     void Tags()
     {
-        CHECK(Tag(0, fade::Role::kNone, 1.0f, false) == 0 && !Untag(0).lod && !Untag(7).lod);   // untouched, a combined batch's key
+        CHECK(Tag(0, render::drawtag::Role::kNone, 1.0f, false) == 0 && !Untag(0).lod && !Untag(7).lod);   // untouched, a combined batch's key
         for (uint32_t level : {0u, 1u, 3u})
-            for (fade::Role role : {fade::Role::kNone, fade::Role::kEnter, fade::Role::kLeave})
+            for (render::drawtag::Role role : {render::drawtag::Role::kNone, render::drawtag::Role::kEnter, render::drawtag::Role::kLeave})
                 for (bool mirrored : {false, true})
                     for (float mix : {0.0f, 0.3f, 1.0f}) {
                         const uint32_t tag = Tag(level, role, mix, mirrored);
-                        if (!level && role == fade::Role::kNone)
+                        if (!level && role == render::drawtag::Role::kNone)
                             continue;
                         const Tagged u = Untag(tag);
                         CHECK(u.lod && u.level == level && u.role == role && u.mirrored == mirrored && std::fabs(u.mix - mix) < 1.0f / 4000.0f &&
@@ -117,18 +121,18 @@ namespace
                     uint32_t kept = 0;
                     for (uint32_t k = 0; k < 16; ++k) {
                         const float t = (static_cast<float>(k) + 0.5f) / 16.0f;
-                        const bool e = fade::KeepAlpha(fade::Role::kEnter, mix, t, mirrored, alpha);
-                        const bool l = fade::KeepAlpha(fade::Role::kLeave, mix, t, mirrored, alpha);
+                        const bool e = fade::KeepAlpha(render::drawtag::Role::kEnter, mix, t, mirrored, alpha);
+                        const bool l = fade::KeepAlpha(render::drawtag::Role::kLeave, mix, t, mirrored, alpha);
                         CHECK(!(e && l));
                         kept += e || l;
-                        CHECK((e || l) == fade::KeepAlpha(fade::Role::kNone, mix, t, mirrored, alpha));
-                        for (fade::Role role : {fade::Role::kEnter, fade::Role::kLeave, fade::Role::kNone}) {
+                        CHECK((e || l) == fade::KeepAlpha(render::drawtag::Role::kNone, mix, t, mirrored, alpha));
+                        for (render::drawtag::Role role : {render::drawtag::Role::kEnter, render::drawtag::Role::kLeave, render::drawtag::Role::kNone}) {
                             const fade::Row r = fade::RowOfAlpha(role, mix, mirrored, alpha);
                             const bool byRow = r.x * t + r.y >= 0.0f && r.z * t + r.w >= 0.0f;
                             CHECK(byRow == fade::KeepAlpha(role, mix, t, mirrored, alpha));
                         }
                         if (alpha == 1.0f)
-                            CHECK(e == fade::Keep(fade::Role::kEnter, mix, t, mirrored) && l == fade::Keep(fade::Role::kLeave, mix, t, mirrored));
+                            CHECK(e == fade::Keep(render::drawtag::Role::kEnter, mix, t, mirrored) && l == fade::Keep(render::drawtag::Role::kLeave, mix, t, mirrored));
                     }
                     CHECK(std::fabs(static_cast<float>(kept) / 16.0f - alpha) <= 1.0f / 16.0f);
                 }
@@ -146,7 +150,7 @@ namespace
         CHECK(!FamilyOf(nullptr, f) && !FamilyOf(":3", f) && f[0] == 0);
     }
 
-    /// A fade twin's hold on the programs it shares (lod/Twin.hpp), against the client's own count: each effect's destructor
+    /// A fade twin's hold on the programs it shares (render/Twin.hpp), against the client's own count: each effect's destructor
     /// gives each of its programs back once (CShaderEffect::~CShaderEffect), the last holder frees it (ShaderDestroy).
     void Twins()
     {
@@ -351,9 +355,9 @@ namespace
         for (uint32_t k = 0; k < 16; ++k) {
             const float t = (static_cast<float>(k) + 0.5f) / 16.0f;
             const float a = 0.35f;
-            CHECK(fade::KeepAlpha(fade::Role::kNone, 1.0f, t, false, a) == (t < a));
-            CHECK(fade::KeepAlpha(fade::Role::kEnter, 0.5f, t, false, a) == (t < a * 0.5f));
-            CHECK(fade::KeepAlpha(fade::Role::kLeave, 0.5f, t, false, a) == (t >= a * 0.5f && t < a));
+            CHECK(fade::KeepAlpha(render::drawtag::Role::kNone, 1.0f, t, false, a) == (t < a));
+            CHECK(fade::KeepAlpha(render::drawtag::Role::kEnter, 0.5f, t, false, a) == (t < a * 0.5f));
+            CHECK(fade::KeepAlpha(render::drawtag::Role::kLeave, 0.5f, t, false, a) == (t >= a * 0.5f && t < a));
         }
     }
 }

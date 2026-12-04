@@ -4,9 +4,9 @@
 
 #pragma once
 
-#include "lod/Combiner.hpp"
-#include "lod/Twin.hpp"
 #include "render/BlendModes.hpp"
+#include "render/Combiner.hpp"
+#include "render/Twin.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -206,7 +206,7 @@ namespace wxl_modern_m2::render::depthfade
     inline uint32_t ViewPermutation(uint32_t k) { return k < 30 ? k + 30 : k; }
 
     /// `twin` made from `effect` with `pixels` (16 programs): its pass, its vertex programs by ViewPermutation, each program
-    /// it names held once more (lod/Twin.hpp). False (nothing held) when a permutation it needs is missing.
+    /// it names held once more (render/Twin.hpp). False (nothing held) when a permutation it needs is missing.
     inline bool CopyDepthTwin(gen::CShaderEffect& twin, const gen::CShaderEffect& effect, void* const* pixels)
     {
         constexpr uint32_t kVertex = sizeof effect.m_vertexShaders / sizeof effect.m_vertexShaders[0];
@@ -222,10 +222,10 @@ namespace wxl_modern_m2::render::depthfade
             twin.m_pixelShaders[k] = static_cast<gen::CGxShader*>(pixels[k]);
         for (gen::CGxShader* s : twin.m_vertexShaders)
             if (s)
-                ++lod::Holders(s);
+                ++render::fadetwin::Holders(s);
         for (gen::CGxShader* s : twin.m_pixelShaders)
             if (s)
-                ++lod::Holders(s);
+                ++render::fadetwin::Holders(s);
         return true;
     }
 }

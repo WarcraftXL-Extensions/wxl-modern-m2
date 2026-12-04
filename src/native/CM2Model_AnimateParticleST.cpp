@@ -3,6 +3,7 @@
 
 // baseline: gen/CM2Model_AnimateParticleST.gen.cpp 0x48314ecad3e507a9
 
+#include "format/Records.hpp"
 #include "gen/Types.gen.hpp"
 #include "native/Records.hpp"
 
@@ -67,7 +68,7 @@ namespace wxl_modern_m2::native
     // M2Array<M2Particle>::operator[], inlined in Wow.exe: a function of its own here.
     static M2Particle & __cdecl M2Array_M2Particle_operator(M2Array_M2Particle* self, uint32_t index)
     {
-        return ParticleAt(self, index); // at the model's stride
+        return format::ParticleAt(self, index); // at the model's stride
     }
 
     // M2Array<M2Array<unsigned int>>::Data, inlined in Wow.exe: a function of its own here.
@@ -96,7 +97,7 @@ namespace wxl_modern_m2::native
         CParticleEmitter2* emitter = self->m_particleEmitters[index];
         M2ModelParticle* particle = &self->m_particles[index];
 
-        if (!emitter && g_switches.emitterGuard) {
+        if (!emitter && bind::g_switches.emitterGuard) {
             return; // left out by AnimateParticlesMT (EmitterGuard)
         }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The native model functions' log lines.
 
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
 
 #include "wxl/Log.hpp"
 
@@ -12,13 +12,13 @@
 #include <unordered_set>
 #include <vector>
 
-namespace wxl_modern_m2::native
+namespace wxl_modern_m2::bind
 {
     void Refuse(const char* fileName, const char* why) { wxl::Log::Warn("models: {} not loaded: {}", fileName, why); }
 
     /// Whether this call is the first to set `note` on the side: the bit set by one atomic or (CameraAt notes
     /// from the animation's workers while the main thread notes others, and a plain or could lose a bit or tell twice).
-    static bool FirstNote(bind::ModelSide& side, uint16_t note)
+    static bool FirstNote(ModelSide& side, uint16_t note)
     {
         std::atomic_ref<uint16_t> told(side.told);
         if (told.load(std::memory_order_relaxed) & note)
@@ -26,17 +26,17 @@ namespace wxl_modern_m2::native
         return !(told.fetch_or(note, std::memory_order_relaxed) & note);
     }
 
-    void NoteOnce(bind::ModelSide& side, uint16_t note, const char* fileName, const char* what)
+    void NoteOnce(ModelSide& side, uint16_t note, const char* fileName, const char* what)
     {
         if (!FirstNote(side, note))
             return;
         wxl::Log::Info("models: {}: {}", fileName, what);
     }
 
-    void NoteSplit(bind::ModelSide& side, const char* fileName, uint32_t sections, uint32_t parts, uint32_t palette,
+    void NoteSplit(ModelSide& side, const char* fileName, uint32_t sections, uint32_t parts, uint32_t palette,
                    uint32_t bytes)
     {
-        if (!FirstNote(side, bind::kNoteSplit))
+        if (!FirstNote(side, kNoteSplit))
             return;
         wxl::Log::Info("models: {}: {} skin sections past the device's {}-bone palette drawn as {} parts ({} bytes beside)",
                        fileName, sections, palette, parts, bytes);
@@ -94,7 +94,7 @@ namespace wxl_modern_m2::native
 
     void NoteDecal(const void* shared, const char* fileName, uint32_t mode)
     {
-        bind::ModelSide* side = bind::FindModel(shared);
+        ModelSide* side = FindModel(shared);
         if (!side)
             return;
         static constexpr const char* kWhat[] = {
@@ -102,11 +102,11 @@ namespace wxl_modern_m2::native
             "projected decal batches drawn as their quad, where it lies (ProjectedDecals 1)",
             "projected decal batches projected straight down onto the terrain and map objects under them by the client's projected-texture pass (ProjectedDecals 2)",
         };
-        static constexpr uint16_t kNote[] = {bind::kNoteDecalHidden, bind::kNoteDecalQuad, bind::kNoteDecalProjected};
+        static constexpr uint16_t kNote[] = {kNoteDecalHidden, kNoteDecalQuad, kNoteDecalProjected};
         NoteOnce(*side, kNote[mode < 3 ? mode : 1], fileName, kWhat[mode < 3 ? mode : 1]);
     }
 
-    void NoteCount(bind::ModelSide& side, uint16_t note, const char* fileName, uint32_t count, const char* what)
+    void NoteCount(ModelSide& side, uint16_t note, const char* fileName, uint32_t count, const char* what)
     {
         if (!FirstNote(side, note))
             return;

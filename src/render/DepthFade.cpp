@@ -3,13 +3,13 @@
 
 #include "render/DepthFade.hpp"
 
-#include "lod/Combiner.hpp"
-#include "lod/Twin.hpp"
 #include "render/BlendModes.hpp"
+#include "render/Combiner.hpp"
 #include "render/DepthFadeRule.hpp"
 #include "render/GroundConform.hpp"
 #include "render/Programs.hpp"
 #include "render/SceneDepth.hpp"
+#include "render/Twin.hpp"
 
 #include "gen/Types.gen.hpp"
 
@@ -86,16 +86,16 @@ namespace wxl_modern_m2::render::depthfade
                 return;
             if (*reinterpret_cast<CShaderEffect* const*>(off::CShaderEffect::s_curEffect) == t.effect)
                 return;   // still the current effect: kept (its programs held) rather than freed under the client
-            lod::ReleaseTwin(*t.effect, &Release);
+            render::fadetwin::ReleaseTwin(*t.effect, &Release);
             ::operator delete(t.effect);
             t.effect = nullptr;
         }
 
         CShaderEffect* MakeTwin(CShaderEffect* effect, std::string& why, bool& fading)
         {
-            char vertex[lod::kCombinerNameSize] = {}, pixel[lod::kCombinerNameSize] = {};
-            lod::FamilyOf(KeyOf(effect->m_vertexShaders[0]), vertex);
-            lod::FamilyOf(KeyOf(effect->m_pixelShaders[0]), pixel);
+            char vertex[render::combiner::kCombinerNameSize] = {}, pixel[render::combiner::kCombinerNameSize] = {};
+            render::combiner::FamilyOf(KeyOf(effect->m_vertexShaders[0]), vertex);
+            render::combiner::FamilyOf(KeyOf(effect->m_pixelShaders[0]), pixel);
             why = std::string(vertex[0] ? vertex : "?") + " / " + (pixel[0] ? pixel : "?");
             CombinerPart(pixel, &fading);
             char family[96];

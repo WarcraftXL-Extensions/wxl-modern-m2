@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // wxl-modern-m2: newer model files read natively, wide submesh starts, added blend states, a large-buffer range.
 
-#include "ModernM2.hpp"
 #include "ModernM2Settings.settings.hpp"
-#include "anim/RetailAnimIds.hpp"
+#include "animate/RetailAnimIds.hpp"
 #include "character/looks/LookScript.hpp"
 #include "character/looks/Looks.hpp"
 #include "lod/FadeSource.hpp"
+#include "memory/Arena.hpp"
 #include "native/HitTestGuard.hpp"
 #include "native/Install.hpp"
 #include "occlusion/Doodads.hpp"
@@ -14,8 +14,10 @@
 #include "render/DrawStats.hpp"
 #include "render/DecalQueryCache.hpp"
 #include "render/DepthFade.hpp"
+#include "render/BlendStates.hpp"
 #include "render/GroundConform.hpp"
 #include "render/SceneStats.hpp"
+#include "render/WideIndices.hpp"
 #include "wind/Wind.hpp"
 
 #include "wxl/wxl.hpp"
@@ -44,7 +46,7 @@ class ModernM2 : public Extension
         // A unit's alpha must be told apart from a doodad's distance fade before the levels list their batches.
         wxl_modern_m2::lod::fadesource::Install();
         wxl_modern_m2::lod::fadesource::ConfigureTrace(settings->FadeSourceTraceModels.c_str());
-        // The wind (wxl.wind): published for every extension, the physics one reader of it.
+        // The wind: the physics reads it.
         wxl_modern_m2::wind::Install();
         wxl_modern_m2::native::InstallHitTestGuard(settings->HitTestGuard);
         wxl_modern_m2::occlusion::Install(&settings.Values());
@@ -57,12 +59,12 @@ class ModernM2 : public Extension
     }
 
     // Once a frame, between the client's own work: the models a changed look has made again (wxl.character-look), the
-    // wind's walk and its published state (wxl.wind).
+    // wind's walk and its state.
     void OnUpdate(float dt, uint32_t) override
     {
         wxl_modern_m2::character::looks::Frame();
         wxl_modern_m2::wind::Frame(dt);
-        wxl_modern_m2::anim::Frame();
+        wxl_modern_m2::animate::Frame();
     }
 
     void OnWorldRender(void* device) override
@@ -81,7 +83,7 @@ class ModernM2 : public Extension
     {
         wxl_modern_m2::occlusion::Summary();
         wxl_modern_m2::lod::fadesource::Summary();
-        wxl_modern_m2::anim::Summary("world leave");
+        wxl_modern_m2::animate::Summary("world leave");
         wxl_modern_m2::character::looks::WorldLeft();
         wxl_modern_m2::ArenaSummary("world leave");
     }

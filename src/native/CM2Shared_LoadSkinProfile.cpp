@@ -5,7 +5,7 @@
 
 #include "gen/Types.gen.hpp"
 #include "bind/FileNames.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -42,16 +42,16 @@ namespace wxl_modern_m2::native
     {
         char fileName[260];
 
-        if (bind::ModelSide* side = Newer(self)) {
-            const uint32_t id = IdAt(ChunkOf(*side, "SFID"), profile);
+        if (bind::ModelSide* side = bind::Newer(self)) {
+            const uint32_t id = bind::IdAt(bind::ChunkOf(*side, "SFID"), profile);
 
             if (!id) {
-                Refuse(self->m_fileName, "no skin FileDataID for its profile");
+                bind::Refuse(self->m_fileName, "no skin FileDataID for its profile");
                 return 0;
             }
 
             if (!bind::NameOf(id, "skin", fileName)) {
-                NoteOnce(*side, bind::kNoteNames, self->m_fileName, "a skin FileDataID no pack names takes its fallback name");
+                bind::NoteOnce(*side, bind::kNoteNames, self->m_fileName, "a skin FileDataID no pack names takes its fallback name");
             }
         } else {
             stock::MakeSkinFileName(self->m_fileName, profile, fileName);

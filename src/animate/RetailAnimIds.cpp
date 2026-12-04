@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A unit's animation past the client's 506 played when its model has it (anim/RetailAnimIds.hpp).
+// A unit's animation past the client's 506 played when its model has it (animate/RetailAnimIds.hpp).
 
-#include "anim/RetailAnimIds.hpp"
+#include "animate/RetailAnimIds.hpp"
 
 #include "gen/Types.gen.hpp"
 
@@ -20,7 +20,7 @@
 #include <mutex>
 #include <unordered_set>
 
-namespace wxl_modern_m2::anim
+namespace wxl_modern_m2::animate
 {
     namespace
     {

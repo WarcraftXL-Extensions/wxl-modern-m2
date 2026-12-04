@@ -7,6 +7,7 @@
 #include "gen/Types.gen.hpp"
 #include "lod/Fade.hpp"
 #include "lod/Track.hpp"
+#include "render/DrawTag.hpp"
 
 #include <cstdint>
 
@@ -24,7 +25,7 @@ namespace wxl_modern_m2::lod
         bind::LodLevels* levels = nullptr;   ///< null: the client's draw, untouched
         uint32_t passes = 1;
         uint32_t level[2] = {};
-        fade::Role role[2] = {};
+        render::drawtag::Role role[2] = {};
         float mix = 1.0f;
         bool mirrored = false;
         bool hidden = false;
@@ -52,7 +53,7 @@ namespace wxl_modern_m2::lod
 
     /// A batch listed: its triangles and those of the profile's same section (the triangles the base would draw), and
     /// whether a fade dithers it or draws it whole.
-    void NoteBatch(uint32_t level, uint32_t triangles, uint32_t baseTriangles, fade::Role role, bool dithered);
+    void NoteBatch(uint32_t level, uint32_t triangles, uint32_t baseTriangles, render::drawtag::Role role, bool dithered);
 
     /// A mesh batch the world's scene lists, for the draw counts (one frame in eight): the element as listed, whether it can
     /// combine with others, the instances its skin holds; and the profile's batch it stands for, with its instances,

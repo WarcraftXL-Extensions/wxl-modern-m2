@@ -13,7 +13,8 @@
 #include "character/looks/SkinnedModels.hpp"
 #include "character/sheet/SkinSheet.hpp"
 
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -62,7 +63,7 @@ namespace wxl_modern_m2::character
         bool RetailLookOf(const Component& c, bool eyeGlow, Look& look, bool tell = true)
         {
             CM2Model* model = c.Model();
-            if (!g_on || !model || !native::Newer(model->m_shared))
+            if (!g_on || !model || !bind::Newer(model->m_shared))
                 return false;
             const LegacyBytes bytes{static_cast<uint8_t>(c.Skin()), static_cast<uint8_t>(c.Face()), static_cast<uint8_t>(c.HairStyle()),
                                     static_cast<uint8_t>(c.HairColor()), static_cast<uint8_t>(c.FacialHair())};
@@ -314,7 +315,7 @@ namespace wxl_modern_m2::character
             return;
         }
 
-        if (g_on && model && display && !display[3] && native::Newer(model->m_shared)) {
+        if (g_on && model && display && !display[3] && bind::Newer(model->m_shared)) {
             if (const WXL_AppearanceApi* api = Api()) {
                 uint32_t race = 0, sex = 0;
                 Look look;
@@ -337,7 +338,7 @@ namespace wxl_modern_m2::character
         // A retail display holds its geosets in CreatureDisplayInfoGeosetData, which the client's record has no field
         // for (wxl-db2 leaves +0x38 at 0): the retail ApplyMonsterGeosets hides 1 to 899,
         // then each row's group and shows its geoset, any group (gnoll2.m2: 13 groups).
-        if (g_creatures && model && display && !data && native::Newer(model->m_shared) && ShowCreatureGeosets(model, display[0])) {
+        if (g_creatures && model && display && !data && bind::Newer(model->m_shared) && ShowCreatureGeosets(model, display[0])) {
             stock::OptimizeVisibleGeometry(model, nullptr);
             return;
         }

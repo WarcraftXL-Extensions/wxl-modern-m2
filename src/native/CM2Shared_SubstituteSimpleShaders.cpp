@@ -3,8 +3,8 @@
 
 // baseline: gen/CM2Shared_SubstituteSimpleShaders.gen.cpp 0x3646303504deee80
 
+#include "bind/Newer.hpp"
 #include "gen/Types.gen.hpp"
-#include "native/Newer.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -65,7 +65,7 @@ namespace wxl_modern_m2::native
     // CM2Shared::SubstituteSimpleShaders, Wow.exe 0x00836980 (thiscall).
     void __fastcall CM2Shared_SubstituteSimpleShaders(CM2Shared* self, void* /* edx */)
     {
-        if (Newer(self)) {
+        if (bind::Newer(self)) {
             return; // its coordinate combos are empty: nothing to compute them from
         }
 

@@ -26,11 +26,17 @@
 
 namespace wxl_modern_m2::wind
 {
-    /// The row the wind blows by, and where it came from (a WXL_WIND_SOURCE_*: default, area or weather).
+    /// Where the row in force came from.
+    inline constexpr uint32_t kSourceDefault = 0; ///< WindDefaultSettings (or the built-in breeze while WindSettings.db2 is not deployed)
+    inline constexpr uint32_t kSourceArea = 1;    ///< the area's AreaTable.WindSettingsID
+    inline constexpr uint32_t kSourceWeather = 2; ///< the weather's Weather.WindSettingsID
+    inline constexpr uint32_t kSourceForced = 3;  ///< the developer setting WindForceSpeed
+
+    /// The row the wind blows by, and where it came from (a kSource*: default, area or weather).
     struct Choice
     {
         uint32_t row = 0;    ///< a WindSettings id; 0: the built-in breeze
-        uint32_t source = 0; ///< WXL_WIND_SOURCE_DEFAULT, _AREA or _WEATHER
+        uint32_t source = 0; ///< kSourceDefault, kSourceArea or kSourceWeather
     };
 
     /// A bone's wind modifier (BoneWindModifiers through BoneWindModifierModel).

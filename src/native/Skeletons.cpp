@@ -10,7 +10,8 @@
 #include "bind/FileNames.hpp"
 #include "bind/SkeletonParent.hpp"
 #include "bind/ModelExtras.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 
 #include "wxl/Log.hpp"
 
@@ -84,7 +85,7 @@ namespace wxl_modern_m2::native
         char name[bind::kNameSize];
 
         if (!bind::NameOf(fileDataId, "skel", name)) {
-            NoteOnce(side, bind::kNoteNames, self->m_fileName, "a skeleton FileDataID no pack names takes its fallback name");
+            bind::NoteOnce(side, bind::kNoteNames, self->m_fileName, "a skeleton FileDataID no pack names takes its fallback name");
         }
 
         SFileImpl* file = nullptr;
@@ -235,7 +236,7 @@ namespace wxl_modern_m2::native
     CM2SequenceLoad * __fastcall CM2Shared_LoadLowPrioritySequence(CM2Shared* self, void* /* edx */, uint16_t sequenceIndex)
     {
         M2Sequence* sequence = &M2Array_M2Sequence_operator(&(self->m_data->m_sequences), sequenceIndex);
-        bind::ModelSide* side = Newer(self);
+        bind::ModelSide* side = bind::Newer(self);
         M2Sequence* source = sequence;
 
         while (source->m_flags & 0x40) {
@@ -247,7 +248,7 @@ namespace wxl_modern_m2::native
         if (side) {
             // A sequence its skeleton's parent gave it is named by the parent's AFID.
             const bool parents = bind::PlaysParents(*self->m_data, side->skeleton, sequenceIndex);
-            const uint32_t fileDataId = bind::AnimFileId(ChunkOf(*side, "AFID"), side->skeleton, source->m_id, source->m_variationIndex, parents);
+            const uint32_t fileDataId = bind::AnimFileId(bind::ChunkOf(*side, "AFID"), side->skeleton, source->m_id, source->m_variationIndex, parents);
 
             // Named by none: no file to read (logged at the load), as when the client finds no file.
             if (!fileDataId) {
@@ -255,7 +256,7 @@ namespace wxl_modern_m2::native
             }
 
             if (!bind::NameOf(fileDataId, "anim", fileName)) {
-                NoteOnce(*side, bind::kNoteNames, self->m_fileName, "a sequence key file's FileDataID no pack names takes its fallback name");
+                bind::NoteOnce(*side, bind::kNoteNames, self->m_fileName, "a sequence key file's FileDataID no pack names takes its fallback name");
             }
         } else {
             stock::MakeAnimFileName(self->m_fileName, source->m_id, source->m_variationIndex, fileName);
@@ -330,7 +331,7 @@ namespace wxl_modern_m2::native
     // the client.
     int32_t __fastcall CM2Shared_FinishLoadingLowPrioritySequence(CM2Shared* self, void* /* edx */, uint32_t sequenceIndex, uint8_t * buffer, uint32_t size)
     {
-        bind::ModelSide* side = Newer(self);
+        bind::ModelSide* side = bind::Newer(self);
         const bind::AnimChunks chunks = bind::SplitAnim({buffer, size});
         // A sequence its skeleton's parent gave it: the file is the parent's, its bones' and attachments' keys alone
         // are this model's to read (the sequences past its own, bind/SkeletonParent.hpp).
@@ -342,7 +343,7 @@ namespace wxl_modern_m2::native
                 return 0;
             }
 
-            if (const char* why = bind::AnimProblem(*self->m_data, sequenceIndex, chunks, g_switches.records ? kCameraStride : 0, parents)) {
+            if (const char* why = bind::AnimProblem(*self->m_data, sequenceIndex, chunks, bind::g_switches.records ? format::kCameraStride : 0, parents)) {
                 wxl::Log::Warn("models: {}: sequence {}: {}: it does not play", self->m_fileName, sequenceIndex, why);
                 return 0;
             }
@@ -369,7 +370,7 @@ namespace wxl_modern_m2::native
 
         // Its particles' compressed gravity keys, read as the client's into the room kept at the load.
         if (side && side->extras && !parents) {
-            bind::FillStreamedGravity(side->extras, *self->m_data, kParticleStride, sequenceIndex);
+            bind::FillStreamedGravity(side->extras, *self->m_data, format::kParticleStride, sequenceIndex);
         }
 
         return 1;

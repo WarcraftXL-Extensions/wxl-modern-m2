@@ -3,8 +3,8 @@
 
 // baseline: gen/CM2Model_GetNumCombinableDoodadBatches.gen.cpp 0xefd7afffdc8d8c1b
 
+#include "format/Newer.hpp"
 #include "gen/Types.gen.hpp"
-#include "native/Newer.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -99,7 +99,7 @@ namespace wxl_modern_m2::native
                 }
             }
 
-            if (MergedLayer(*self->m_shared->m_data, batch->m_shader)) {
+            if (format::MergedLayer(*self->m_shared->m_data, batch->m_shader)) {
                 continue;
             }
 

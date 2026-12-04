@@ -195,7 +195,7 @@ namespace wxl_modern_m2::bind
     {
         // Track offsets in each record (gen Types: M2CompBone 0x10/0x24/0x38; M2Attachment 0x14; M2Event 0x18, times
         // only; M2Color 0/0x14; M2TextureWeight 0; M2TextureTransform 0/0x14/0x28; the newer M2Camera 0x0C/0x2C/
-        // 0x4C/0x60, native/Newer.hpp kCameraTracks), the keys' sizes (C3Vector 12, M2CompQuat 8, uint8 1, fixed16 2,
+        // 0x4C/0x60, format/Newer.hpp kCameraTracks), the keys' sizes (C3Vector 12, M2CompQuat 8, uint8 1, fixed16 2,
         // C4Quaternion 16, M2SplineKey<C3Vector> 36, M2SplineKey<float> 12).
         const Tracks bones{0x2C, 0x58, {0x10, 0x24, 0x38}, {12, 8, 12}, 3};
         const Tracks attachments{0xF0, 0x28, {0x14}, {1}, 1};

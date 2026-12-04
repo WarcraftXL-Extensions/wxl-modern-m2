@@ -12,7 +12,8 @@
 #include "character/sheet/SkinSheetInternal.hpp"
 #include "character/sheet/SpawnFade.hpp"
 #include "gen/Types.gen.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CCharacterComponent.hpp"
@@ -58,7 +59,7 @@ namespace wxl_modern_m2::character::skin
                 CM2Model* model = c.Model();
                 Look look;
                 Layout layout;
-                s.retail = model && native::Newer(model->m_shared) && !(c.DataFlags() & 1) && ComponentLook(self, look) &&
+                s.retail = model && bind::Newer(model->m_shared) && !(c.DataFlags() & 1) && ComponentLook(self, look) &&
                            LayoutOf(look.chrModel, layout);
                 s.chrModel = look.chrModel;
                 s.extra = look.extra;

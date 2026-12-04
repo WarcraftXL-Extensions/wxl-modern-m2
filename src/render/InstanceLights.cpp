@@ -3,7 +3,7 @@
 
 #include "render/InstanceLights.hpp"
 
-#include "lod/Track.hpp"
+#include "render/DrawTag.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -51,7 +51,7 @@ namespace wxl_modern_m2::render::instancelights
             const M2Element* first = self ? self->m_curElement : nullptr;
             if (first && elements && indices && first->m_model) {
                 const uint32_t total = first->m_count;
-                const size_t at = lod::LevelOfIndex(static_cast<uint32_t>(first->m_index)) ? 1 : 0;
+                const size_t at = render::drawtag::LevelOfIndex(static_cast<uint32_t>(first->m_index)) ? 1 : 0;
                 const CM2Lighting* lighting = first->m_model->m_currentLighting;
                 ++g_count.runs[at];
                 g_count.models[at] += total;

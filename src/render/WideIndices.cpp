@@ -4,6 +4,7 @@
 // Index fills past 65535: the client reads indexStart as 16 bits; the wide start ((level << 16) | indexStart)
 // is used only when it lands inside the skin's triangle array (wxl-modern-m2-skin-layout).
 
+#include "WideIndices.hpp"
 #include "wide/Wide.hpp"
 
 #include "wxl/offsets/CM2Model.hpp"

@@ -3,7 +3,8 @@
 
 #include "native/CM2Scene_Animate.hpp"
 #include "lod/Models.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 #include "render/InstanceLights.hpp"
 #include "render/SceneStats.hpp"
 
@@ -40,7 +41,7 @@ namespace wxl_modern_m2::native::detail::scene_animate
             for (uint32_t i = 0; i < data->m_particles.m_count; i++) {
                 CParticleEmitter2* emitter = model->m_particleEmitters[i];
 
-                if (!emitter && g_switches.emitterGuard) {
+                if (!emitter && bind::g_switches.emitterGuard) {
                     continue; // left out by AnimateParticlesMT (EmitterGuard)
                 }
 

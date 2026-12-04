@@ -5,6 +5,7 @@
 #pragma once
 
 #include "gen/Types.gen.hpp"
+#include "format/Records.hpp"
 #include "native/Records.hpp"
 
 #include <cstdint>
@@ -175,7 +176,7 @@ namespace wxl_modern_m2::native::detail
     // M2Array<M2Particle>::operator[], inlined in Wow.exe: a function of its own here.
     inline M2Particle & __cdecl M2Array_M2Particle_operator(M2Array_M2Particle* self, uint32_t index)
     {
-        return ParticleAt(self, index); // at the model's stride
+        return format::ParticleAt(self, index); // at the model's stride
     }
 
     // M2Array<M2CompBone>::Data, inlined in Wow.exe: a function of its own here.

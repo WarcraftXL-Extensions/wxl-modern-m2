@@ -154,7 +154,7 @@
                 ++t.readers;
                 const M2SkinProfile& skin = *a.shared->m_skinData;
                 for (uint32_t i = 0; i < skin.m_batches.m_count; ++i)
-                    t.clientHidden += wxl_modern_m2::native::HiddenFade(
+                    t.clientHidden += wxl_modern_m2::bind::HiddenFade(
                         *a.shared->m_data, reinterpret_cast<const M2Batch*>(skin.m_batches.m_offset)[i].m_shader);
                 const bool readersSame = RunReaders(a.shared, false) == RunReaders(a.shared, true);
                 if (verbose && !readersSame)

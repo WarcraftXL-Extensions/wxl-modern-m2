@@ -9,6 +9,7 @@
 #include "lod/FadeAlpha.hpp"
 #include "lod/Levels.hpp"
 #include "lod/Models.hpp"
+#include "render/DrawTag.hpp"
 #include "render/InstanceLights.hpp"
 #include "render/LateFog.hpp"
 #include "render/Programs.hpp"
@@ -93,10 +94,10 @@ namespace wxl_modern_m2::lod
                 (*reinterpret_cast<void* const* const*>(device))[70])(device, nullptr, GxSh_Pixel, programs::kFadeRegister, row, 1);
         }
 
-        /// The level of a mesh batch (its element's index, lod/Track.hpp), the binding told when it changes.
+        /// The level of a mesh batch (its element's index, render/DrawTag.hpp), the binding told when it changes.
         uint32_t Enter(CM2SceneRender* self, const M2Element* element)
         {
-            const uint32_t level = element ? LevelOfIndex(static_cast<uint32_t>(element->m_index)) : 0;
+            const uint32_t level = element ? render::drawtag::LevelOfIndex(static_cast<uint32_t>(element->m_index)) : 0;
             DiagNext(self, level);   // before the guard: the state the client's Draw loop handed this batch
             if (level != g_boundLevel)
                 self->m_prevType = -1;
@@ -108,9 +109,9 @@ namespace wxl_modern_m2::lod
         {
             const M2Element* element = self->m_curElement;
             const uint32_t level = Enter(self, element);
-            const Tagged tag = Untag(element ? element->m_doodadKey : 0);
+            const render::drawtag::Tagged tag = render::drawtag::Untag(element ? element->m_doodadKey : 0);
             CM2Shared* shared = self->m_curShared;
-            if (tag.role != fade::Role::kNone) {
+            if (tag.role != render::drawtag::Role::kNone) {
                 // A model fading by its alpha too keeps that share of its pixels on the same threshold (lod/FadeAlpha.hpp).
                 const fade::Row row = tag.alpha < 1.0f ? fade::RowOfAlpha(tag.role, tag.mix, tag.mirrored, tag.alpha)
                                                        : fade::RowOf(tag.role, tag.mix, tag.mirrored);
@@ -118,7 +119,7 @@ namespace wxl_modern_m2::lod
                 PixelRow(values);
             }
             NoteDrawn(self->m_scene, 1, level);
-            const render::latefog::Kind kind = tag.role != fade::Role::kNone ? render::latefog::Kind::kFade : level ? render::latefog::Kind::kLevel : render::latefog::Kind::kBase;
+            const render::latefog::Kind kind = tag.role != render::drawtag::Role::kNone ? render::latefog::Kind::kFade : level ? render::latefog::Kind::kLevel : render::latefog::Kind::kBase;
             if (!level) {
                 g_drawBatch(self, edx);
                 render::latefog::NoteDraw(self, kind, 1, 0);

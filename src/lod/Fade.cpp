@@ -14,34 +14,34 @@ namespace wxl_modern_m2::lod::fade
 
     float Bayer(uint32_t x, uint32_t y) { return (static_cast<float>(kBayer[y & 3][x & 3]) + 0.5f) / 16.0f; }
 
-    bool Keep(Role role, float mix, float threshold, bool mirrored)
+    bool Keep(render::drawtag::Role role, float mix, float threshold, bool mirrored)
     {
         threshold = mirrored ? 1.0f - threshold : threshold;
         switch (role) {
-        case Role::kEnter: return threshold < mix;
-        case Role::kLeave: return !(threshold < mix);
+        case render::drawtag::Role::kEnter: return threshold < mix;
+        case render::drawtag::Role::kLeave: return !(threshold < mix);
         default: return true;
         }
     }
 
-    bool Draws(Role role, float mix)
+    bool Draws(render::drawtag::Role role, float mix)
     {
         // The thresholds run from 0.5/16 to 15.5/16: the entering level keeps none at or below the first, the leaving
         // level none above the last (mirrored or not).
         switch (role) {
-        case Role::kEnter: return mix > 0.5f / 16.0f;
-        case Role::kLeave: return mix <= 15.5f / 16.0f;
+        case render::drawtag::Role::kEnter: return mix > 0.5f / 16.0f;
+        case render::drawtag::Role::kLeave: return mix <= 15.5f / 16.0f;
         default: return true;
         }
     }
 
-    Row RowOf(Role role, float mix, bool mirrored)
+    Row RowOf(render::drawtag::Role role, float mix, bool mirrored)
     {
         constexpr float kHair = 1e-6f;
         mix = std::clamp(mix, 0.0f, 1.0f);
         switch (role) {
-        case Role::kEnter: return mirrored ? Row{1.0f, mix - 1.0f - kHair, 0.0f, 0.0f} : Row{-1.0f, mix - kHair, 0.0f, 0.0f};
-        case Role::kLeave: return mirrored ? Row{-1.0f, 1.0f - mix, 0.0f, 0.0f} : Row{1.0f, -mix, 0.0f, 0.0f};
+        case render::drawtag::Role::kEnter: return mirrored ? Row{1.0f, mix - 1.0f - kHair, 0.0f, 0.0f} : Row{-1.0f, mix - kHair, 0.0f, 0.0f};
+        case render::drawtag::Role::kLeave: return mirrored ? Row{-1.0f, 1.0f - mix, 0.0f, 0.0f} : Row{1.0f, -mix, 0.0f, 0.0f};
         default: return {0.0f, 1.0f, 0.0f, 0.0f};
         }
     }

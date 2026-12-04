@@ -5,7 +5,7 @@
 
 #include "gen/Types.gen.hpp"
 #include "bind/FileNames.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
 #include "render/BlendModes.hpp"
 
 #include <span>
@@ -104,8 +104,8 @@ namespace wxl_modern_m2::native
     int32_t __fastcall CM2Shared_Initialize(CM2Shared* self, void* /* edx */)
     {
         uint32_t maxBones = 256;
-        bind::ModelSide* side = Newer(self);
-        const std::span<const uint8_t> txid = side ? ChunkOf(*side, "TXID") : std::span<const uint8_t>{};
+        bind::ModelSide* side = bind::Newer(self);
+        const std::span<const uint8_t> txid = side ? bind::ChunkOf(*side, "TXID") : std::span<const uint8_t>{};
 
         if (self->m_cache->m_flags & 8) {
             uint32_t constants = stock::CGxDevice_Caps(stock::g_theGxDevicePtr, nullptr).m_shaderConstants[0];
@@ -161,9 +161,9 @@ namespace wxl_modern_m2::native
             char byId[bind::kNameSize];
             const char* name = texture->m_filename.m_count > 1 ? M2Array_char_Data(&(texture->m_filename)) : nullptr;
 
-            if (side && !name && IdAt(txid, i)) {
-                if (!bind::NameOf(IdAt(txid, i), "blp", byId)) {
-                    NoteOnce(*side, bind::kNoteNames, self->m_fileName, "a texture FileDataID no pack names takes its fallback name");
+            if (side && !name && bind::IdAt(txid, i)) {
+                if (!bind::NameOf(bind::IdAt(txid, i), "blp", byId)) {
+                    bind::NoteOnce(*side, bind::kNoteNames, self->m_fileName, "a texture FileDataID no pack names takes its fallback name");
                 }
                 name = byId;
             }

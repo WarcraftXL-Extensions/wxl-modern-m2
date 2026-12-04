@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The wind field (wxl.wind, api/WindApi.h): one retail WindSettings row walked through time, device-free and
+// The wind field (wind/Wind.hpp): one retail WindSettings row walked through time, device-free and
 // client-free (tested in tests/WindFieldTest.cpp).
 //
 // WindSettings.db2 (12.1.7, 16 rows) names its fields and nothing else: BaseDir[3], VarianceDir[3],

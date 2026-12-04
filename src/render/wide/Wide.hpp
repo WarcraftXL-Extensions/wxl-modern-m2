@@ -3,8 +3,10 @@
 
 #pragma once
 
-#include "../../ModernM2.hpp"
 #include "SkinLayout.hpp"
+
+#include "wxl/Hook.hpp"
+#include "wxl/Log.hpp"
 
 #include <cstddef>
 #include <cstdint>

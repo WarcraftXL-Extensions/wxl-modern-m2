@@ -3,6 +3,7 @@
 
 // baseline: gen/CM2Model_AnimateParticlesMT.gen.cpp 0xb6d98956e6adc9d8
 
+#include "format/Records.hpp"
 #include "gen/Types.gen.hpp"
 #include "native/Records.hpp"
 
@@ -35,7 +36,7 @@ namespace wxl_modern_m2::native
     // M2Array<M2Particle>::operator[], inlined in Wow.exe: a function of its own here.
     static M2Particle & __cdecl M2Array_M2Particle_operator(M2Array_M2Particle* self, uint32_t index)
     {
-        return ParticleAt(self, index); // at the model's stride
+        return format::ParticleAt(self, index); // at the model's stride
     }
 
     // M2Array<M2Array<unsigned int>>::Data, inlined in Wow.exe: a function of its own here.
@@ -63,10 +64,10 @@ namespace wxl_modern_m2::native
             // A loaded model's particle with no emitter (its instance block not what its shared data says: a crash in
             // CParticleEmitter2::HasLiveParticles on a null emitter, the block's particles zeroed): left out, neither
             // emitting nor alive, so nothing else of the frame reads it.
-            if (!emitter && g_switches.emitterGuard) {
+            if (!emitter && bind::g_switches.emitterGuard) {
                 particle->m_emitting = 0;
                 particle->m_active = 0;
-                NoteMissingEmitter(self, i);
+                bind::NoteMissingEmitter(self, i);
                 continue;
             }
             uint32_t count = particleData->m_visibilityTrack.m_sequenceTimes.m_count;

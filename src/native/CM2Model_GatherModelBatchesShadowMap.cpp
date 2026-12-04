@@ -5,7 +5,8 @@
 
 #include "character/looks/SkinnedModels.hpp"
 #include "gen/Types.gen.hpp"
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -135,7 +136,7 @@ namespace wxl_modern_m2::native
                 }
             }
 
-            if (MergedLayer(*self->m_shared->m_data, batch->m_shader) || NewerFade(*self->m_shared->m_data, batch->m_shader) || (batch->m_flags & 4) || batch->m_materialLayer) {
+            if (format::MergedLayer(*self->m_shared->m_data, batch->m_shader) || format::NewerFade(*self->m_shared->m_data, batch->m_shader) || (batch->m_flags & 4) || batch->m_materialLayer) {
                 continue;
             }
 

@@ -3,8 +3,8 @@
 
 // baseline: gen/CM2Model_GetNumPrimitives.gen.cpp 0x45e4cb8c36c06f49
 
+#include "format/Newer.hpp"
 #include "gen/Types.gen.hpp"
-#include "native/Newer.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -101,7 +101,7 @@ namespace wxl_modern_m2::native
                 }
             }
 
-            if (MergedLayer(*self->m_shared->m_data, batch->m_shader)) {
+            if (format::MergedLayer(*self->m_shared->m_data, batch->m_shader)) {
                 continue;
             }
 

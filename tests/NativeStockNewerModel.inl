@@ -159,10 +159,10 @@
                     std::memcpy(&fileBatches, skinFile.data() + 0x24, 4);
                     std::memcpy(&fileBatchesAt, skinFile.data() + 0x28, 4);
                     for (uint32_t i = 0; i < fileBatches; ++i)
-                        inFile += wxl_modern_m2::native::ProjectedDecal(*m.shared->m_data,
+                        inFile += wxl_modern_m2::format::ProjectedDecal(*m.shared->m_data,
                                                                       reinterpret_cast<const M2Batch*>(skinFile.data() + fileBatchesAt)[i]);
                     for (uint32_t i = 0; i < skin.m_batches.m_count; ++i)
-                        now += wxl_modern_m2::native::ProjectedDecal(*m.shared->m_data, reinterpret_cast<const M2Batch*>(skin.m_batches.m_offset)[i]);
+                        now += wxl_modern_m2::format::ProjectedDecal(*m.shared->m_data, reinterpret_cast<const M2Batch*>(skin.m_batches.m_offset)[i]);
                     t.decalsMade += inFile == 0 && now != 0;
                 }
                 // Each newer effect id and the effect the client was given for it.
@@ -173,16 +173,16 @@
                         ++t.effects[shader & 0x7FFFu][r.effects[i]];
                 }
                 // Edge and depth fades: left out while HideFadeEffects is on, drawn when it is off, told once.
-                namespace nat = wxl_modern_m2::native;
+                namespace bind = wxl_modern_m2::bind;
                 uint32_t fades = 0;
                 for (uint32_t i = 0; i < skin.m_batches.m_count; ++i)
                 {
                     const uint16_t shader = reinterpret_cast<const M2Batch*>(skin.m_batches.m_offset)[i].m_shader;
-                    fades += nat::FadeEffect(shader);
-                    t.fadeHidden += nat::HiddenFade(*m.shared->m_data, shader);
-                    nat::g_switches.hideFadeEffects = false;
-                    t.fadeHiddenWhenOff += nat::HiddenFade(*m.shared->m_data, shader);
-                    nat::g_switches.hideFadeEffects = true;
+                    fades += wxl_modern_m2::format::FadeEffect(shader);
+                    t.fadeHidden += bind::HiddenFade(*m.shared->m_data, shader);
+                    bind::g_switches.hideFadeEffects = false;
+                    t.fadeHiddenWhenOff += bind::HiddenFade(*m.shared->m_data, shader);
+                    bind::g_switches.hideFadeEffects = true;
                 }
                 t.fadeBatches += fades;
                 t.fadeModels += fades != 0;
@@ -316,12 +316,12 @@
         uint64_t standInWrong = 0;
         for (const auto& [id, drawn] : t.effects)
         {
-            wxl_modern_m2::native::StandIn standIn{};
-            const bool stood = wxl_modern_m2::native::StandInFor(id, standIn);
+            wxl_modern_m2::format::StandIn standIn{};
+            const bool stood = wxl_modern_m2::format::StandInFor(id, standIn);
             const std::string want = id == 3 ? "Diffuse_T1_EnvCombiners_Opaque_Mod2xNA_Alpha"
                                    : stood ? std::string(standIn.vertex) + standIn.pixel : std::string();
             // Effects 5, 10, 14 and 29: the stand-in's program on our VS_Diffuse_T1_T1 when the device has it (FirstSetEffects).
-            const std::string firstSet = stood && wxl_modern_m2::native::FirstSetEffect(id)
+            const std::string firstSet = stood && wxl_modern_m2::format::FirstSetEffect(id)
                                              ? std::string(wxl_modern_m2::programs::kFirstSetTwiceVertex) + standIn.pixel
                                              : std::string();
             for (const auto& [name, batches] : drawn)
@@ -433,7 +433,7 @@
         // How far a bone's pivot may lie from its parent skeleton's (SkeletonParentPivots), to try the ones the
         // default leaves out.
         if (const char* slack = std::getenv("WXL_PARENT_PIVOTS"); slack && *slack)
-            wxl_modern_m2::native::g_switches.skeletonParentPivots = static_cast<float>(std::atof(slack));
+            wxl_modern_m2::bind::g_switches.skeletonParentPivots = static_cast<float>(std::atof(slack));
         const long read = EachModel(folders, [&](const std::string& path, const std::vector<uint8_t>& bytes) {
             OneNewerModel(cache, path, bytes, t);
         });

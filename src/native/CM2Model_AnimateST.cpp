@@ -3,9 +3,9 @@
 
 // baseline: gen/CM2Model_AnimateST.gen.cpp 0xd6e06beee5aa6863
 
+#include "diagnostics/RibbonTrace.hpp"
 #include "gen/Types.gen.hpp"
 #include "native/Records.hpp"
-#include "native/RibbonTrace.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -218,7 +218,7 @@ namespace wxl_modern_m2::native
             }
 
             if (i == 0)
-                TraceRibbon(self, emitter, ribbon->m_alphaTrack.m_currentValue * self->m_effectiveAlpha);
+                diagnostics::TraceRibbon(self, emitter, ribbon->m_alphaTrack.m_currentValue * self->m_effectiveAlpha);
         }
 
         for (uint32_t i = 0; i < data->m_particles.m_count; i++) {

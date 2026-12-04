@@ -3,8 +3,6 @@
 
 #include "wind/Tables.hpp"
 
-#include "api/WindApi.h"
-
 #include "wxl/db2/AreaTable.h"
 #include "wxl/db2/Weather.h"
 #include "wxl/db2/WindSettings.h"
@@ -158,12 +156,12 @@ namespace wxl_modern_m2::wind
     Choice Tables::Pick(uint32_t weatherId, uint32_t areaId, int defaultRow) const
     {
         if (const auto it = m_weatherWind.find(weatherId); weatherId && it != m_weatherWind.end() && Row(it->second))
-            return {it->second, WXL_WIND_SOURCE_WEATHER};
+            return {it->second, kSourceWeather};
         if (const uint32_t a = AreaRow(areaId); a && Row(a))
-            return {a, WXL_WIND_SOURCE_AREA};
+            return {a, kSourceArea};
         if (defaultRow > 0 && Row(uint32_t(defaultRow)))
-            return {uint32_t(defaultRow), WXL_WIND_SOURCE_DEFAULT};
-        return {0, WXL_WIND_SOURCE_DEFAULT};
+            return {uint32_t(defaultRow), kSourceDefault};
+        return {0, kSourceDefault};
     }
 
     bool Tables::Bone(uint32_t fileDataId, BoneWind& out) const

@@ -3,8 +3,9 @@
 
 // baseline: gen/CM2Shared_Load.gen.cpp 0x9af1dff8e7fb0b11
 
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 #include "gen/Types.gen.hpp"
-#include "native/Newer.hpp"
 
 #include <cstring>
 #include <new>
@@ -47,12 +48,12 @@ namespace wxl_modern_m2::native
         uint32_t head[2] = {};
         uint32_t got = 0;
         const bool newer = self->m_fileSize >= 16 && stock::SFileReadFile(file, head, 8, &got, nullptr, 0) && got == 8 &&
-                           head[0] == kTagMD21;
+                           head[0] == format::kTagMD21;
         uint8_t* base = nullptr;
 
         if (newer) {
             if (head[1] < 0x130 || head[1] > self->m_fileSize - 8) {
-                Refuse("a chunked model", "its MD20 block does not fit the file");
+                bind::Refuse("a chunked model", "its MD20 block does not fit the file");
                 return 0;
             }
 
@@ -64,7 +65,7 @@ namespace wxl_modern_m2::native
 
             if (!bind::AddModel(self, base, self->m_fileSize)) {
                 stock::SIMD_FreeA16(base);
-                Refuse("a chunked model", "no room left in the newer models' table");
+                bind::Refuse("a chunked model", "no room left in the newer models' table");
                 return 0;
             }
 

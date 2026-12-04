@@ -21,7 +21,7 @@
 // are therefore made here (PhysicsLegRadius): from the wearer's foot attachments (47, 48) up its bones to the
 // pelvis, each pivot where its bone carries it this frame.
 //
-// Wind: the moving shapes of a model of the world's scene are pushed by the air of wxl.wind (wind/Wind.hpp) at the
+// Wind: the moving shapes of a model of the world's scene are pushed by the air of the wind (wind/Wind.hpp) at the
 // model's place, by quadratic drag on the projected area (Solver.hpp WindForce; PhysicsAirDensity, PhysicsRunDrag). A
 // model of another scene (a portrait, the character frame, the selection and creation screens) has no wind: its space
 // is not the world's.
@@ -55,7 +55,7 @@ namespace wxl_modern_m2::physics
         float resetDistance = 4.0f;
         bool collisions = true;   ///< the rig's shapes kept apart and off the wearer's legs
         float legRadius = 0.09f;  ///< the wearer's legs' thickness, of a leg's length; 0: none
-        float airDensity = 12.0f; ///< the wind's push on the moving shapes (wxl.wind; chosen on the bench); 0: no wind
+        float airDensity = 12.0f; ///< the wind's push on the moving shapes (the wind's; chosen on the bench); 0: no wind
         float runDrag = 0.0f;     ///< the share of the body's own run the air resists (the drag factor); 0: the validated look
     };
 

@@ -6,9 +6,9 @@
 // layout adds level << 16 to startTriangle). goblinmale00.skin: 84 sections of 128 at level 1 (their triangles past
 // 65,535), whose ids the client never matches: every ear, nose and chin left as loaded.
 
+#include "bind/Newer.hpp"
 #include "gen/Types.gen.hpp"
 #include "native/Natives.hpp"
-#include "native/Newer.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -53,7 +53,7 @@ namespace wxl_modern_m2::native
 
         const M2SkinProfile* skin = self->m_shared->m_skinData;
         const auto* sections = reinterpret_cast<const M2SkinSection*>(static_cast<uintptr_t>(skin->m_skinSections.m_offset));
-        const uint32_t mask = Newer(self->m_shared) ? 0xFFFFu : 0xFFFFFFFFu;
+        const uint32_t mask = bind::Newer(self->m_shared) ? 0xFFFFu : 0xFFFFFFFFu;
         bool changed = false;
 
         for (uint32_t i = 0; i < skin->m_skinSections.m_count; i++) {

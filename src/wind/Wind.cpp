@@ -3,7 +3,6 @@
 
 #include "wind/Wind.hpp"
 
-#include "api/WindApi.h"
 #include "wind/Field.hpp"
 #include "wind/Tables.hpp"
 
@@ -32,28 +31,12 @@ namespace wxl_modern_m2::wind
         std::atomic<bool> g_on{true};
         Field g_field;
 
-        // ---- The published state: one writer (the main thread), readers anywhere (a sequence lock) -------------
+        // ---- The state: one writer (the main thread), readers anywhere (a sequence lock) -------------
         std::atomic<uint32_t> g_seq{0};
-        WXL_WindState g_state{};
+        State g_state{};
         std::atomic<bool> g_ready{false};
 
-        bool Read(WXL_WindState& out)
-        {
-            if (!g_ready.load(std::memory_order_acquire))
-                return false;
-            for (;;)
-            {
-                const uint32_t a = g_seq.load(std::memory_order_acquire);
-                if (a & 1)
-                    continue;
-                std::memcpy(&out, &g_state, sizeof out);
-                std::atomic_thread_fence(std::memory_order_acquire);
-                if (g_seq.load(std::memory_order_relaxed) == a)
-                    return true;
-            }
-        }
-
-        void Write(const WXL_WindState& s)
+        void Write(const State& s)
         {
             g_seq.fetch_add(1, std::memory_order_acq_rel);
             std::atomic_thread_fence(std::memory_order_release);
@@ -123,50 +106,6 @@ namespace wxl_modern_m2::wind
             return sub ? sub : *reinterpret_cast<const uint32_t*>(off::CGGameUI::m_areaID);
         }
 
-        // ---- The service's table --------------------------------------------------------------------------------
-        int32_t __cdecl ApiGet(WXL_WindState* out)
-        {
-            if (!out)
-                return 0;
-            WXL_WindState s;
-            if (!Read(s))
-                return 0;
-            *out = s;
-            return 1;
-        }
-
-        void __cdecl ApiSample(float x, float y, float z, WXL_WindSample* out)
-        {
-            if (!out)
-                return;
-            *out = {};
-            WXL_WindState s;
-            if (!Read(s))
-                return;
-            const float k = GustAt(s.direction, s.speed, s.time, x, y, z, s.gustWave, s.gustWavelength);
-            out->speed = s.speed * k;
-            for (int i = 0; i < 3; ++i)
-                out->velocity[i] = s.direction[i] * out->speed;
-            const float span = s.maxSpeed - s.minSpeed;
-            out->gust = span > 1e-6f ? std::clamp((out->speed - s.minSpeed) / span, 0.0f, 1.0f) : 0.0f;
-        }
-
-        int32_t __cdecl ApiBoneModifier(uint32_t fileDataId, float multiplier[3], float* phaseMultiplier)
-        {
-            if (!g_tablesReady.load(std::memory_order_acquire))
-                return 0;
-            BoneWind b;
-            if (!g_tables.Bone(fileDataId, b))
-                return 0;
-            if (multiplier)
-                std::memcpy(multiplier, b.multiplier, sizeof b.multiplier);
-            if (phaseMultiplier)
-                *phaseMultiplier = b.phase;
-            return 1;
-        }
-
-        const WXL_WindApi g_api{sizeof(WXL_WindApi), WXL_WIND_API_VERSION, &ApiGet, &ApiSample, &ApiBoneModifier};
-
         // ---- The minute's line ----------------------------------------------------------------------------------
         uint32_t g_frame = 0;
         uint32_t g_lastRow = 0xFFFFFFFFu, g_lastSource = 0xFFFFFFFFu;
@@ -176,8 +115,8 @@ namespace wxl_modern_m2::wind
         std::chrono::steady_clock::time_point g_lastLine = std::chrono::steady_clock::now();
         const char* SourceName(uint32_t s)
         {
-            return s == WXL_WIND_SOURCE_WEATHER ? "the weather's" : s == WXL_WIND_SOURCE_AREA ? "the area's"
-                                                         : s == WXL_WIND_SOURCE_FORCED ? "forced (WindForceSpeed)"
+            return s == kSourceWeather ? "the weather's" : s == kSourceArea ? "the area's"
+                                                         : s == kSourceForced ? "forced (WindForceSpeed)"
                                                                                        : "the default (WindDefaultSettings)";
         }
     }
@@ -189,7 +128,7 @@ namespace wxl_modern_m2::wind
         g_on.store(c.on);
         if (was != c.on || !g_frame)
             wxl::Log::Info("wind: {} (Wind; WindSpeedScale {}, WindStormGain {}, WindDefaultSettings {}, WindGustWave {} over {} yd{})",
-                           c.on ? "blowing (wxl.wind)" : "still (Wind off: speed 0)", c.speedScale, c.stormGain, c.defaultSettings,
+                           c.on ? "blowing" : "still (Wind off: speed 0)", c.speedScale, c.stormGain, c.defaultSettings,
                            c.gustWave, c.gustWavelength, c.forceSpeed >= 0.0f ? ", WindForceSpeed set" : "");
     }
 
@@ -198,9 +137,51 @@ namespace wxl_modern_m2::wind
         const bool hooked = g_setType.Attach("Weather::SetType", off::Weather::SetType, &SetType);
         if (!hooked)
             wxl::Log::Warn("wind: Weather::SetType not hooked: the weather's own wind rows are not followed");
-        const bool published = wxl::Publish<WXL_WindApi>(&g_api);
-        wxl::Log::Info("wind: wxl.wind v{} {}", WXL_WIND_API_VERSION, published ? "published" : "NOT published");
-        return published;
+        return hooked;
+    }
+
+    bool Get(State& out)
+    {
+        if (!g_ready.load(std::memory_order_acquire))
+            return false;
+        for (;;)
+        {
+            const uint32_t a = g_seq.load(std::memory_order_acquire);
+            if (a & 1)
+                continue;
+            std::memcpy(&out, &g_state, sizeof out);
+            std::atomic_thread_fence(std::memory_order_acquire);
+            if (g_seq.load(std::memory_order_relaxed) == a)
+                return true;
+        }
+    }
+
+    void Sample(float x, float y, float z, Point& out)
+    {
+        out = {};
+        State s;
+        if (!Get(s))
+            return;
+        const float k = GustAt(s.direction, s.speed, s.time, x, y, z, s.gustWave, s.gustWavelength);
+        out.speed = s.speed * k;
+        for (int i = 0; i < 3; ++i)
+            out.velocity[i] = s.direction[i] * out.speed;
+        const float span = s.maxSpeed - s.minSpeed;
+        out.gust = span > 1e-6f ? std::clamp((out.speed - s.minSpeed) / span, 0.0f, 1.0f) : 0.0f;
+    }
+
+    bool BoneModifier(uint32_t fileDataId, float multiplier[3], float* phaseMultiplier)
+    {
+        if (!g_tablesReady.load(std::memory_order_acquire))
+            return false;
+        BoneWind b;
+        if (!g_tables.Bone(fileDataId, b))
+            return false;
+        if (multiplier)
+            std::memcpy(multiplier, b.multiplier, sizeof b.multiplier);
+        if (phaseMultiplier)
+            *phaseMultiplier = b.phase;
+        return true;
     }
 
     void Frame(float dt)
@@ -229,11 +210,10 @@ namespace wxl_modern_m2::wind
         g_field.Step(dt);
 
         // The storm: a weather that names no row of its own blows the area's harder (chosen).
-        const float storm = source == WXL_WIND_SOURCE_WEATHER ? 1.0f : 1.0f + std::max(g_config.stormGain, 0.0f) * weather.intensity;
+        const float storm = source == kSourceWeather ? 1.0f : 1.0f + std::max(g_config.stormGain, 0.0f) * weather.intensity;
         const float scale = std::max(g_config.speedScale, 0.0f) * storm;
 
-        WXL_WindState s{};
-        s.structSize = sizeof s;
+        State s{};
         s.frame = g_frame;
         s.time = g_field.Time();
         float speed = 0.0f;
@@ -256,7 +236,7 @@ namespace wxl_modern_m2::wind
             const float a = g_config.forceHeading * 0.0174532925f;
             s.direction[0] = std::cos(a), s.direction[1] = std::sin(a), s.direction[2] = 0.0f;
             s.speed = s.baseSpeed = s.minSpeed = s.maxSpeed = g_config.forceSpeed;
-            s.source = WXL_WIND_SOURCE_FORCED;
+            s.source = kSourceForced;
         }
         if (!g_on.load(std::memory_order_relaxed))
             s.speed = s.baseSpeed = s.minSpeed = s.maxSpeed = 0.0f;
@@ -287,8 +267,8 @@ namespace wxl_modern_m2::wind
     bool At(double x, double y, double z, float (&velocity)[3])
     {
         velocity[0] = velocity[1] = velocity[2] = 0.0f;
-        WXL_WindState s;
-        if (!g_on.load(std::memory_order_relaxed) || !Read(s) || !(s.speed > 0.0f))
+        State s;
+        if (!g_on.load(std::memory_order_relaxed) || !Get(s) || !(s.speed > 0.0f))
             return false;
         const float k = GustAt(s.direction, s.speed, s.time, x, y, z, s.gustWave, s.gustWavelength);
         for (int i = 0; i < 3; ++i)

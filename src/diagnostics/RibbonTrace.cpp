@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // RibbonTrace: what a named model's first ribbon does, once a second, and its sequence changes (CM2Model::AnimateST).
 
-#include "native/RibbonTrace.hpp"
+#include "diagnostics/RibbonTrace.hpp"
 
 #include "wxl/Log.hpp"
 
 #include <cctype>
 #include <string>
 
-namespace wxl_modern_m2::native
+namespace wxl_modern_m2::diagnostics
 {
     using namespace wxl_modern_m2::gen;
 

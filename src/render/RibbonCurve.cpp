@@ -3,8 +3,8 @@
 
 #include "render/RibbonCurve.hpp"
 
+#include "bind/Newer.hpp"
 #include "gen/Types.gen.hpp"
-#include "native/Newer.hpp"
 #include "render/RibbonSpline.hpp"
 
 #include "wxl/Hook.hpp"
@@ -193,7 +193,7 @@ namespace wxl_modern_m2::render::ribboncurve
         g_current.scene = scene;
         g_current.frame = scene->m_frameStamp;
         g_current.index = index;
-        g_current.curve = g_mode == 2 || (g_mode == 1 && shared && native::Newer(shared));
+        g_current.curve = g_mode == 2 || (g_mode == 1 && shared && bind::Newer(shared));
     }
 
     Scope::~Scope() { g_current = {}; }

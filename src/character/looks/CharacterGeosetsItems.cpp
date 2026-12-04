@@ -7,7 +7,8 @@
 #include "character/items/RetailItems.hpp"
 #include "character/looks/CharacterGeosetsInternal.hpp"
 
-#include "native/Newer.hpp"
+#include "bind/Newer.hpp"
+#include "format/Newer.hpp"
 
 #include "wxl/Log.hpp"
 #include "wxl/offsets/free/G.hpp"
@@ -61,7 +62,7 @@ namespace wxl_modern_m2::character
 
         bool FallbackPastStock(CM2Model* model, const Component& c)
         {
-            if (!g_on || !g_hdFallback || !model || !native::Newer(model->m_shared))
+            if (!g_on || !g_hdFallback || !model || !bind::Newer(model->m_shared))
                 return false;
             if (g_hideCustom)
                 Show(model, 2001, 0xFFFF, 0);
@@ -114,7 +115,7 @@ namespace wxl_modern_m2::character
         if (skin)
         {
             const auto* sections = reinterpret_cast<const M2SkinSection*>(static_cast<uintptr_t>(skin->m_skinSections.m_offset));
-            const uint32_t mask = native::Newer(shared) ? 0xFFFFu : 0xFFFFFFFFu;
+            const uint32_t mask = bind::Newer(shared) ? 0xFFFFu : 0xFFFFFFFFu;
             ids.reserve(skin->m_skinSections.m_count);
             for (uint32_t i = 0; i < skin->m_skinSections.m_count; ++i)
                 ids.push_back(sections[i].m_skinSectionId & mask);
