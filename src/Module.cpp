@@ -1,62 +1,90 @@
-// wxl-modern-m2: native M2 (MD21/M3) reader + M2 render/compat pipeline, as an out-of-core extension.
-// Entry point.
-// Copyright (C) 2026 WarcraftXL
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program. If not, see <https://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// wxl-modern-m2: newer model files read natively, wide submesh starts, added blend states, a large-buffer range.
 
-#include "ExtensionApi.hpp"
+#include "ModernM2.hpp"
+#include "ModernM2Settings.settings.hpp"
+#include "anim/RetailAnimIds.hpp"
+#include "character/LookScript.hpp"
+#include "character/Looks.hpp"
+#include "lod/FadeSource.hpp"
+#include "native/HitTestGuard.hpp"
+#include "native/Install.hpp"
+#include "occlusion/Doodads.hpp"
+#include "render/BlendAdd.hpp"
+#include "render/DrawStats.hpp"
+#include "render/DecalQueryCache.hpp"
+#include "render/DepthFade.hpp"
+#include "render/GroundConform.hpp"
+#include "render/SceneStats.hpp"
+#include "wind/Wind.hpp"
 
-const WXL_PluginInfo* __cdecl WXL_Query(void)
+#include "wxl/wxl.hpp"
+
+using namespace wxl;
+
+class ModernM2 : public Extension
 {
-    static const WXL_PluginInfo info = {
-        sizeof(WXL_PluginInfo),
-        WXL_API_VERSION,
-        "wxl-modern-m2",
-        1,
-        WXL_CLIENT_BUILD,
-    };
-    return &info;
-}
+    Settings<ModernM2Settings> settings;
+    Listener follow;
+    Service<WXL_LuaApi> lua;
 
-int __cdecl WXL_Load(const WXL_Api* api)
-{
-    if (!api || api->apiVersion != WXL_API_VERSION) return 0;
-
-    wxl_modern_m2::g_api = api;
-
-    // M2Draw is unconditional: the 32-bit start-index expansion and ribbon multi-texture fold are
-    // stock-compatibility fixes, not modern-only features (ex core render's InstallM2DrawHooks(),
-    // always called regardless of modernM2Support). It also owns the DrawIndexedPrimitive vtable slot
-    // and publishes wxl.m2draw, so it must install before anything that might need that interface.
-    wxl_modern_m2::InstallM2Draw();
-
-    if constexpr (wxl_modern_m2::kEnabled)
+    void OnStart() override
     {
-        wxl_modern_m2::InstallM2Memory();
-        wxl_modern_m2::InstallM2CompatBones();
-        wxl_modern_m2::InstallEmitterBlend();
-        wxl_modern_m2::InstallM2PerFrameUpdate();
-        wxl_modern_m2::InstallM2SceneHitTestSort();
-        wxl_modern_m2::InstallM2SetupBatchAlpha();
-        wxl_modern_m2::InstallCombinerPatch();
-        wxl_modern_m2::InstallAnimUnwrap();
-        wxl_modern_m2::InstallM2CompatLoader();
-        wxl_modern_m2::InstallM2Native();
-        wxl_modern_m2::InstallModernM2();
-        wxl_modern_m2::InstallM2LodVariant();
+        settings.Start();
+        wxl_modern_m2::InstallArena(settings->Arena, uint32_t(settings->ArenaMb), settings->ArenaAtStart);
+        if (settings->WideIndices && !wxl_modern_m2::InstallWideIndices()) Log::Warn("wide indices: not installed");
+        const bool states = wxl_modern_m2::InstallBlendStates();
+        if (!states) Log::Warn("blend states: not installed");
+        // Always: a newer model's material blend mode past the client's seven reads past its table.
+        const bool modes = wxl_modern_m2::InstallBlendModes(states);
+        if (!modes) Log::Warn("blend modes: not installed");
+        // Before any model loads: a newer particle of blend 7 keeps the blend add state only once its reads are in.
+        wxl_modern_m2::render::blendadd::Install(states && modes, settings->ParticleBlendAdd, settings->BlendAddRule);
+        wxl_modern_m2::InstallNative(settings.Values());
+        // A unit's alpha must be told apart from a doodad's distance fade before the levels list their batches.
+        wxl_modern_m2::lod::fadesource::Install();
+        wxl_modern_m2::lod::fadesource::ConfigureTrace(settings->FadeSourceTraceModels.c_str());
+        // The wind (wxl.wind): published for every extension, the physics one reader of it.
+        wxl_modern_m2::wind::Install();
+        wxl_modern_m2::native::InstallHitTestGuard(settings->HitTestGuard);
+        wxl_modern_m2::occlusion::Install(&settings.Values());
+        wxl_modern_m2::render::drawstats::Install(settings->DrawStats);
+        wxl_modern_m2::render::scenestats::Configure(settings->DrawStats);
+        follow = On(settings.Changed(), [this](const auto&) { wxl_modern_m2::FollowSettings(settings.Values()); });
+        // The developer's script functions over wxl.character-look (LookScript), through the core's wxl.lua.
+        if (settings->Enabled && settings->LookScript)
+            lua.OnReady([](auto& api) { wxl_modern_m2::character::looks::RegisterScript(api); });
     }
 
-    api->Log(WXL_LOG_INFO, "wxl-modern-m2", "native M2 reader active");
-    return 1;
-}
+    // Once a frame, between the client's own work: the models a changed look has made again (wxl.character-look), the
+    // wind's walk and its published state (wxl.wind).
+    void OnUpdate(float dt, uint32_t) override
+    {
+        wxl_modern_m2::character::looks::Frame();
+        wxl_modern_m2::wind::Frame(dt);
+        wxl_modern_m2::anim::Frame();
+    }
+
+    void OnWorldRender(void* device) override
+    {
+        wxl_modern_m2::render::depthfade::NewFrame(device);
+        wxl_modern_m2::render::groundconform::NewFrame();
+        wxl_modern_m2::occlusion::NewFrame();
+        wxl_modern_m2::lod::fadesource::NewFrame();
+        wxl_modern_m2::render::drawstats::NewFrame();
+        wxl_modern_m2::render::decalquery::NewFrame();
+    }
+    // The ground conform's target and its depth (default pool) before a Reset; the client's own release goes first.
+    void OnDeviceLost(void*, void*) override { wxl_modern_m2::render::groundconform::DeviceLost(); }
+    void OnWorldEnter(MapId) override { wxl_modern_m2::character::looks::WorldEntered(); }
+    void OnWorldLeave(MapId) override
+    {
+        wxl_modern_m2::occlusion::Summary();
+        wxl_modern_m2::lod::fadesource::Summary();
+        wxl_modern_m2::anim::Summary("world leave");
+        wxl_modern_m2::character::looks::WorldLeft();
+        wxl_modern_m2::ArenaSummary("world leave");
+    }
+};
+
+Export<ModernM2> extension;

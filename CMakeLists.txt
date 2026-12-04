@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.20)
+project(wxl-modern-m2 LANGUAGES CXX)
+
+find_package(WarcraftXL 1.2 CONFIG REQUIRED)
+
+file(GLOB_RECURSE WXL_MODERN_M2_SRC CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+# The generated baselines are what the native copies start from and are tested against: not in the DLL.
+list(FILTER WXL_MODERN_M2_SRC EXCLUDE REGEX "/src/gen/")
+
+# The readers alone (no client code): linked by the DLL and by the tests.
+file(GLOB_RECURSE WXL_MODERN_M2_FORMAT CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/format/*.cpp")
+add_library(wxl-modern-m2-format STATIC ${WXL_MODERN_M2_FORMAT})
+set_target_properties(wxl-modern-m2-format PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_include_directories(wxl-modern-m2-format PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(wxl-modern-m2-format PUBLIC WarcraftXL::sdk)
+list(REMOVE_ITEM WXL_MODERN_M2_SRC ${WXL_MODERN_M2_FORMAT})
+
+wxl_add_extension(wxl-modern-m2
+    SOURCES ${WXL_MODERN_M2_SRC}
+    MANIFEST wxl.json
+    SETTINGS src/ModernM2Settings.hpp
+    LINK WarcraftXL::offsets wxl-modern-m2-format)
+target_include_directories(wxl-modern-m2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
+# The model programs (programs/*.hlsl) are not built here: the extension's draws fall back to the client's program
+# families (src/render/Programs.cpp holds no embedded program).
+
+enable_testing()
+wxl_add_load_test(wxl-modern-m2)
+wxl_add_baseline_check(wxl-modern-m2 SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+add_subdirectory(tests)
