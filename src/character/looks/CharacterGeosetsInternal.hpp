@@ -9,9 +9,12 @@
 #include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
+#include "wxl/offsets/CCharacterComponent.hpp"
+#include "wxl/offsets/CGUnit_C.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
 #include "wxl/offsets/CM2Model.hpp"
 #include "wxl/offsets/ItemDisplayInfoRec.hpp"
+#include "wxl/offsets/WowClientDB_RLE.hpp"
 #include "wxl/offsets/free/C.hpp"
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/H.hpp"
@@ -32,7 +35,7 @@ namespace wxl_modern_m2::character
             inline const auto SetGeometryVisible = reinterpret_cast<void(__fastcall*)(client::CM2Model*, void*, uint32_t, uint32_t, int32_t)>(off::CM2Model::SetGeometryVisible);
             inline const auto OptimizeVisibleGeometry = reinterpret_cast<void(__fastcall*)(client::CM2Model*, void*)>(off::CM2Model::OptimizeVisibleGeometry);
             /// WowClientDB_RLE<ItemDisplayInfoRec>::GetRecord (Wow.exe 0x004CFD90, thiscall): the 100-byte record copied.
-            inline const auto GetItemDisplay = reinterpret_cast<int32_t(__fastcall*)(void*, void*, int32_t, void*)>(0x004CFD90);
+            inline const auto GetItemDisplay = reinterpret_cast<int32_t(__fastcall*)(void*, void*, int32_t, void*)>(off::WowClientDB_RLE_ItemDisplayInfoRec::GetRecord);
             inline const auto ReplaceTexture = reinterpret_cast<void(__fastcall*)(client::CM2Model*, void*, uint32_t, client::CTexture*)>(off::CM2Model::ReplaceTexture);
             inline const auto HandleClose = reinterpret_cast<void(__cdecl*)(client::HOBJECT__*)>(off::HandleClose);
             inline const auto CGxTexFlags_ctor = reinterpret_cast<void(__fastcall*)(client::CGxTexFlags*, void*, client::EGxTexFilter, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)>(off::CGxTexFlags::ctor);
@@ -63,8 +66,8 @@ namespace wxl_modern_m2::character
         struct Component
         {
             uint8_t* p;
-            uint32_t& Flags() const { return *reinterpret_cast<uint32_t*>(p + 0x08); }
-            uint32_t Pref(uint32_t at) const { return *reinterpret_cast<uint32_t*>(p + 0x18 + at); }
+            uint32_t& Flags() const { return *reinterpret_cast<uint32_t*>(p + off::CCharacterComponent::fields::m_flags); }
+            uint32_t Pref(uint32_t at) const { return *reinterpret_cast<uint32_t*>(p + off::CCharacterComponent::fields::m_data_m_preferences_m_raceID + at); }
             uint32_t Race() const { return Pref(0x00); }
             uint32_t Sex() const { return Pref(0x04); }
             uint32_t Class() const { return Pref(0x08); }
@@ -73,10 +76,10 @@ namespace wxl_modern_m2::character
             uint32_t Face() const { return Pref(0x14); }
             uint32_t FacialHair() const { return Pref(0x18); }
             uint32_t HairStyle() const { return Pref(0x1C); }
-            client::CM2Model* Model() const { return *reinterpret_cast<client::CM2Model**>(p + 0x38); }
-            uint32_t Geoset(uint32_t i) const { return reinterpret_cast<const uint32_t*>(p + 0x144)[i]; }
+            client::CM2Model* Model() const { return *reinterpret_cast<client::CM2Model**>(p + off::CCharacterComponent::fields::m_data_m_model); }
+            uint32_t Geoset(uint32_t i) const { return reinterpret_cast<const uint32_t*>(p + off::CCharacterComponent::fields::m_data_m_geosets)[i]; }
             uint32_t ArmLowerLayers() const { return *reinterpret_cast<const uint32_t*>(p + 0x244); } // m_section[SECTION_ARM_LOWER].m_layerMask
-            uint32_t Item(uint32_t slot) const { return reinterpret_cast<const uint32_t*>(p + 0x428)[slot]; }
+            uint32_t Item(uint32_t slot) const { return reinterpret_cast<const uint32_t*>(p + off::CCharacterComponent::fields::m_itemDisplayID)[slot]; }
         };
 
         /// The geoset group of an item the prep asks a look's changes for (the cloak, CHARGEOSET_CLOAK).
@@ -110,7 +113,7 @@ namespace wxl_modern_m2::character
         /// AllocComponent and stored at CGUnit_C +0xB4C, from the player's appearance (`player` non-null) or else from
         /// the unit's CreatureDisplayInfoExtra row (CGUnit_C +0x96C, its id at +0x00). Its only caller is
         /// CGUnit_C::InitializeComponent (0x00730100).
-        constexpr uintptr_t kBuildComponentObject = 0x0071D010;
+        constexpr uintptr_t kBuildComponentObject = off::CGUnit_C::InitializeExtendedDisplay; // the SDK's name of BuildComponentObject
         int32_t __fastcall CGUnit_C_BuildComponentObject(uint8_t* unit, void* edx, void* player, int32_t fromExtra);
         using BuildComponentObjectFn = decltype(&CGUnit_C_BuildComponentObject);
         extern wxl::Hook<BuildComponentObjectFn> g_build;

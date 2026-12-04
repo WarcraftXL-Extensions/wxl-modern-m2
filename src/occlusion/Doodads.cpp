@@ -14,7 +14,9 @@
 #include "wxl/game/Gx.hpp"
 #include "wxl/game/GxDevice.hpp"
 #include "wxl/offsets/CM2Scene.hpp"
+#include "wxl/offsets/CMapDoodadDef.hpp"
 #include "wxl/offsets/CWorldScene.hpp"
+#include "wxl/offsets/World.hpp"
 
 #include <windows.h>
 
@@ -41,9 +43,10 @@ namespace wxl_modern_m2::occlusion
 
         // CMapDoodadDef, as CWorldScene::AddDoodadDefModelToModelScene (0x00791CB0) and CullDoodadsInterior (0x00799B70)
         // read it: the model at 0x34, the bounding sphere's centre at 0x38 and its radius at 0x44.
-        constexpr uintptr_t kModelAt = 0x34, kCentreAt = 0x38, kRadiusAt = 0x44;
+        constexpr uintptr_t kModelAt = off::CMapDoodadDef::fields::m_model, kCentreAt = off::CMapDoodadDef::fields::m_sphere_c_x,
+                            kRadiusAt = off::CMapDoodadDef::fields::m_sphere_r;
         // The world scene's model scene (CWorldScene::s_m2Scene), whose Draw(0) CGWorldFrame::OnWorldRender makes.
-        constexpr uintptr_t kWorldModelScene = 0x00CD754C;
+        constexpr uintptr_t kWorldModelScene = off::World::s_m2Scene;
 
         const ModernM2OcclusionSettings* g_settings = nullptr;
 
@@ -236,7 +239,7 @@ namespace wxl_modern_m2::occlusion
         // marks its model visible; the flag is set for the call and put back.
         void __cdecl AddDoodad(void* doodad, uint32_t level);
         wxl::Hook<decltype(&AddDoodad)> g_addDoodad;
-        constexpr uintptr_t kFlagsAt = 0x0C;
+        constexpr uintptr_t kFlagsAt = off::CMapDoodadDef::fields::m_flags;
         constexpr uint32_t  kDisabled = 0x20;
 
         void __cdecl AddDoodad(void* doodad, uint32_t level)

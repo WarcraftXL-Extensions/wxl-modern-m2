@@ -5,6 +5,7 @@
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
+#include "wxl/offsets/CParticleEmitter2.hpp"
 
 #include <windows.h>
 
@@ -16,7 +17,10 @@ namespace wxl_modern_m2::render::particlescratch
 {
     namespace
     {
-        constexpr uintptr_t kFillOutParticleVertex = 0x0097A2E0, kBuildParticleVertices = 0x0097E580;
+        namespace off = ::wxl::offsets;
+
+        constexpr uintptr_t kFillOutParticleVertex = off::CParticleEmitter2::FillOutParticleVertex,
+                            kBuildParticleVertices = off::CParticleEmitter2::BuildParticleVertices;
         /// The client's writer of particle vertices (FillOutParticleVertex sets it, AddVertex moves it; m_count at 0x20).
         struct ParticleVertex
         {

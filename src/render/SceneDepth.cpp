@@ -7,6 +7,8 @@
 
 #include "wxl/Scene.hpp"
 #include "wxl/Service.hpp"
+#include "wxl/offsets/CGxDeviceD3d.hpp"
+#include "wxl/offsets/CGxTex.hpp"
 #include "wxl/offsets/World.hpp"
 #include "wxl/offsets/free/G.hpp"
 
@@ -26,7 +28,7 @@ namespace wxl_modern_m2::render::scenedepth
         /// The client's cache of sampler states (CGxDeviceD3d::DsSet 0x006A3C40: DWORDs at +0x3BC4, checked before each
         /// SetSamplerState) and the entries of a sampler that its texture binding sets (CGxDeviceD3d::ISetTexture
         /// 0x006A4900: slot + 0x02, 0x12, 0x22, 0x32, 0x42, 0x5A); wxl-modern-adt's src/water/WaterDevice.hpp reads the same.
-        constexpr uintptr_t kSamplerCacheOffset = 0x3BC4;
+        constexpr uintptr_t kSamplerCacheOffset = off::CGxDeviceD3d::fields::m_deviceStates;
         constexpr uint32_t kSamplerEntries[6] = {0x02, 0x12, 0x22, 0x32, 0x42, 0x5A};
         constexpr uint32_t kUnknown = 0xFFFFFFFFu;
 
@@ -37,9 +39,9 @@ namespace wxl_modern_m2::render::scenedepth
         IDirect3DBaseTexture9* D3dTexture(const void* texture)
         {
             const auto* bytes = static_cast<const uint8_t*>(texture);
-            if (!bytes || bytes[0x5B])
+            if (!bytes || bytes[off::CGxTex::fields::m_needsCreation])
                 return nullptr;
-            return *reinterpret_cast<IDirect3DBaseTexture9* const*>(bytes + 0x38);
+            return *reinterpret_cast<IDirect3DBaseTexture9* const*>(bytes + off::CGxTex::fields::m_apiSpecificData);
         }
 
         /// Whether the client's cache holds sampler kSampler's texture as sent (not waiting for the next draw).

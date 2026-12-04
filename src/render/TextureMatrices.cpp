@@ -8,6 +8,7 @@
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
+#include "wxl/offsets/CM2SceneRender.hpp"
 #include "wxl/offsets/CShaderEffect.hpp"
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/T.hpp"
@@ -27,10 +28,10 @@ namespace wxl_modern_m2::render::texturematrices
 
         using ThisFn = void(__fastcall*)(uint8_t* self, void* edx);
 
-        constexpr uintptr_t kRenderKind = 0x58;  ///< CM2SceneRender: past 2 SetupTextures only clears stages 0 and 1 (a ribbon)
-        constexpr uintptr_t kRenderBatch = 0x88; ///< CM2SceneRender: the batch drawn (DrawBatch, DrawBatchDoodad)
-        constexpr uintptr_t kRenderData = 0x48;  ///< CM2SceneRender: the drawn model's M2Data (m_data)
-        constexpr uintptr_t kRenderModel = 0x60; ///< CM2SceneRender: the drawn model (m_curModel)
+        constexpr uintptr_t kRenderKind = off::CM2SceneRender::fields::m_curType;  ///< CM2SceneRender: past 2 SetupTextures only clears stages 0 and 1 (a ribbon)
+        constexpr uintptr_t kRenderBatch = off::CM2SceneRender::fields::m_curBatch; ///< CM2SceneRender: the batch drawn (DrawBatch, DrawBatchDoodad)
+        constexpr uintptr_t kRenderData = off::CM2SceneRender::fields::m_data;      ///< CM2SceneRender: the drawn model's M2Data (m_data)
+        constexpr uintptr_t kRenderModel = off::CM2SceneRender::fields::m_curModel; ///< CM2SceneRender: the drawn model (m_curModel)
         /// The client's model vertex programs' texture matrices (c6 to c9, two rows each).
         constexpr uint16_t kMatrices = 2;
         constexpr uint32_t kTexture2 = 23;       ///< EGxRenderState GxRs_Texture2 (SetupTextures binds stage k at 0x15 + k)

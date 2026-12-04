@@ -9,7 +9,9 @@
 
 #include "wxl/Log.hpp"
 #include "wxl/game/World.hpp"
+#include "wxl/offsets/CCharacterComponent.hpp"
 #include "wxl/offsets/CCharacterCreation.hpp"
+#include "wxl/offsets/CGObject_C.hpp"
 #include "wxl/offsets/CGUnit_C.hpp"
 #include "wxl/offsets/CGlueLoading.hpp"
 #include "wxl/offsets/ComponentData.hpp"
@@ -74,7 +76,7 @@ namespace wxl_modern_m2::character::looks
             alignas(8) uint8_t data[0x178];
             std::memset(data, 0, sizeof data);
             stock::ComponentData_ctor(data, nullptr);
-            std::memcpy(data, component + 0x18, 0x20); // CharacterPreferences: race, sex, class and the five bytes
+            std::memcpy(data, component + off::CCharacterComponent::fields::m_data_m_preferences_m_raceID, 0x20); // CharacterPreferences: race, sex, class and the five bytes
             stock::InitCharacterComponents(data, 0);
             if (const uint8_t* made = CreationCharacter())
                 stock::StartLoad(const_cast<uint8_t*>(made), 1);
@@ -106,7 +108,7 @@ namespace wxl_modern_m2::character::looks
             {
                 // The row every reader of the unit's model is given (the natives': its look's conditional model).
                 const auto* row = static_cast<const uint8_t*>(player::ModelRowOf(static_cast<uint8_t*>(unit)));
-                const auto* model = *reinterpret_cast<CM2Model* const*>(static_cast<const uint8_t*>(unit) + 0xB4); // CGObject_C m_worldModel
+                const auto* model = *reinterpret_cast<CM2Model* const*>(static_cast<const uint8_t*>(unit) + off::CGObject_C::fields::m_worldModel);
                 if (row && model && !IsModelOf(model, row))
                     state.differs = true, state.unit = static_cast<const uint8_t*>(unit), state.wanted = name(row);
                 return state;

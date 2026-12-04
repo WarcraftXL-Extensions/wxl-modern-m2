@@ -7,6 +7,18 @@
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
+#include "wxl/offsets/C33Matrix.hpp"
+#include "wxl/offsets/C44Matrix.hpp"
+#include "wxl/offsets/CM2SceneRender.hpp"
+#include "wxl/offsets/CMap.hpp"
+#include "wxl/offsets/CMapBaseObj.hpp"
+#include "wxl/offsets/CMapObj.hpp"
+#include "wxl/offsets/CMapObjDef.hpp"
+#include "wxl/offsets/CMapObjGroup.hpp"
+#include "wxl/offsets/CWorldMath.hpp"
+#include "wxl/offsets/SMOGroupInfo.hpp"
+#include "wxl/offsets/World.hpp"
+#include "wxl/offsets/free/O.hpp"
 
 #include <windows.h>
 #include <intrin.h>
@@ -22,15 +34,16 @@ namespace wxl_modern_m2::render::decalquery
 {
     namespace
     {
-        constexpr uintptr_t kQueryTrisMapObjDefs = 0x007A6940;  ///< CMap::QueryTrisMapObjDefs (cdecl: box, triData, flags) -> bool
-        constexpr uintptr_t kDrawBatchProj = 0x00820720;        ///< CM2SceneRender::DrawBatchProj (thiscall)
-        constexpr uintptr_t kListHead = 0x00D25440, kListLink = 0x00D25438;  ///< CMap::mapObjDefHash's full list
-        constexpr uintptr_t kDefFlags = 0x0C, kDefInvMat = 0xB0, kDefOwner = 0xF4;
-        constexpr uintptr_t kMulVecMat = 0x004C21B0;      ///< operator*(C3Vector, C44Matrix) (cdecl: out, vector, matrix)
-        constexpr uintptr_t kC33FromC44 = 0x004C51B0;     ///< C33Matrix::operator=(C44Matrix) (thiscall: matrix)
-        constexpr uintptr_t kTransformAABox = 0x007F93D0; ///< CWorldMath::TransformAABox (cdecl: rotation, box, out)
-        constexpr uintptr_t kTestBounds = 0x007AE7E0;     ///< CMapObj::TestBounds (thiscall: box) -> bool
-        constexpr uintptr_t kGetTris = 0x007AEF00;        ///< CMapObj::GetTris (thiscall: box, flags, triData, def) -> bool
+        namespace off = ::wxl::offsets;
+
+        // The client's functions, called by their SDK names: CMap::QueryTrisMapObjDefs (cdecl: box, triData, flags) -> bool;
+        // CM2SceneRender::DrawBatchProj (thiscall); operator*(C3Vector, C44Matrix) (operator_mul_4C21B0, cdecl: out, vector,
+        // matrix); C33Matrix::operator=(C44Matrix) (ctor_4C51B0, thiscall: matrix); CWorldMath::TransformAABox (cdecl:
+        // rotation, box, out); CMapObj::TestBounds (thiscall: box) -> bool; CMapObj::GetTris (thiscall: box, flags, triData,
+        // def) -> bool. CMap::mapObjDefHash's full list: its head and the offset of a placement's link.
+        constexpr uintptr_t kListHead = off::CMap::mapObjDefFullListHead, kListLink = off::CMap::mapObjDefFullListLinkOffset;
+        constexpr uintptr_t kDefFlags = off::CMapBaseObj::fields::m_flags, kDefMat = off::CMapObjDef::fields::m_mat,
+                            kDefInvMat = off::CMapObjDef::fields::m_invMat, kDefOwner = off::CMapObjDef::fields::m_owner;
         /// The boxes kept at most (chosen: a frame's projected batches are a few; moving decals make new boxes).
         constexpr size_t kMaxBoxes = 512;
 
@@ -109,15 +122,16 @@ namespace wxl_modern_m2::render::decalquery
         // are met again only by a still camera), (3) every group under the box, in each reached root, is the same group
         // in the same state (pointer, loaded bit, flag 0x80, its vertex, normal and index arrays) as when the triangles
         // were kept, and (4) the keep is under kKeepFrames old. Else the client's query, kept anew.
-        constexpr uintptr_t kTriStatus = 0x00CB7528, kTriBatchCount = 0x00CB752C, kTriFaceCursor = 0x00CB7530, kTriIndexCursor = 0x00CB7534,
-                            kTriMatrixCount = 0x00CB7538, kTriFacePool = 0x00CB7540, kTriIndexPool = 0x00CBF540, kTriBatches = 0x00CD8080;
+        constexpr uintptr_t kTriStatus = off::World::TriData::statusFlags, kTriBatchCount = off::World::TriData::nBatches,
+                            kTriFaceCursor = off::World::TriData::faceIndexCursor, kTriIndexCursor = off::World::TriData::indexCursor,
+                            kTriMatrixCount = off::World::TriData::matrixPoolCount, kTriFacePool = off::World::TriData::faceIndexPool,
+                            kTriIndexPool = off::World::TriData::indexPool, kTriBatches = off::World::TriData::batches;
         constexpr uint32_t kTriMaxBatches = 32, kTriMaxIndices = 0xC000, kTriMaxFaces = 0x4000;
         // CMapObj (the root) and CMapObjGroup as CMapObj::GetTris reads them (Wow.exe 0x007AEF18 to 0x007AEFAF); the
         // group's arrays as CMapObjGroup::GetTrisFromQuery (0x007C7AE0) hands them to the batch.
-        constexpr uintptr_t kRootGroupInfo = 0x130, kRootGroupCount = 0x16C, kRootLoaded = 0x1E0, kRootGroups = 0x1F8;
-        constexpr uintptr_t kInfoSize = 0x20, kInfoBox = 0x4;
-        constexpr uintptr_t kGroupFlags = 0x30, kGroupIndices = 0xE0, kGroupVertices = 0xE8, kGroupNormals = 0xEC, kGroupLoaded = 0x198;
-        constexpr uintptr_t kDefMat = 0x70;
+        namespace mapobj = off::CMapObj::fields;
+        namespace groupinfo = off::SMOGroupInfo::fields;
+        namespace mapgroup = off::CMapObjGroup::fields;
         /// A box within this of the kept one, on every side, is the same decal standing still (chosen: the camera's
         /// rounding moves it by thousandths of a yard at most; a triangle the two boxes would not share touches the decal
         /// by less than this at its rim).
@@ -197,12 +211,12 @@ namespace wxl_modern_m2::render::decalquery
         /// The groups of `root` the box touches, as CMapObj::GetTris tests them (0x007AEF48 to 0x007AEF92).
         void GroupsUnder(const uint8_t* root, const Box& local, std::vector<uint32_t>& out)
         {
-            const uint32_t count = *reinterpret_cast<const uint32_t*>(root + kRootGroupCount);
-            const uint8_t* info = *reinterpret_cast<const uint8_t* const*>(root + kRootGroupInfo);
+            const uint32_t count = *reinterpret_cast<const uint32_t*>(root + mapobj::m_groupInfoCount);
+            const uint8_t* info = *reinterpret_cast<const uint8_t* const*>(root + mapobj::m_groupInfo);
             if (!info)
                 return;
             for (uint32_t i = 0; i < count; ++i) {
-                const float* b = reinterpret_cast<const float*>(info + i * kInfoSize + kInfoBox);   // b.x b.y b.z t.x t.y t.z
+                const float* b = reinterpret_cast<const float*>(info + i * groupinfo::kSize + groupinfo::m_boundingBox); // b.x b.y b.z t.x t.y t.z
                 if (local.t.x < b[0] || local.t.y < b[1] || local.t.z < b[2] || local.b.x > b[3] || local.b.y > b[4] || local.b.z > b[5])
                     continue;
                 out.push_back(i);
@@ -220,13 +234,13 @@ namespace wxl_modern_m2::render::decalquery
                 mix(*(r.def + kDefFlags) & 0x20u);
                 if (!root || root != r.root)
                     continue;
-                mix(*reinterpret_cast<const uint32_t*>(root + kRootLoaded) != 0);
-                mix(*reinterpret_cast<const uint32_t*>(root + kRootGroupCount));
-                mix(*reinterpret_cast<const uint32_t*>(root + kRootGroupInfo));
-                if (!*reinterpret_cast<const uint32_t*>(root + kRootLoaded))
+                mix(*reinterpret_cast<const uint32_t*>(root + mapobj::m_isGroupLoaded) != 0);
+                mix(*reinterpret_cast<const uint32_t*>(root + mapobj::m_groupInfoCount));
+                mix(*reinterpret_cast<const uint32_t*>(root + mapobj::m_groupInfo));
+                if (!*reinterpret_cast<const uint32_t*>(root + mapobj::m_isGroupLoaded))
                     continue;
-                const uint8_t* const* groups = reinterpret_cast<const uint8_t* const*>(root + kRootGroups);
-                const uint32_t count = *reinterpret_cast<const uint32_t*>(root + kRootGroupCount);
+                const uint8_t* const* groups = reinterpret_cast<const uint8_t* const*>(root + mapobj::m_mapObjGroupArray);
+                const uint32_t count = *reinterpret_cast<const uint32_t*>(root + mapobj::m_groupInfoCount);
                 for (uint32_t i : r.groups) {
                     if (i >= count) {
                         mix(~0ull);   // a root with fewer groups than when kept: its slot is not read
@@ -236,10 +250,10 @@ namespace wxl_modern_m2::render::decalquery
                     mix(reinterpret_cast<uintptr_t>(group));
                     if (!group)
                         continue;
-                    mix((*(group + kGroupLoaded) & 1u) | (*(group + kGroupFlags) & 0x80u));
-                    mix(*reinterpret_cast<const uint32_t*>(group + kGroupVertices));
-                    mix(*reinterpret_cast<const uint32_t*>(group + kGroupNormals));
-                    mix(*reinterpret_cast<const uint32_t*>(group + kGroupIndices));
+                    mix((*(group + mapgroup::m_unkLoadedFlag) & 1u) | (*(group + mapgroup::m_flags) & 0x80u));
+                    mix(*reinterpret_cast<const uint32_t*>(group + mapgroup::m_vertexList));
+                    mix(*reinterpret_cast<const uint32_t*>(group + mapgroup::m_normalList));
+                    mix(*reinterpret_cast<const uint32_t*>(group + mapgroup::m_indices));
                 }
             }
             return h;
@@ -332,7 +346,7 @@ namespace wxl_modern_m2::render::decalquery
                 v[0] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(def));
                 v[1] = *(def + kDefFlags);
                 v[2] = *reinterpret_cast<const uint32_t*>(def + kDefOwner);
-                std::memcpy(&v[3], def + kDefInvMat + 0x30, 12);   // its inverse's translation row (d0, d1, d2)
+                std::memcpy(&v[3], def + kDefInvMat + off::C44Matrix::fields::d0, 12);   // its inverse's translation row (d0, d1, d2)
                 for (uint32_t x : v)
                     h = (h ^ x) * 1099511628211ull;
                 ++count;
@@ -381,13 +395,13 @@ namespace wxl_modern_m2::render::decalquery
                 void* root = *reinterpret_cast<void* const*>(def + kDefOwner);
                 if (!(*(def + kDefFlags) & 0x20) && root) {
                     Vec3 localCentre;
-                    reinterpret_cast<MulVecMatFn>(kMulVecMat)(&localCentre, &centre, def + kDefInvMat);
+                    reinterpret_cast<MulVecMatFn>(off::operator_mul_4C21B0)(&localCentre, &centre, def + kDefInvMat);
                     C33 rotation;
-                    reinterpret_cast<C33FromC44Fn>(kC33FromC44)(&rotation, nullptr, def + kDefInvMat);
-                    reinterpret_cast<TransformFn>(kTransformAABox)(&rotation, &extents, &local);
+                    reinterpret_cast<C33FromC44Fn>(off::C33Matrix::ctor_4C51B0)(&rotation, nullptr, def + kDefInvMat);
+                    reinterpret_cast<TransformFn>(off::CWorldMath::TransformAABox)(&rotation, &extents, &local);
                     local.b.x = local.b.x + localCentre.x, local.b.y = local.b.y + localCentre.y, local.b.z = local.b.z + localCentre.z;
                     local.t.x = local.t.x + localCentre.x, local.t.y = local.t.y + localCentre.y, local.t.z = local.t.z + localCentre.z;
-                    if (reinterpret_cast<TestBoundsFn>(kTestBounds)(root, nullptr, &local)) {
+                    if (reinterpret_cast<TestBoundsFn>(off::CMapObj::TestBounds)(root, nullptr, &local)) {
                         if (reached)
                             reached->push_back(def);
                         if (reach) {
@@ -396,7 +410,7 @@ namespace wxl_modern_m2::render::decalquery
                             GroupsUnder(r.root, local, r.groups);
                             reach->push_back(std::move(r));
                         }
-                        result |= reinterpret_cast<GetTrisFn>(kGetTris)(root, nullptr, &local, flags, triData, def);
+                        result |= reinterpret_cast<GetTrisFn>(off::CMapObj::GetTris)(root, nullptr, &local, flags, triData, def);
                     }
                 }
                 if (defs)
@@ -536,8 +550,8 @@ namespace wxl_modern_m2::render::decalquery
 
     bool Install()
     {
-        return g_proj.Attach("CM2SceneRender::DrawBatchProj (decal query)", kDrawBatchProj, &Proj) &&
-               g_query.Attach("CMap::QueryTrisMapObjDefs (decal query)", kQueryTrisMapObjDefs, &Query);
+        return g_proj.Attach("CM2SceneRender::DrawBatchProj (decal query)", off::CM2SceneRender::DrawBatchProj, &Proj) &&
+               g_query.Attach("CMap::QueryTrisMapObjDefs (decal query)", off::CMap::QueryTrisMapObjDefs, &Query);
     }
 
     void Configure(bool on)

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "wxl/game/M2.hpp"
+#include "wxl/offsets/CM2Model.hpp"
 #include "wxl/offsets/M2Batch.hpp"
 
 #include <cstdint>
@@ -53,7 +54,7 @@ namespace wxl_modern_m2::wide
         uint32_t sectionCount;
         const uint32_t* ranges; // {first, last} per merged batch
     };
-    inline constexpr size_t kOptGeo = 0x2D0;
+    inline constexpr size_t kOptGeo = offsets::CM2Model::fields::m_optGeo;
 
     /// The arrays a drawn batch may lie in besides the skin's: the model's optimized geometry, and for a split skin
     /// (bind/SkinSplit) its batches with the skin batch each was copied from.

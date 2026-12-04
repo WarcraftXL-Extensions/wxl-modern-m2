@@ -8,6 +8,7 @@
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
+#include "wxl/offsets/CGObject_C.hpp"
 #include "wxl/offsets/CGUnit_C.hpp"
 
 #include <algorithm>
@@ -36,7 +37,7 @@ namespace wxl_modern_m2::lod::fadesource
 
         // CGObject_C::m_worldModel, Object_C.h:103 in the client's source. CGUnit_C::ApplyAlpha writes there instead of
         // GetObjectModel() when a spell visual kit's flag 0x400 set m_forceWorldModelAlpha (Unit_C.cpp:21088).
-        constexpr uintptr_t kWorldModelAt = 0xB4;
+        constexpr uintptr_t kWorldModelAt = off::CGObject_C::fields::m_worldModel;
 
         void Mark(const CM2Model* model, const char* reason)
         {

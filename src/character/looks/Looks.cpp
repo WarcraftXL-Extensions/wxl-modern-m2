@@ -98,7 +98,7 @@ namespace wxl_modern_m2::character::looks
         void Refresh(const void* component)
         {
             auto* p = static_cast<uint8_t*>(const_cast<void*>(component));
-            *reinterpret_cast<uint32_t*>(p + 0x08) |= 0x4;
+            *reinterpret_cast<uint32_t*>(p + off::CCharacterComponent::fields::m_flags) |= 0x4;
             stock::SetDirtySections(p, nullptr, 0xFFFFFFFFu);
             stock::RenderPrep(p, nullptr, 0);
             ++g_minute.refreshed;

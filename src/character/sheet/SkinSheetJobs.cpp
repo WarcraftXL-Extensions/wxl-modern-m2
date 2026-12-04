@@ -14,6 +14,7 @@
 
 #include "wxl/Appearance.hpp"
 #include "wxl/Log.hpp"
+#include "wxl/offsets/CACHEENTRY.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -200,8 +201,8 @@ namespace wxl_modern_m2::character::skin
         {
             if (!entry)
                 return {};
-            const void* asyncObject = *reinterpret_cast<void* const*>(entry + 0x18);
-            const auto* data = *reinterpret_cast<const uint8_t* const*>(entry + 0xAC);
+            const void* asyncObject = *reinterpret_cast<void* const*>(entry + off::CACHEENTRY::fields::m_asyncObject);
+            const auto* data = *reinterpret_cast<const uint8_t* const*>(entry + off::CACHEENTRY::fields::m_data);
             const uint32_t bits = *reinterpret_cast<const uint32_t*>(entry + 0xB0);
             const uint32_t size = bits & 0xFFFFF;
             if (!data || asyncObject || (bits >> 20) & 1 || size < 0x94)

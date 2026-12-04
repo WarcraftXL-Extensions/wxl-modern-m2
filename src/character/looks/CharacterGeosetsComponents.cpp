@@ -17,6 +17,8 @@
 #include "wxl/Log.hpp"
 #include "wxl/game/World.hpp"
 #include "wxl/offsets/CCharacterComponent.hpp"
+#include "wxl/offsets/CGUnit_C.hpp"
+#include "wxl/offsets/ChrRacesRec.hpp"
 #include "wxl/offsets/WowClientDB.hpp"
 #include "wxl/offsets/free/C.hpp"
 #include "wxl/offsets/free/G.hpp"
@@ -197,14 +199,14 @@ namespace wxl_modern_m2::character
             looks::NoNext();
             if (built && unit && !player)
             {
-                const auto* component = *reinterpret_cast<void* const*>(unit + 0xB4C);
-                const auto* extra = *reinterpret_cast<const uint32_t* const*>(unit + 0x96C);
+                const auto* component = *reinterpret_cast<void* const*>(unit + off::CGUnit_C::fields::m_characterComponent);
+                const auto* extra = *reinterpret_cast<const uint32_t* const*>(unit + off::CGUnit_C::fields::m_displayInfoExtra);
                 if (component && extra)
                     RememberNpcExtra(component, extra[0]);
             }
             // Any unit's but the active player's: ForcedChoices leaves its look alone.
             if (built && unit)
-                if (const auto* component = *reinterpret_cast<void* const*>(unit + 0xB4C);
+                if (const auto* component = *reinterpret_cast<void* const*>(unit + off::CGUnit_C::fields::m_characterComponent);
                     component && (!player || wxl::game::world::Guid(unit) != wxl::game::world::ActivePlayerGuid()))
                 {
                     std::lock_guard<std::mutex> guard(g_extrasLock);
@@ -272,11 +274,11 @@ namespace wxl_modern_m2::character
 
             uint32_t& flags = c.Flags();
             flags = (flags & ~0x45u) | 5;
-            *reinterpret_cast<int32_t*>(self + 0x0C) = -1;
-            *reinterpret_cast<uint32_t*>(self + 0x52C) = 0;
+            *reinterpret_cast<int32_t*>(self + off::CCharacterComponent::fields::m_dirtySections) = -1;
+            *reinterpret_cast<uint32_t*>(self + off::CCharacterComponent::fields::m_request) = 0;
             // Init (0x004F24D0): a skin not baked lets the component's base texture go first.
             if (!baked)
-                if (auto*& texture = *reinterpret_cast<HOBJECT__**>(self + 0x190))
+                if (auto*& texture = *reinterpret_cast<HOBJECT__**>(self + off::CCharacterComponent::fields::m_baseSkinTexture))
                 {
                     stock::HandleClose(texture);
                     texture = nullptr;
@@ -284,7 +286,7 @@ namespace wxl_modern_m2::character
             if (*reinterpret_cast<const uint32_t*>(self + 0x3C) & 2)
                 *reinterpret_cast<uint32_t*>(self + 0x14) = *reinterpret_cast<const uint32_t*>(off::CCharacterComponent::s_gxFormatHigh);
             // ChrRacesRec m_flags (+0x04) bit 2: the component's flag 0x10.
-            flags = (flags & ~0x10u) | ((*reinterpret_cast<const uint32_t*>(raceRow + 4) & 2) ? 0x10u : 0u);
+            flags = (flags & ~0x10u) | ((*reinterpret_cast<const uint32_t*>(raceRow + off::ChrRacesRec::fields::m_flags) & 2) ? 0x10u : 0u);
             const bool skinned = !baked || (init::SkinNpc(self, nullptr, priority) && (*reinterpret_cast<const uint32_t*>(self + 0x3C) & 1));
 
             static std::mutex lock;

@@ -7,6 +7,8 @@
 #include "character/looks/LookStore.hpp"
 #include "client/Types.hpp"
 
+#include "wxl/offsets/CCharacterComponent.hpp"
+
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -24,10 +26,10 @@ namespace wxl_modern_m2::character::looks
         struct Component
         {
             const uint8_t* p;
-            uint32_t Race() const { return *reinterpret_cast<const uint32_t*>(p + 0x18); }
-            uint32_t Sex() const { return *reinterpret_cast<const uint32_t*>(p + 0x1C); }
+            uint32_t Race() const { return *reinterpret_cast<const uint32_t*>(p + ::wxl::offsets::CCharacterComponent::fields::m_data_m_preferences_m_raceID); }
+            uint32_t Sex() const { return *reinterpret_cast<const uint32_t*>(p + ::wxl::offsets::CCharacterComponent::fields::m_data_m_preferences_m_sexID); }
             uint32_t Class() const { return *reinterpret_cast<const uint32_t*>(p + 0x20); }
-            client::CM2Model* Model() const { return *reinterpret_cast<client::CM2Model* const*>(p + 0x38); }
+            client::CM2Model* Model() const { return *reinterpret_cast<client::CM2Model* const*>(p + ::wxl::offsets::CCharacterComponent::fields::m_data_m_model); }
         };
 
         /// The creation screen's character (CCharacterCreation::m_character), null off that screen.

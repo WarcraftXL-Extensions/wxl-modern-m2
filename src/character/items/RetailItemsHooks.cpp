@@ -15,6 +15,9 @@
 #include "character/looks/CharacterGeosets.hpp"
 #include "character/sheet/SkinSheet.hpp"
 
+#include "wxl/offsets/CGUnitData.hpp"
+#include "wxl/offsets/CGUnit_C.hpp"
+
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -69,8 +72,9 @@ namespace wxl_modern_m2::character::items
 
         std::string StateOf(const uint8_t* p)
         {
-            return "component " + Hex(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p))) + " flags " + Hex(U32At(p, 0x08)) + " dirty " +
-                   Hex(U32At(p, 0x0C)) + " data flags " + Hex(U32At(p, 0x3C)) + (RetailBody(p) ? ", a retail body" : ", not a retail body") +
+            namespace cc = off::CCharacterComponent::fields;
+            return "component " + Hex(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p))) + " flags " + Hex(U32At(p, cc::m_flags)) + " dirty " +
+                   Hex(U32At(p, cc::m_dirtySections)) + " data flags " + Hex(U32At(p, 0x3C)) + (RetailBody(p) ? ", a retail body" : ", not a retail body") +
                    (skin::Composes(p) ? ", its sheet ours" : ", its sheet the client's") + (InWorld() ? ", in the world" : ", on a glue screen");
         }
 
@@ -182,8 +186,8 @@ namespace wxl_modern_m2::character::items
         const int32_t found = g_virtualItemRec(unit, edx, slot, record);
         if (!found || !g_config.on || !g_config.npcWeapons || slot > 2 || !unit || !record)
             return found;
-        const auto* data = *reinterpret_cast<const uint8_t* const*>(unit + 0xD0); // CGUnit_C m_unit
-        const uint32_t item = data ? reinterpret_cast<const uint32_t*>(data + 0xC8)[slot] : 0;
+        const auto* data = *reinterpret_cast<const uint8_t* const*>(unit + off::CGUnit_C::fields::m_unit);
+        const uint32_t item = data ? reinterpret_cast<const uint32_t*>(data + off::CGUnitData::fields::m_unitVirtualItemSlotId)[slot] : 0;
         if (const uint32_t tag = Tag(item, rec::U32(record, rec::kId)))
             ItemDisplayInfo_GetRecord(kItemDisplayInfoDb, nullptr, static_cast<int32_t>(tag), record);
         return found;
@@ -195,7 +199,7 @@ namespace wxl_modern_m2::character::items
     {
         if (g_config.trace && self)
         {
-            const uint32_t dirty = U32At(self, 0x0C);
+            const uint32_t dirty = U32At(self, off::CCharacterComponent::fields::m_dirtySections);
             for (uint32_t s = 0; s < 10; ++s)
                 if ((dirty >> s) & 1)
                     for (uint32_t l = 0; l < 7; ++l)

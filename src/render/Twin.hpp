@@ -11,6 +11,8 @@
 
 #include "client/Types.hpp"
 
+#include "wxl/offsets/CGxShader.hpp"
+
 #include <cstdint>
 #include <cstring>
 
@@ -19,7 +21,7 @@ namespace wxl_modern_m2::render::fadetwin
     /// A program's holder count (CGxShader 0x1C).
     inline uint32_t& Holders(client::CGxShader* shader)
     {
-        return *reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(shader) + 0x1C);
+        return *reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(shader) + ::wxl::offsets::CGxShader::fields::m_refCount);
     }
 
     /// `twin` made `effect` with `pixels` (16 programs) for pixel programs: its pass and vertex programs, each program it

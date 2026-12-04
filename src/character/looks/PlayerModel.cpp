@@ -9,10 +9,15 @@
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/game/World.hpp"
+#include "wxl/offsets/CGObjectData.hpp"
+#include "wxl/offsets/CGObject_C.hpp"
+#include "wxl/offsets/CGUnitData.hpp"
+#include "wxl/offsets/CGUnit_C.hpp"
 #include "wxl/offsets/CreatureDisplayInfoRec.hpp"
 #include "wxl/offsets/CreatureModelDataRec.hpp"
 #include "wxl/offsets/WowClientDB.hpp"
 #include "wxl/offsets/free/C.hpp"
+#include "wxl/offsets/free/G.hpp"
 
 #include <mutex>
 #include <set>
@@ -23,17 +28,17 @@ namespace wxl_modern_m2::character::player
     {
         namespace off = ::wxl::offsets;
 
-        constexpr uintptr_t kRefreshDataPointers = 0x0072D940;   // CGUnit_C::RefreshDataPointers (thiscall)
-        constexpr uintptr_t kDisplayInfoNeedsUpdate = 0x0072A480; // CGUnit_C::DisplayInfoNeedsUpdate (thiscall)
-        constexpr uintptr_t kGetModelData = 0x00717A20;           // CGUnit_C::GetModelData (thiscall)
-        constexpr uintptr_t kGetModelName = 0x006DC810;           // Player_C_GetModelName / GetModelDataRec (cdecl)
-        constexpr uintptr_t kGetDisplayId = 0x006D5C30;           // GetDisplayIdFromRaceAndGender (cdecl)
-        constexpr uintptr_t kCanEquipItems = 0x007202C0;          // CGUnit_C::CanEquipItemsInThisForm (thiscall)
+        constexpr uintptr_t kRefreshDataPointers = off::CGUnit_C::RefreshDataPointers;       // CGUnit_C::RefreshDataPointers (thiscall)
+        constexpr uintptr_t kDisplayInfoNeedsUpdate = off::CGUnit_C::DisplayInfoNeedsUpdate; // CGUnit_C::DisplayInfoNeedsUpdate (thiscall)
+        constexpr uintptr_t kGetModelData = off::CGUnit_C::GetModelData;                     // CGUnit_C::GetModelData (thiscall)
+        constexpr uintptr_t kGetModelName = off::GetModelDataRec;                            // Player_C_GetModelName / GetModelDataRec (cdecl)
+        constexpr uintptr_t kGetDisplayId = off::GetDisplayIdFromRaceAndGender;              // GetDisplayIdFromRaceAndGender (cdecl)
+        constexpr uintptr_t kCanEquipItems = off::CGUnit_C::CanEquipItemsInThisForm;         // CGUnit_C::CanEquipItemsInThisForm (thiscall)
 
         /// WowClientDB tables (m_maxID, m_minID, m_recordsById): CreatureDisplayInfo (0x00AD34B8, read at
         /// 0x00717A4B..0x00717A61) and CreatureModelData (0x00AD3500, read at 0x00717A87..0x00717A9C).
-        constexpr uintptr_t kDisplayDb = 0x00AD34B8;
-        constexpr uintptr_t kModelDb = 0x00AD3500;
+        constexpr uintptr_t kDisplayDb = off::g_creatureDisplayInfoDB;
+        constexpr uintptr_t kModelDb = off::g_creatureModelDataDB;
 
         const uint8_t* Row(uintptr_t db, int32_t id)
         {
@@ -113,11 +118,11 @@ namespace wxl_modern_m2::character::player
             uint8_t* p;
             bool Player() const
             {
-                const auto* obj = *reinterpret_cast<const uint8_t* const*>(p + 0x08);
-                return obj && (*reinterpret_cast<const uint32_t*>(obj + 0x08) & 0x10);
+                const auto* obj = *reinterpret_cast<const uint8_t* const*>(p + off::CGObject_C::fields::m_obj);
+                return obj && (*reinterpret_cast<const uint32_t*>(obj + off::CGObjectData::fields::m_type) & 0x10);
             }
-            const uint8_t* Fields() const { return *reinterpret_cast<const uint8_t* const*>(p + 0xD0); }
-            int32_t& DisplayId() const { return *reinterpret_cast<int32_t*>(p + 0x9D4); }
+            const uint8_t* Fields() const { return *reinterpret_cast<const uint8_t* const*>(p + off::CGUnit_C::fields::m_unit); }
+            int32_t& DisplayId() const { return *reinterpret_cast<int32_t*>(p + off::CGUnit_C::fields::m_displayId); }
         };
     }
 
@@ -158,11 +163,11 @@ namespace wxl_modern_m2::character::player
         const uint8_t* fields = unit.Fields();
         if (!fields || !unit.Player())
             return;
-        const int32_t display = *reinterpret_cast<const int32_t*>(fields + 0xF4);
-        const int32_t native = *reinterpret_cast<const int32_t*>(fields + 0xF8);
+        const int32_t display = *reinterpret_cast<const int32_t*>(fields + off::CGUnitData::fields::m_unitFieldDisplayid);
+        const int32_t native = *reinterpret_cast<const int32_t*>(fields + off::CGUnitData::fields::m_unitFieldNativedisplayid);
         if (display != native) // a morph or a shapeshift: the client reads the descriptor
             return;
-        const uint32_t race = fields[0x44], sex = fields[0x46];
+        const uint32_t race = fields[off::CGUnitData::fields::m_unitFieldBytes0], sex = fields[off::CGUnitData::fields::m_unitFieldBytes0 + 2];
         const uint32_t stockDisplay = GetDisplayId(race, sex & 1);
         const uint32_t retail = RetailDisplay(race, sex);
         int32_t& own = unit.DisplayId();
@@ -206,7 +211,7 @@ namespace wxl_modern_m2::character::player
         const uint8_t* fields = u.Fields();
         if (!fields || !u.Player())
             return row;
-        const uint32_t race = fields[0x44], sex = fields[0x46];
+        const uint32_t race = fields[off::CGUnitData::fields::m_unitFieldBytes0], sex = fields[off::CGUnitData::fields::m_unitFieldBytes0 + 2];
         const uint32_t retail = RetailDisplay(race, sex);
         if (!retail || u.DisplayId() != static_cast<int32_t>(retail))
             return row; // not drawn by its retail display (a morph, a shapeshift, the setting off)
@@ -235,9 +240,9 @@ namespace wxl_modern_m2::character::player
         const uint8_t* fields = u.Fields();
         if (!fields || !u.Player())
             return stock;
-        const int32_t display = *reinterpret_cast<const int32_t*>(fields + 0xF4);
-        const int32_t native = *reinterpret_cast<const int32_t*>(fields + 0xF8);
-        const uint32_t race = fields[0x44], sex = fields[0x46];
+        const int32_t display = *reinterpret_cast<const int32_t*>(fields + off::CGUnitData::fields::m_unitFieldDisplayid);
+        const int32_t native = *reinterpret_cast<const int32_t*>(fields + off::CGUnitData::fields::m_unitFieldNativedisplayid);
+        const uint32_t race = fields[off::CGUnitData::fields::m_unitFieldBytes0], sex = fields[off::CGUnitData::fields::m_unitFieldBytes0 + 2];
         const uint32_t retail = RetailDisplay(race, sex);
         if (!retail || display != native || u.DisplayId() != static_cast<int32_t>(retail))
             return stock;

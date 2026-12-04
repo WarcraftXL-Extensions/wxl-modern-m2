@@ -11,6 +11,7 @@
 #include "render/SceneDepth.hpp"
 
 #include "wxl/offsets/CGxDeviceD3d.hpp"
+#include "wxl/offsets/CGxDeviceD3d9Ex.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
 #include "wxl/offsets/CShaderEffect.hpp"
 #include "wxl/offsets/free/G.hpp"
@@ -25,7 +26,7 @@ namespace wxl_modern_m2::render::groundconform::device_internal
     using namespace wxl_modern_m2::client;
     namespace off = ::wxl::offsets;
 
-    constexpr uintptr_t kIXformSetViewport = 0x006A99E0;
+    constexpr uintptr_t kIXformSetViewport = off::CGxDeviceD3d::IXformSetViewport;
 
     struct Device
     {

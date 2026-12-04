@@ -18,6 +18,7 @@
 #include "bind/FileNames.hpp"
 
 #include "wxl/Log.hpp"
+#include "wxl/offsets/CCharacterComponent.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -154,11 +155,11 @@ namespace wxl_modern_m2::character::items::collections
         struct Component
         {
             uint8_t* p;
-            uint32_t Race() const { return *reinterpret_cast<const uint32_t*>(p + 0x18); }
-            uint32_t Sex() const { return *reinterpret_cast<const uint32_t*>(p + 0x1C); }
+            uint32_t Race() const { return *reinterpret_cast<const uint32_t*>(p + off::CCharacterComponent::fields::m_data_m_preferences_m_raceID); }
+            uint32_t Sex() const { return *reinterpret_cast<const uint32_t*>(p + off::CCharacterComponent::fields::m_data_m_preferences_m_sexID); }
             uint32_t Class() const { return *reinterpret_cast<const uint32_t*>(p + 0x20); }
-            CM2Model* Model() const { return *reinterpret_cast<CM2Model**>(p + 0x38); }
-            uint32_t Item(uint32_t slot) const { return reinterpret_cast<const uint32_t*>(p + 0x428)[slot]; }
+            CM2Model* Model() const { return *reinterpret_cast<CM2Model**>(p + off::CCharacterComponent::fields::m_data_m_model); }
+            uint32_t Item(uint32_t slot) const { return reinterpret_cast<const uint32_t*>(p + off::CCharacterComponent::fields::m_itemDisplayID)[slot]; }
         };
 
         bool Detach(CM2Model* model, uint32_t slot) { return DetachLink(model, skinned::kItemLinkBase + slot); }

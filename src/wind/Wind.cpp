@@ -91,13 +91,13 @@ namespace wxl_modern_m2::wind
             if (!weather)
                 return w;
             // Weather::GetType 0x00783B60: m_rain, then m_snow, then m_sand.
-            if (*reinterpret_cast<void* const*>(weather + 0x13C))
+            if (*reinterpret_cast<void* const*>(weather + off::Weather::fields::m_rain))
                 w.type = 1;
-            else if (*reinterpret_cast<void* const*>(weather + 0x140))
+            else if (*reinterpret_cast<void* const*>(weather + off::Weather::fields::m_snow))
                 w.type = 2;
-            else if (*reinterpret_cast<void* const*>(weather + 0x144))
+            else if (*reinterpret_cast<void* const*>(weather + off::Weather::fields::m_sand))
                 w.type = 3;
-            w.intensity = w.type ? std::clamp(*reinterpret_cast<const float*>(weather + 0x08), 0.0f, 1.0f) : 0.0f;
+            w.intensity = w.type ? std::clamp(*reinterpret_cast<const float*>(weather + off::Weather::fields::m_intensity), 0.0f, 1.0f) : 0.0f;
             return w;
         }
 

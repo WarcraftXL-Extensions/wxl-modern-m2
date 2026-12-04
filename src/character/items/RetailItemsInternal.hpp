@@ -17,6 +17,7 @@
 #include "wxl/offsets/CM2Model.hpp"
 #include "wxl/offsets/ItemDisplayInfoRec.hpp"
 #include "wxl/offsets/SFile.hpp"
+#include "wxl/offsets/WowClientDB_RLE.hpp"
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/H.hpp"
 #include "wxl/offsets/free/S.hpp"
@@ -41,7 +42,7 @@ namespace wxl_modern_m2::character::items
         namespace stock
         {
             /// WowClientDB_RLE<ItemDisplayInfoRec>::GetRecord (0x004CFD90, thiscall): the 100-byte record copied.
-            inline constexpr uintptr_t kGetRecord = 0x004CFD90;
+            inline constexpr uintptr_t kGetRecord = off::WowClientDB_RLE_ItemDisplayInfoRec::GetRecord;
             inline const auto FileExists = reinterpret_cast<int32_t(__stdcall*)(const char*)>(off::SFile::FileExists);
             inline const auto TextureCacheCreateTexture = reinterpret_cast<void*(__cdecl*)(const char*)>(off::TextureCacheCreateTexture);
             inline const auto AddLink = reinterpret_cast<void(__cdecl*)(CM2Model*, uint32_t, const char*, const char*, int32_t, const uint8_t*)>(
@@ -65,8 +66,8 @@ namespace wxl_modern_m2::character::items
             /// CCharacterComponent::RemoveItem (0x004EE460, thiscall slot), RemoveHandItem (0x004EB070, cdecl model, slot,
             /// sheathe type, shield), AddItemByType (0x004F29C0, thiscall inventory type, display).
             inline const auto RemoveItem = reinterpret_cast<void(__fastcall*)(uint8_t*, void*, int32_t)>(off::CCharacterComponent::RemoveItem);
-            inline const auto RemoveHandItem = reinterpret_cast<void(__cdecl*)(CM2Model*, uint32_t, uint32_t, uint32_t)>(0x004EB070);
-            inline const auto AddItemByType = reinterpret_cast<void(__fastcall*)(uint8_t*, void*, uint32_t, int32_t)>(0x004F29C0);
+            inline const auto RemoveHandItem = reinterpret_cast<void(__cdecl*)(CM2Model*, uint32_t, uint32_t, uint32_t)>(off::CCharacterComponent::RemoveHandItem);
+            inline const auto AddItemByType = reinterpret_cast<void(__fastcall*)(uint8_t*, void*, uint32_t, int32_t)>(off::CCharacterComponent::AddItemByType);
         }
 
         /// The tables the client reads (off::WowClientDB_T::fields, off::WowClientDB_ItemRec::fields).
@@ -90,11 +91,11 @@ namespace wxl_modern_m2::character::items
         struct Component
         {
             uint8_t* p;
-            uint32_t Race() const { return *reinterpret_cast<const uint32_t*>(p + 0x18); }
-            uint32_t Sex() const { return *reinterpret_cast<const uint32_t*>(p + 0x1C); }
+            uint32_t Race() const { return *reinterpret_cast<const uint32_t*>(p + off::CCharacterComponent::fields::m_data_m_preferences_m_raceID); }
+            uint32_t Sex() const { return *reinterpret_cast<const uint32_t*>(p + off::CCharacterComponent::fields::m_data_m_preferences_m_sexID); }
             uint32_t Class() const { return *reinterpret_cast<const uint32_t*>(p + 0x20); }
-            CM2Model* Model() const { return *reinterpret_cast<CM2Model**>(p + 0x38); }
-            uint32_t Item(uint32_t slot) const { return reinterpret_cast<const uint32_t*>(p + 0x428)[slot]; }
+            CM2Model* Model() const { return *reinterpret_cast<CM2Model**>(p + off::CCharacterComponent::fields::m_data_m_model); }
+            uint32_t Item(uint32_t slot) const { return reinterpret_cast<const uint32_t*>(p + off::CCharacterComponent::fields::m_itemDisplayID)[slot]; }
         };
 
         /// The tags: display ids of their own, past every real one (the deployment's largest 3.3.5 display is far

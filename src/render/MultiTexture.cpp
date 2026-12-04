@@ -37,6 +37,7 @@
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CGxDevice.hpp"
+#include "wxl/offsets/CGxDeviceD3d.hpp"
 #include "wxl/offsets/CM2SceneRender.hpp"
 #include "wxl/offsets/CParticleEmitter2.hpp"
 #include "wxl/offsets/CRibbonEmitter.hpp"
@@ -73,7 +74,7 @@ namespace wxl_modern_m2::render::multitexture
         constexpr uint32_t kAttribNormal = 3, kAttribTex0 = 6, kAttribTex1 = 7;  // EGxVertexAttrib (FillOutParticleVertex)
         constexpr uint32_t kTexture0 = 21, kTexture1 = 22, kTexture2 = 23;       // EGxRenderState GxRs_Texture0..2
         constexpr uint32_t kXformWorld = 8;
-        constexpr uintptr_t kIdentity = 0x00AF58A8;   // the identity DrawParticle and DrawRibbon set the view and world to
+        constexpr uintptr_t kIdentity = off::s_identity; // the identity DrawParticle and DrawRibbon set the view and world to
 
         using DrawParticleFn = uint32_t(__fastcall*)(CM2SceneRender*, void*, uint32_t, M2Element*, uint32_t*, uint32_t);
         using DrawRibbonFn = void(__fastcall*)(CM2SceneRender*, void*);
@@ -93,7 +94,7 @@ namespace wxl_modern_m2::render::multitexture
         void Constants(uint32_t target, uint32_t at, const float (&row)[4])
         {
             if (void* device = Device())
-                Virtual<void>(device, 70, target, at, static_cast<const float*>(row), 1u);
+                Virtual<void>(device, off::CGxDeviceD3d::vftable_slot::ShaderConstantsSet, target, at, static_cast<const float*>(row), 1u);
         }
         void* GxTex(void* texture)
         {
@@ -117,8 +118,8 @@ namespace wxl_modern_m2::render::multitexture
         void Restore()
         {
             if (void* device = Device())
-                Virtual<void>(device, 0xA4 / 4, reinterpret_cast<const void*>(kIdentity));
-            reinterpret_cast<void(__cdecl*)(uint32_t, const void*)>(0x0057C450)(kXformWorld, reinterpret_cast<const void*>(kIdentity));
+                Virtual<void>(device, off::CGxDeviceD3d::vftable_slot::XformSetView, reinterpret_cast<const void*>(kIdentity));
+            reinterpret_cast<void(__cdecl*)(uint32_t, const void*)>(off::GxXformSet)(kXformWorld, reinterpret_cast<const void*>(kIdentity));
         }
 
         // --- what a draw logs, once per model and kind (the draws run on the main thread) ---
@@ -333,7 +334,7 @@ namespace wxl_modern_m2::render::multitexture
             if (device && particles) {
                 buffer = reinterpret_cast<void*(__fastcall*)(void*, void*, uint32_t, uint32_t, uint32_t)>(off::CGxDevice::BufStream)(
                     device, nullptr, 0, stride, particles * perParticle);
-                data = buffer ? Virtual<uint8_t*>(device, 0xD8 / 4, buffer) : nullptr;
+                data = buffer ? Virtual<uint8_t*>(device, off::CGxDeviceD3d::vftable_slot::BufLock, buffer) : nullptr;
             }
             const auto render = reinterpret_cast<void(__fastcall*)(CParticleEmitter2*, void*, const void*, void*, uint32_t)>(off::CParticleEmitter2::Render);
             if (data) {
@@ -341,7 +342,7 @@ namespace wxl_modern_m2::render::multitexture
                            AttribOffset(kFormatPNCT2, kAttribTex0), AttribOffset(kFormatPNCT2, kAttribTex1)};
                 render(emitter, nullptr, model->m_frameOfReference, data, 1);
                 g_build = {};
-                Virtual<int32_t>(device, 0xDC / 4, buffer, 0u);
+                Virtual<int32_t>(device, off::CGxDeviceD3d::vftable_slot::BufUnlock, buffer, 0u);
                 reinterpret_cast<CGxBuf*>(buffer)->m_hasData = 1;
                 if (const uint32_t drawn = emitter->m_renderedParticles) {
                     const auto* normal = reinterpret_cast<const float*>(off::s_particleNormal);

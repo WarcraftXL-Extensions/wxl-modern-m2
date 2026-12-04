@@ -7,6 +7,15 @@
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
+#include "wxl/offsets/CGxDevice.hpp"
+#include "wxl/offsets/CGxDeviceD3d9Ex.hpp"
+#include "wxl/offsets/CM2Cache.hpp"
+#include "wxl/offsets/CM2Model.hpp"
+#include "wxl/offsets/CM2SceneRender.hpp"
+#include "wxl/offsets/CMap.hpp"
+#include "wxl/offsets/World.hpp"
+#include "wxl/offsets/free/G.hpp"
+#include "wxl/offsets/free/P.hpp"
 
 #include <algorithm>
 #include <climits>
@@ -18,11 +27,14 @@ namespace wxl_modern_m2::render::drawstats
 
     namespace
     {
+        namespace off = ::wxl::offsets;
+
         // The world scene's model scene (CWorldScene::s_m2Scene), as occlusion/Doodads.cpp reads it.
-        constexpr uintptr_t kWorldModelScene = 0x00CD754C;
+        constexpr uintptr_t kWorldModelScene = off::World::s_m2Scene;
         // CGxDevice's dirty ranges of the shader constants (IShaderConstantsFlush 0x006A9FE0 sends [min, max] and resets them).
-        constexpr uintptr_t kVertexMin = 0x00C5FFEC, kVertexMax = 0x00C5FFE8, kPixelMin = 0x00C5EFE4, kPixelMax = 0x00C5EFE0;
-        constexpr uintptr_t kIShaderConstantsFlush = 0x006A9FE0, kIRsSync = 0x00685B50;
+        constexpr uintptr_t kVertexMin = off::CGxDevice::s_vertexConstantsDirtyMin, kVertexMax = off::CGxDevice::s_vertexConstantsDirtyMax,
+                            kPixelMin = off::CGxDevice::s_pixelConstantsDirtyMin, kPixelMax = off::CGxDevice::s_pixelConstantsDirtyMax;
+        constexpr uintptr_t kIShaderConstantsFlush = off::CGxDeviceD3d::IShaderConstantsFlush, kIRsSync = off::CGxDevice::IRsSync;
 
         // --- the links ---------------------------------------------------------------------------------------------
 
@@ -49,9 +61,10 @@ namespace wxl_modern_m2::render::drawstats
         // elements' loop), its projected batches (DrawBatchProj 0x00820720) and callbacks (DrawCallback 0x008230D0), the
         // shared models' update list (CM2Cache::LinkToSharedUpdateList 0x0081C840, once an element), and every link on
         // DrawBatch outside ours (an outermost of all, at the lowest priority: the frame profile's audits among them).
-        constexpr uintptr_t kRenderCtor = 0x0081F330, kRenderDrawFn = 0x00823130, kDrawBatchProj = 0x00820720, kDrawCallback = 0x008230D0,
-                            kLinkShared = 0x0081C840;
-        constexpr uintptr_t kDrawBatch = 0x008203B0;
+        constexpr uintptr_t kRenderCtor = off::CM2SceneRender::ctor, kRenderDrawFn = off::CM2SceneRender::Draw,
+                            kDrawBatchProj = off::CM2SceneRender::DrawBatchProj, kDrawCallback = off::CM2SceneRender::DrawCallback,
+                            kLinkShared = off::CM2Cache::LinkToSharedUpdateList;
+        constexpr uintptr_t kDrawBatch = off::CM2SceneRender::DrawBatch;
         constexpr int kOutermost = INT_MIN + 16;
         using RenderDrawFn = void(__fastcall*)(void*, void*, uint32_t, void*, uint32_t*, uint32_t);
         using CtorFn = void*(__fastcall*)(void*, void*, void*);
@@ -280,8 +293,9 @@ namespace wxl_modern_m2::render::drawstats
         // draws (GxDraw 0x00482A40, cdecl); the doodads redrawn (CM2Model::RenderModelBatchesForProjectedTexture 0x00829AA0).
         // Its vertices and indices built (ProjectTex2d__StreamDrawVertices, BuildShaderEffectVertices,
         // Gx_SetSequentialIndexBuffer: the triangle batch in ESI, no link of ours there) are the rest of its whole.
-        constexpr uintptr_t kProjectDraw = 0x007E3AA0, kQueryTris = 0x007A6AF0, kGxDraw = 0x00482A40, kModelProjected = 0x00829AA0;
-        constexpr uintptr_t kTriBatches = 0x00CD8080, kTriBatchCount = 0x00CB752C;
+        constexpr uintptr_t kProjectDraw = off::ProjectTex2dDrawShaderEffect, kQueryTris = off::CMap::QueryTris, kGxDraw = off::GxDraw,
+                            kModelProjected = off::CM2Model::RenderModelBatchesForProjectedTexture;
+        constexpr uintptr_t kTriBatches = off::World::TriData::batches, kTriBatchCount = off::World::TriData::nBatches;
         int g_projDepth = 0;
         using ProjectDrawFn = void(__cdecl*)(const void*, const void*, uint32_t, uint32_t, float);
         using QueryTrisFn = uint32_t(__cdecl*)(void*, void*, uint32_t);

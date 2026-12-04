@@ -4,6 +4,8 @@
 #include "render/DrawStatsDetail.hpp"
 
 #include "wxl/Hook.hpp"
+#include "wxl/offsets/CGxDevice.hpp"
+#include "wxl/offsets/CParticleEmitter2.hpp"
 
 #include <cstdint>
 
@@ -13,14 +15,18 @@ namespace wxl_modern_m2::render::drawstats
 
     namespace
     {
+        namespace off = ::wxl::offsets;
+
         // CParticleEmitter2's render (thiscall): its whole, its prep, its vertex buffer (CGxDevice::BufStream), its vertices
         // built (the per-particle loop), their draw.
-        constexpr uintptr_t kRenderParticles = 0x0097E730, kRenderPrep = 0x0097A390, kBufStream = 0x00684850,
-                            kBuildVertices = 0x0097E580, kRenderVertices = 0x0097A580;
-        constexpr uintptr_t kLiveCount = 0x50;
+        constexpr uintptr_t kRenderParticles = off::CParticleEmitter2::RenderParticles, kRenderPrep = off::CParticleEmitter2::RenderParticlesPrep,
+                            kBufStream = off::CGxDevice::BufStream, kBuildVertices = off::CParticleEmitter2::BuildParticleVertices,
+                            kRenderVertices = off::CParticleEmitter2::RenderParticleVertices;
+        constexpr uintptr_t kLiveCount = off::CParticleEmitter2::fields::m_liveList_m_count;
         // A particle's quad (thiscall): BuildVertex, its tracks (InterpolateAllTracks, InterpolateAllTracksSimple) and spin.
-        constexpr uintptr_t kBuildVertex = 0x0097BE80, kInterpolateAll = 0x00979E90, kInterpolateSimple = 0x00979D60,
-                            kComputeSpin = 0x0097A130;
+        constexpr uintptr_t kBuildVertex = off::CParticleEmitter2::BuildVertex, kInterpolateAll = off::CParticleEmitter2::InterpolateAllTracks,
+                            kInterpolateSimple = off::CParticleEmitter2::InterpolateAllTracksSimple,
+                            kComputeSpin = off::CParticleEmitter2::RandomizeSpin;
 
         using Two = uint32_t(__fastcall*)(void*, void*, void*, void*);
         using Three = uint32_t(__fastcall*)(void*, void*, void*, uint32_t, void*);

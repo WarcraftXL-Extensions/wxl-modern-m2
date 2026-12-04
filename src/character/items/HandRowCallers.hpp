@@ -9,6 +9,9 @@
 // creation and the dress-up model frame code. The world asks a weapon's display through VisibleItem_C::GetDisplayID,
 // which a retail item answers with its tag: there, its weapon is drawn.
 
+#include "wxl/offsets/WowClientDB_RLE.hpp"
+#include "wxl/offsets/free/G.hpp"
+
 #include <cstdint>
 
 namespace wxl_modern_m2::character::items::hand_rows
@@ -20,8 +23,8 @@ namespace wxl_modern_m2::character::items::hand_rows
         const char* who;    ///< the screen it dresses, for the log
     };
 
-    inline constexpr uint32_t kGetRecord = 0x004CFD90;
-    inline constexpr uint32_t kItemDisplayInfoDb = 0x00AD3DDC;
+    inline constexpr uint32_t kGetRecord = ::wxl::offsets::WowClientDB_RLE_ItemDisplayInfoRec::GetRecord;
+    inline constexpr uint32_t kItemDisplayInfoDb = ::wxl::offsets::g_itemDisplayInfoDB;
 
     inline constexpr Caller kCallers[] = {
         // CCharacterSelection::ShowCharacter (0x004E3CD0), call at 0x004E3F8B: the selection screen's hands.

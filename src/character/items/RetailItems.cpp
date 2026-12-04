@@ -161,7 +161,7 @@ namespace wxl_modern_m2::character::items
             g_addCape.Attach("CCharacterComponent::AddCape", o::AddCape, &CCharacterComponent_AddCape) &&
             g_addHandItem.Attach("CCharacterComponent::AddHandItem", o::AddHandItem, &CCharacterComponent_AddHandItem) &&
             g_addItem.Attach("CCharacterComponent::AddItem", o::AddItem, &CCharacterComponent_AddItem) &&
-            g_addItemById.Attach("CCharacterComponent::AddItem(display id)", 0x004F2830, &CCharacterComponent_AddItemById) &&
+            g_addItemById.Attach("CCharacterComponent::AddItem(display id)", off::CCharacterComponent::AddItem_4F2830, &CCharacterComponent_AddItemById) &&
             g_getDisplayId.Attach("VisibleItem_C::GetDisplayID", off::VisibleItem_C::GetDisplayID, &VisibleItem_C_GetDisplayID) &&
             (!g_config.trace || g_itemsLoaded.Attach("CCharacterComponent::ItemsLoaded", o::ItemsLoaded, &CCharacterComponent_ItemsLoaded));
         if (!in)

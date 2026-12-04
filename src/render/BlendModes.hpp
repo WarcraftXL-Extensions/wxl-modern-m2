@@ -4,6 +4,10 @@
 
 #pragma once
 
+#include "wxl/offsets/CM2SceneRender.hpp"
+#include "wxl/offsets/free/P.hpp"
+#include "wxl/offsets/free/S.hpp"
+
 #include <array>
 #include <cstdint>
 
@@ -13,10 +17,10 @@ namespace wxl_modern_m2::blend
     //   state = g_m2BlendModeTable[pass * 7 + material.blendMode]       (pass 0..2: its ESI+0x4C)
     // as `lea edx,[ecx*8] ; sub edx,ecx` (row * 7) at kStrideSite and `mov edx,[edx*4 + table]` at kReadSite, whose
     // displacement is the 4 bytes after its three opcode bytes. The table is read nowhere else.
-    inline constexpr uintptr_t kStrideSite = 0x0081FEF3;
-    inline constexpr uintptr_t kReadSite   = 0x0081FF08;
+    inline constexpr uintptr_t kStrideSite = ::wxl::offsets::CM2SceneRender::SetupMaterial_blendModeRowStride;
+    inline constexpr uintptr_t kReadSite   = ::wxl::offsets::CM2SceneRender::SetupMaterial_blendModeTableRead;
     inline constexpr uintptr_t kTableField = kReadSite + 3;
-    inline constexpr uintptr_t kStockTable = 0x00A453B0;
+    inline constexpr uintptr_t kStockTable = ::wxl::offsets::s_blendModes_A453B0;
 
     inline constexpr std::array<uint8_t, 9> kStockStride = {0x8D, 0x14, 0xCD, 0x00, 0x00, 0x00, 0x00, 0x2B, 0xD1};
     /// `mov edx,ecx ; shl edx,4` (a row is 16 entries), padded with nops.
@@ -61,7 +65,7 @@ namespace wxl_modern_m2::blend
     // Retail's particle blend 7 is its material blend 7, BlendAdd (One, InvSrcAlpha): the same index space as the
     // materials (the client's own switch maps particle 0..6 as material 0..6; particle blends 0..7 are Opaque,
     // AlphaKey, Alpha, NoAlphaAdd, Add, Mod, Mod2x, BlendAdd).
-    inline constexpr uintptr_t kParticleToM2Site = 0x0081CA20;
+    inline constexpr uintptr_t kParticleToM2Site = ::wxl::offsets::ParticleBlendToM2Blend;
     inline constexpr std::array<uint8_t, 16> kParticleToM2Stock = {0x83, 0xF8, 0x0A, 0x77, 0x2B, 0xFF, 0x24, 0x85,
                                                                    0x54, 0xCA, 0x81, 0x00, 0xB8, 0x01, 0x00, 0x00};
     /// The device state (CParticleMat blend) a newer particle of blend 7 keeps: the premultiplied state.
@@ -94,7 +98,7 @@ namespace wxl_modern_m2::blend
     // step(cutoff, t0.a) with the EXP2 cutoff (0 by default) and discards nothing else; combiners_mod discards only for
     // its alpha-key classes. The 18 bytes from 0x0081FF7E: mode 1 as before, every other mode's reference read from a
     // table of ours (and eax & 15).
-    inline constexpr uintptr_t kAlphaRefSite = 0x0081FF7E;
+    inline constexpr uintptr_t kAlphaRefSite = ::wxl::offsets::CM2SceneRender::SetupMaterial_alphaRefModeSwitch;
     inline constexpr std::array<uint8_t, 18> kAlphaRefStock = {0x83, 0xE8, 0x00, 0x74, 0x1B, 0x83, 0xE8, 0x01, 0x74,
                                                                0x08, 0xD9, 0x05, 0x64, 0x55, 0xA4, 0x00, 0xEB, 0x10};
     /// The client's 1/255 (0x00A45564), as its bits.
@@ -124,8 +128,8 @@ namespace wxl_modern_m2::blend
     // mode 7 is fogged toward black (fog mode 2, as the additive modes): retail's fog for a premultiplied draw is
     // colour (1 - f) + alpha f fogColour (12.1.7 particle_mod, cb0[2].x == 4); the client's fixed fog gives colour
     // (1 - f) toward black, without the second term (an approximation, not confirmed against retail; the client's s_fogModes[7]).
-    inline constexpr uintptr_t kFogReadField = 0x0081FB7B + 3;
-    inline constexpr uintptr_t kStockFogModes = 0x00A45390;
+    inline constexpr uintptr_t kFogReadField = ::wxl::offsets::CM2SceneRender::SetupLighting_fogModeRead + 3;
+    inline constexpr uintptr_t kStockFogModes = ::wxl::offsets::s_fogModes;
     inline constexpr std::array<uint32_t, kStockColumns> kStockFogRow = {1, 1, 1, 2, 2, 3, 4};
 
     /// The fog mode of each material mode: the client's seven, mode 7 black (2) with the rule or unfogged (0, what the

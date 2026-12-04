@@ -19,6 +19,7 @@
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CCharacterComponent.hpp"
+#include "wxl/offsets/CharSectionsRec.hpp"
 
 #include <mutex>
 #include <set>
@@ -89,7 +90,7 @@ namespace wxl_modern_m2::character
             const uint8_t* faceRec = stock::ComponentGetSectionsRecord(*reinterpret_cast<void**>(off::CCharacterComponent::s_chrVarArray),
                                                                      static_cast<int32_t>(c.Race()), static_cast<int32_t>(c.Sex()), 1,
                                                                      static_cast<int32_t>(c.Face()), static_cast<int32_t>(c.Skin()), nullptr);
-            return faceRec && (*reinterpret_cast<const uint32_t*>(faceRec + 0x1C) & 0x4);
+            return faceRec && (*reinterpret_cast<const uint32_t*>(faceRec + off::CharSectionsRec::fields::m_flags) & 0x4);
         }
 
         // CCharacterComponent::ReplaceHairTexture, Wow.exe 0x004EA150 (thiscall). For a retail character the client's

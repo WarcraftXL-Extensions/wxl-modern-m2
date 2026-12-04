@@ -11,6 +11,7 @@
 #include "wxl/Hook.hpp"
 #include "wxl/abi/Appearance.h"
 #include "wxl/offsets/CCharacterComponent.hpp"
+#include "wxl/offsets/CGUnit_C.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
 #include "wxl/offsets/CM2Model.hpp"
 #include "wxl/offsets/SFile.hpp"
@@ -68,17 +69,17 @@ namespace wxl_modern_m2::character::skin
         {
             uint8_t* p;
             void* LinkNext() const { return *reinterpret_cast<void**>(p + 0x04); }
-            uint32_t& Flags() const { return *reinterpret_cast<uint32_t*>(p + 0x08); }
-            uint32_t& Dirty() const { return *reinterpret_cast<uint32_t*>(p + 0x0C); }
-            uint32_t Race() const { return *reinterpret_cast<const uint32_t*>(p + 0x18); }
-            uint32_t Sex() const { return *reinterpret_cast<const uint32_t*>(p + 0x1C); }
-            client::CM2Model* Model() const { return *reinterpret_cast<client::CM2Model**>(p + 0x38); }
+            uint32_t& Flags() const { return *reinterpret_cast<uint32_t*>(p + off::CCharacterComponent::fields::m_flags); }
+            uint32_t& Dirty() const { return *reinterpret_cast<uint32_t*>(p + off::CCharacterComponent::fields::m_dirtySections); }
+            uint32_t Race() const { return *reinterpret_cast<const uint32_t*>(p + off::CCharacterComponent::fields::m_data_m_preferences_m_raceID); }
+            uint32_t Sex() const { return *reinterpret_cast<const uint32_t*>(p + off::CCharacterComponent::fields::m_data_m_preferences_m_sexID); }
+            client::CM2Model* Model() const { return *reinterpret_cast<client::CM2Model**>(p + off::CCharacterComponent::fields::m_data_m_model); }
             uint32_t DataFlags() const { return *reinterpret_cast<const uint32_t*>(p + 0x3C); } // ComponentData m_flags
-            void*& BaseTexture() const { return *reinterpret_cast<void**>(p + 0x190); }
+            void*& BaseTexture() const { return *reinterpret_cast<void**>(p + off::CCharacterComponent::fields::m_baseSkinTexture); }
             /// m_section[s] (0x3C bytes from +0x1D0): m_layerTex[7], m_layerItemDisplayId[7], m_layerMask.
             const uint8_t* LayerTex(uint32_t s, uint32_t l) const { return *reinterpret_cast<const uint8_t* const*>(p + 0x1D0 + s * 0x3C + l * 4); }
             uint32_t LayerMask(uint32_t s) const { return *reinterpret_cast<const uint32_t*>(p + 0x1D0 + s * 0x3C + 0x38); }
-            void*& Request() const { return *reinterpret_cast<void**>(p + 0x52C); }
+            void*& Request() const { return *reinterpret_cast<void**>(p + off::CCharacterComponent::fields::m_request); }
         };
 
         /// One composition handed to the worker (character/sheet/SheetCache.hpp): owned whole by it and by the sheet, or the
@@ -174,7 +175,7 @@ namespace wxl_modern_m2::character::skin
             if (c.DataFlags() & 2)
                 return true;
             const uint8_t* player = stock::ActivePlayer();
-            return player && *reinterpret_cast<void* const*>(player + 0xB4C) == c.p;
+            return player && *reinterpret_cast<void* const*>(player + off::CGUnit_C::fields::m_characterComponent) == c.p;
         }
 
         inline Sheet* Find(const void* component)

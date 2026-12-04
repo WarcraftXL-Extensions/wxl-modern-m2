@@ -352,8 +352,8 @@ namespace wxl_modern_m2::character::skin
         if (!model)
             return 0;
         auto* p = static_cast<uint8_t*>(model);
-        uint32_t& flags = *reinterpret_cast<uint32_t*>(p + 0x10);
-        const bool attached = *reinterpret_cast<void* const*>(p + 0x48) != nullptr;
+        uint32_t& flags = *reinterpret_cast<uint32_t*>(p + off::CM2Model::fields::m_fFlags);
+        const bool attached = *reinterpret_cast<void* const*>(p + off::CM2Model::fields::m_attachParent) != nullptr;
         const uint32_t bits = flags & (attached ? 0x80u | 0x20000u : 0x8u | 0x10000u);
         flags &= ~bits;
         return bits;
@@ -362,6 +362,6 @@ namespace wxl_modern_m2::character::skin
     void ShowModel(void* model, uint32_t bits)
     {
         if (model)
-            *reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(model) + 0x10) |= bits;
+            *reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(model) + off::CM2Model::fields::m_fFlags) |= bits;
     }
 }
