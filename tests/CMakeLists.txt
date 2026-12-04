@@ -109,7 +109,7 @@ target_include_directories(wxl-modern-m2-blend-modes PRIVATE "${PROJECT_SOURCE_D
 wxl_add_stock_test(wxl-modern-m2-hand-rows SOURCES HandRowCallersTest.cpp LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-m2-hand-rows PRIVATE "${PROJECT_SOURCE_DIR}/src")
 
-# The model programs' tests (ModelProgramsTest.cpp, ProgramMachine.hpp) are not built: the programs are not embedded in
+# The model programs' tests (ModelProgramsTest.cpp, ModelProgramsEffects.inl, ProgramMachine.hpp) are not built: the programs are not embedded in
 # the DLL at present (src/render/Programs.cpp), so there is nothing to compare with the client's own.
 
 # The depth fade's rules, device-free: the batches faded and how, the pixel family for a vertex program and a combiner,
