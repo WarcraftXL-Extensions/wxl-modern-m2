@@ -25,31 +25,31 @@ wxl_add_unit_test(wxl-modern-m2-model-side SOURCES ModelSideTest.cpp "${src}/bin
 
 # The skin sheet compositor without the client: BLP decoding, the blends, the armour paste, the levels and DXT blocks,
 # a partial composition; with WXL_SHEET_DIR (the deployment's character\humanemale), a human woman's real sheet, timed.
-wxl_add_unit_test(wxl-modern-m2-sheet-compose SOURCES SheetComposeTest.cpp "${src}/character/SheetCompose.cpp" INCLUDE "${src}")
-wxl_add_unit_test(wxl-modern-m2-sheet-cache SOURCES SheetCacheTest.cpp "${src}/character/SheetCache.cpp" "${src}/character/SheetCompose.cpp" INCLUDE "${src}")
+wxl_add_unit_test(wxl-modern-m2-sheet-compose SOURCES SheetComposeTest.cpp "${src}/character/sheet/SheetCompose.cpp" "${src}/character/sheet/SheetComposeBlend.cpp" INCLUDE "${src}")
+wxl_add_unit_test(wxl-modern-m2-sheet-cache SOURCES SheetCacheTest.cpp "${src}/character/sheet/SheetCache.cpp" "${src}/character/sheet/SheetCompose.cpp" "${src}/character/sheet/SheetComposeBlend.cpp" INCLUDE "${src}")
 # With WXL_SLOT_DIR (patch-deployment): the human man's eye colour under a blind eye (a slot of several layers).
 set_tests_properties(wxl-modern-m2-sheet-compose PROPERTIES ENVIRONMENT
     "WXL_SHEET_DIR=$ENV{WXL_SHEET_DIR};WXL_SHEET_OUT=$ENV{WXL_SHEET_OUT};WXL_SLOT_DIR=$ENV{WXL_SLOT_DIR};WXL_SHEET_MANIFEST=$ENV{WXL_SHEET_MANIFEST};WXL_SHEET_SIZE=$ENV{WXL_SHEET_SIZE}")
 
 # A worn item's retail appearance without the client: the files picked for a wearer (race, sex, class, position), a
 # model's textures by type, a section's first material, the geosets past group 20, rows missing.
-wxl_add_unit_test(wxl-modern-m2-item-appearance SOURCES ItemAppearanceTest.cpp "${src}/character/ItemAppearance.cpp" INCLUDE "${src}")
+wxl_add_unit_test(wxl-modern-m2-item-appearance SOURCES ItemAppearanceTest.cpp "${src}/character/items/ItemAppearance.cpp" INCLUDE "${src}")
 # A waist display's buckle: the model slot drawn at the BeltBuckle attachment, its file and object skin, none.
-wxl_add_unit_test(wxl-modern-m2-belt-buckle SOURCES BeltBuckleTest.cpp "${src}/character/BeltBuckleRule.cpp" "${src}/character/ItemAppearance.cpp"
+wxl_add_unit_test(wxl-modern-m2-belt-buckle SOURCES BeltBuckleTest.cpp "${src}/character/items/BeltBuckleRule.cpp" "${src}/character/items/ItemAppearance.cpp"
     INCLUDE "${src}")
 # An item's collection model: its file by race and sex (and fallback race), its object skin, the geosets of its slot.
-wxl_add_unit_test(wxl-modern-m2-item-collection SOURCES ItemCollectionTest.cpp "${src}/character/ItemCollectionRule.cpp"
-    "${src}/character/ItemAppearance.cpp" INCLUDE "${src}")
+wxl_add_unit_test(wxl-modern-m2-item-collection SOURCES ItemCollectionTest.cpp "${src}/character/items/ItemCollectionRule.cpp"
+    "${src}/character/items/ItemAppearance.cpp" INCLUDE "${src}")
 
 # A display known alone (an item the client's Item.dbc lacks): the retail ItemDisplayInfo of its id when the client has no
 # row of it, or one that draws nothing and no item names; a row that draws, never.
-wxl_add_unit_test(wxl-modern-m2-retail-display-rule SOURCES RetailDisplayRuleTest.cpp "${src}/character/RetailDisplayRule.cpp" INCLUDE "${src}")
+wxl_add_unit_test(wxl-modern-m2-retail-display-rule SOURCES RetailDisplayRuleTest.cpp "${src}/character/items/RetailDisplayRule.cpp" INCLUDE "${src}")
 
 # A shoulder model's group 26 variant a display shows (made-up files; the deployed goblin raid shoulders too).
-wxl_add_unit_test(wxl-modern-m2-shoulder-geosets SOURCES ShoulderGeosetsTest.cpp "${src}/character/ShoulderGeosets.cpp" INCLUDE "${src}")
+wxl_add_unit_test(wxl-modern-m2-shoulder-geosets SOURCES ShoulderGeosetsTest.cpp "${src}/character/items/ShoulderGeosets.cpp" INCLUDE "${src}")
 
 # A model file's texture table: an attached item model of no object skin named, drawn with its own.
-wxl_add_unit_test(wxl-modern-m2-own-textures SOURCES OwnTexturesTest.cpp "${src}/character/OwnTextures.cpp" INCLUDE "${src}")
+wxl_add_unit_test(wxl-modern-m2-own-textures SOURCES OwnTexturesTest.cpp "${src}/character/sheet/OwnTextures.cpp" INCLUDE "${src}")
 # A newer model's point light given its file's reach: the client's terms, the curve, the reaches refused.
 wxl_add_unit_test(wxl-modern-m2-light-attenuation SOURCES LightAttenuationTest.cpp INCLUDE "${src}")
 
@@ -82,7 +82,8 @@ set_tests_properties(wxl-modern-m2-stock PROPERTIES ENVIRONMENT "WXL_STOCK_MODEL
 # The native model functions beside Wow.exe's own, through Wow.exe's entry points: the client's models byte for
 # byte (WXL_STOCK_MODELS), newer models loaded within their budget (WXL_NEWER_MODELS; skipped without $WXL_WOW_EXE).
 file(GLOB WXL_MODERN_M2_NATIVE CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/native/*.cpp" "${PROJECT_SOURCE_DIR}/src/bind/*.cpp"
-     "${PROJECT_SOURCE_DIR}/src/lod/*.cpp" "${PROJECT_SOURCE_DIR}/src/character/*.cpp" "${PROJECT_SOURCE_DIR}/src/physics/*.cpp"
+     "${PROJECT_SOURCE_DIR}/src/lod/*.cpp" "${PROJECT_SOURCE_DIR}/src/character/sheet/*.cpp"
+     "${PROJECT_SOURCE_DIR}/src/character/items/*.cpp" "${PROJECT_SOURCE_DIR}/src/character/looks/*.cpp" "${PROJECT_SOURCE_DIR}/src/physics/*.cpp"
      "${PROJECT_SOURCE_DIR}/src/wind/*.cpp")
 list(FILTER WXL_MODERN_M2_NATIVE EXCLUDE REGEX "/Install.cpp$")
 list(APPEND WXL_MODERN_M2_NATIVE "${PROJECT_SOURCE_DIR}/src/render/Programs.cpp" "${PROJECT_SOURCE_DIR}/src/render/LateFog.cpp"
@@ -104,7 +105,7 @@ set_tests_properties(wxl-modern-m2-native PROPERTIES
 wxl_add_stock_test(wxl-modern-m2-blend-modes SOURCES BlendModesTest.cpp LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-m2-blend-modes PRIVATE "${PROJECT_SOURCE_DIR}/src")
 
-# The GetRecord calls that gate AddHandItem on a display alone (character/HandRowCallers.hpp), in Wow.exe's
+# The GetRecord calls that gate AddHandItem on a display alone (character/items/HandRowCallers.hpp), in Wow.exe's
 # own image (skipped without $WXL_WOW_EXE).
 wxl_add_stock_test(wxl-modern-m2-hand-rows SOURCES HandRowCallersTest.cpp LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-m2-hand-rows PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -179,12 +180,12 @@ wxl_add_unit_test(wxl-modern-m2-sequence-guard SOURCES SequenceGuardTest.cpp INC
 
 # A retail face's bone set file (.bone) and the pose it gives a model's bones, device-free: made-up files and bones, and
 # every .bone file of WXL_LOD_MODELS' folders read.
-wxl_add_unit_test(wxl-modern-m2-face-bones SOURCES FaceBonesTest.cpp "${src}/character/FaceBoneFile.cpp" INCLUDE "${src}"
+wxl_add_unit_test(wxl-modern-m2-face-bones SOURCES FaceBonesTest.cpp "${src}/character/looks/FaceBoneFile.cpp" INCLUDE "${src}"
                   LINK WarcraftXL::sdk ARGS "${WXL_LOD_MODEL_DIRS}")
 
 # The lists of the wxl.character-look service kept by subject (set, set again unchanged, cleared, the revisions, the
 # refusals, the subjects forgotten past the room), device-free.
-wxl_add_unit_test(wxl-modern-m2-look-store SOURCES LookStoreTest.cpp "${src}/character/LookStore.cpp" INCLUDE "${src}")
+wxl_add_unit_test(wxl-modern-m2-look-store SOURCES LookStoreTest.cpp "${src}/character/looks/LookStore.cpp" INCLUDE "${src}")
 
 # A skeleton's parent's sequences made the model's too (bind/SkeletonParent.hpp), device-free, on made-up arrays: the
 # merged sequences, tables, links, lookup, bounds and events, and what is refused.
@@ -193,5 +194,5 @@ wxl_add_unit_test(wxl-modern-m2-skeleton-parent SOURCES SkeletonParentTest.cpp "
 
 # A character's skinned model's bones as its character's (by name, nearest pivot, nearest named ancestor) and the
 # matrices copied, device-free, on made-up bones.
-wxl_add_unit_test(wxl-modern-m2-skinned-bones SOURCES SkinnedBonesTest.cpp "${src}/character/SkinnedBones.cpp" INCLUDE "${src}"
+wxl_add_unit_test(wxl-modern-m2-skinned-bones SOURCES SkinnedBonesTest.cpp "${src}/character/looks/SkinnedBones.cpp" INCLUDE "${src}"
                   LINK WarcraftXL::sdk)

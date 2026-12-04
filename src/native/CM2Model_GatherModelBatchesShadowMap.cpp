@@ -3,7 +3,7 @@
 
 // baseline: gen/CM2Model_GatherModelBatchesShadowMap.gen.cpp 0x0c8585b4473943b5
 
-#include "character/SkinnedModels.hpp"
+#include "character/looks/SkinnedModels.hpp"
 #include "gen/Types.gen.hpp"
 #include "native/Newer.hpp"
 

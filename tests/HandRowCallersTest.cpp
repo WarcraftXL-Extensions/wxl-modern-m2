@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The three GetRecord calls that gate AddHandItem on a display alone (character/HandRowCallers.hpp), in
+// The three GetRecord calls that gate AddHandItem on a display alone (character/items/HandRowCallers.hpp), in
 // Wow.exe's own image: each is `mov ecx, g_itemDisplayInfoDB ; call GetRecord`, its result tested right after, and
 // AddHandItem called further on in the same function.
 
 #include "StockImage.hpp"
-#include "character/HandRowCallers.hpp"
+#include "character/items/HandRowCallers.hpp"
 
 #include <cstdint>
 #include <cstdio>

@@ -4,7 +4,7 @@
 // baseline: gen/CM2Model_InitializeLoaded.gen.cpp 0x923216584a209415
 
 #include "native/CM2Model_InitializeLoaded.hpp"
-#include "character/FaceBones.hpp"
+#include "character/looks/FaceBones.hpp"
 
 namespace wxl_modern_m2::native
 {
@@ -79,7 +79,7 @@ namespace wxl_modern_m2::native
         self->m_fFlags = (self->m_fFlags & ~0x10u) | (optimize << 4);
 
         if (source) {
-            // A copy of a retail character's model (character/FaceBones.hpp): its source's bone pose, while the
+            // A copy of a retail character's model (character/looks/FaceBones.hpp): its source's bone pose, while the
             // source is held.
             character::face::Copied(self, source);
 
@@ -218,7 +218,7 @@ namespace wxl_modern_m2::native
         self->m_scene->m_time = time;
         stock::CM2Model_UpdateLoaded(self, nullptr);
         self->m_fFlags &= ~0x800u;
-        // A retail character's face asked while the model loaded (character/FaceBones.hpp): its bones exist now.
+        // A retail character's face asked while the model loaded (character/looks/FaceBones.hpp): its bones exist now.
         character::face::ModelLoaded(self);
         return 1;
     }

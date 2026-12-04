@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A model file's texture table (character/OwnTextures.hpp): made-up chunked and plain files, and the deployed
+// A model file's texture table (character/sheet/OwnTextures.hpp): made-up chunked and plain files, and the deployed
 // knife_1h_stratholme_d_03.m2 when given (argument: the folder holding it; textures 0 and 0, TXID 144336
 // and 146312, no object skin).
 
-#include "character/OwnTextures.hpp"
+#include "character/sheet/OwnTextures.hpp"
 
 #include "Check.hpp"
 

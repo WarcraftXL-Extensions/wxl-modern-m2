@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The skin sheet compositor without the client (character/SheetCompose.hpp): BLP decoding (palette, DXT, A8R8G8B8),
+// The skin sheet compositor without the client (character/sheet/SheetCompose.hpp): BLP decoding (palette, DXT, A8R8G8B8),
 // the blends, the armour paste, the levels, DXT1 / DXT5 blocks, a partial composition that leaves every block out of
 // its dirty rectangles as it was; and, with WXL_SHEET_DIR (a folder of the deployment's character files), a human
 // woman's sheet from her real files, timed (WXL_SHEET_OUT: its base level written there as raw BGRA).
 
 #include "Check.hpp"
 
-#include "character/SheetCompose.hpp"
+#include "character/sheet/SheetCompose.hpp"
 
 #include <chrono>
 #include <cmath>

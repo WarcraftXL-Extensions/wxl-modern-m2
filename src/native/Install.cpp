@@ -20,15 +20,15 @@
 
 #include "native/HitTestGuard.hpp"
 #include "native/Natives.hpp"
-#include "character/CharacterGeosets.hpp"
-#include "character/FaceBones.hpp"
-#include "character/SkinnedModels.hpp"
-#include "character/PlayerModel.hpp"
-#include "character/RetailItems.hpp"
-#include "character/SkinSheet.hpp"
-#include "character/SheetCompose.hpp"
-#include "character/SlotTextures.hpp"
-#include "character/BeltBuckles.hpp"
+#include "character/looks/CharacterGeosets.hpp"
+#include "character/looks/FaceBones.hpp"
+#include "character/looks/SkinnedModels.hpp"
+#include "character/looks/PlayerModel.hpp"
+#include "character/items/RetailItems.hpp"
+#include "character/sheet/SkinSheet.hpp"
+#include "character/sheet/SheetCompose.hpp"
+#include "character/sheet/SlotTextures.hpp"
+#include "character/items/BeltBuckles.hpp"
 #include "native/Skeletons.hpp"
 #include "native/Newer.hpp"
 #include "lod/Config.hpp"
@@ -344,7 +344,7 @@ namespace wxl_modern_m2
                                             &native::CM2Model_SetGeometryVisible);
         // The load last: no newer model is read unless everything that handles one is in.
         const bool loaded = all && geosets && Replace(g_load, "CM2Shared::Load", off::CM2Shared::Load, &native::CM2Shared_Load);
-        // Retail character models' geosets decided where the client decides a character's (character/CharacterGeosets.hpp).
+        // Retail character models' geosets decided where the client decides a character's (character/looks/CharacterGeosets.hpp).
         character::Configure(s.RetailCharacters, s.RetailCharacterTextures, true);
         character::ConfigureLooks(s.RetailNpcLooks, s.RetailHdFallback, s.RetailHdFallbackHideCustom);
         character::ConfigureRaces(s.RetailRaceNpcs);
@@ -356,7 +356,7 @@ namespace wxl_modern_m2
         character::ConfigureFixes(true, true);
         character::slots::Configure(true, static_cast<uint32_t>(fixed::kRetailSlotLayersMax));
         character::SetForcedChoices(s.ForcedChoices.c_str());
-        // The lists other modules set (character/Looks.hpp), before the hooks that tell a unit's component its player.
+        // The lists other modules set (character/looks/Looks.hpp), before the hooks that tell a unit's component its player.
         character::looks::Configure(loaded && s.RetailCharacters && s.CharacterLooks, s.LookModelRebuild);
         if (loaded && !character::Install())
         {
@@ -366,7 +366,7 @@ namespace wxl_modern_m2
             character::skinned::Configure(false);
             wxl::Log::Warn("models: CCharacterComponent::GeosRenderPrep or ApplyMonsterGeosets not replaced: retail characters show the client's geosets");
         }
-        // The retail player model and its skin sheet (character/PlayerModel.hpp, character/SkinSheet.hpp).
+        // The retail player model and its skin sheet (character/looks/PlayerModel.hpp, character/sheet/SkinSheet.hpp).
         character::skin::Configure({s.PlayerHdSheet, uint32_t(s.PlayerHdSheetActiveFormat), uint32_t(s.PlayerHdSheetOtherFormat),
                                     uint32_t(s.PlayerHdSheetDivisor), uint32_t(s.PlayerHdFileCacheMb), s.PlayerHdSheetShare,
                                     uint32_t(std::max(s.PlayerHdSheetCacheMb, 0))});
@@ -386,11 +386,11 @@ namespace wxl_modern_m2
         const bool players = sheets && s.PlayerHdModel && character::player::Install();
         if (s.PlayerHdModel && !players)
             wxl::Log::Warn("models: the retail player model is not in (it needs PlayerHdSheet): players keep their display");
-        // A retail belt's buckle: its textures past the object skin and its group 18 (character/BeltBuckles.hpp), a
+        // A retail belt's buckle: its textures past the object skin and its group 18 (character/items/BeltBuckles.hpp), a
         // body model of ModelType 0 skinned to the character drawn as a collection, set before items::Install lays the
         // buckles.
         character::items::buckles::Configure(s.RetailBuckleTextures, s.RetailBuckleGeosets, s.RetailSkinnedAttachedModels);
-        // Worn items drawn with their retail appearance (character/RetailItems.hpp): on the bodies of the retail
+        // Worn items drawn with their retail appearance (character/items/RetailItems.hpp): on the bodies of the retail
         // characters (it needs RetailCharacters for their geosets).
         character::items::Configure({loaded && character::On() && s.RetailItems, s.RetailItemsByDisplay, uint32_t(s.RetailCreationOutfit), s.RetailItemsNpcWeapons, s.RetailItemsTrace,
                                       true, true, true, true, true, s.RetailItemsIconOnlyRows, s.RetailItemsVisualsFromRetail,

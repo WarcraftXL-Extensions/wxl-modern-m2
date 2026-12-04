@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A skinned model's bones as its character's (character/SkinnedBones.hpp), device-free, on made-up bones: matched by
+// A skinned model's bones as its character's (character/looks/SkinnedBones.hpp), device-free, on made-up bones: matched by
 // name, by name and nearest pivot, by the nearest named ancestor, by none; the matrices copied from the character's.
 
 #include "Check.hpp"
 
-#include "character/SkinnedBones.hpp"
+#include "character/looks/SkinnedBones.hpp"
 
 #include <cstring>
 #include <vector>

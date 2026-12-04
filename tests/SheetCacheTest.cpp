@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The shared skin sheets without the client (character/SheetCache.hpp): one composition per key whatever the number of
+// The shared skin sheets without the client (character/sheet/SheetCache.hpp): one composition per key whatever the number of
 // holders, a holder joining a composition under way, the last holder letting go (idle within the budget, the oldest
 // let go past it, a composition under way dropped), ids never reused, a failed composition made again.
 //
@@ -10,7 +10,7 @@
 
 #include "Check.hpp"
 
-#include "character/SheetCache.hpp"
+#include "character/sheet/SheetCache.hpp"
 
 #include <chrono>
 #include <cstdio>

@@ -183,7 +183,7 @@
         return 1;
     }
 
-    // The client's functions the look service calls on a character (character/Looks.cpp): counted, not run.
+    // The client's functions the look service calls on a character (character/looks/Looks.cpp): counted, not run.
     uint32_t g_prepAsked = 0;
     uint32_t __fastcall CountRenderPrep(uint8_t*, void*, int32_t)
     {

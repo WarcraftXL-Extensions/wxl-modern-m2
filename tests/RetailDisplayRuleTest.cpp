@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Whether a display known alone takes the retail ItemDisplayInfo of its id, without the client
-// (character/RetailDisplayRule.hpp). The rows are the deployed ItemDisplayInfo.dbc's (with the added rows, 64 794 in all),
+// (character/items/RetailDisplayRule.hpp). The rows are the deployed ItemDisplayInfo.dbc's (with the added rows, 64 794 in all),
 // cut to the strings the rule reads: 220 (a robe of body textures), 453 (an axe: a model and its texture), 18397 (the
 // ring 862's: an icon alone, named by Item.dbc) and 57607 (an added row at a retail id: an icon alone, named by no
 // item).
 
 #include "Check.hpp"
 
-#include "character/RetailDisplayRule.hpp"
+#include "character/items/RetailDisplayRule.hpp"
 
 #include <cstring>
 #include <initializer_list>

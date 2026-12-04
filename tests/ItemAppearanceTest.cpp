@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A worn item's retail appearance without the client (character/ItemAppearance.hpp): the files picked for a wearer
+// A worn item's retail appearance without the client (character/items/ItemAppearance.hpp): the files picked for a wearer
 // (the documented rules), a pair of shoulders by position, a model's textures by type, a section's first material, the
 // geosets past group 20, and a chain whose rows are missing.
 
 #include "Check.hpp"
 
-#include "character/ItemAppearance.hpp"
+#include "character/items/ItemAppearance.hpp"
 
 #include <iterator>
 #include <map>

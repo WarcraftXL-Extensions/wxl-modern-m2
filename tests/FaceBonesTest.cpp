@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A bone set file's read and the pose it gives a model's bones (character/FaceBoneFile.hpp), device-free: made-up
+// A bone set file's read and the pose it gives a model's bones (character/looks/FaceBoneFile.hpp), device-free: made-up
 // files (refused ones too), a pose written, changed and put back at rest on made-up bones, and every .bone file of
 // the folders given as argument (separated by '|': exported characters), each read and held to what the pose needs.
 
 #include "Check.hpp"
 
-#include "character/FaceBoneFile.hpp"
+#include "character/looks/FaceBoneFile.hpp"
 
 #include <cstdio>
 #include <cstdlib>

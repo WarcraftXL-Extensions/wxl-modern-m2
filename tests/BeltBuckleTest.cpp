@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A waist display's buckle without the client (character/BeltBuckles.hpp): which model slot is drawn at the
+// A waist display's buckle without the client (character/items/BeltBuckles.hpp): which model slot is drawn at the
 // BeltBuckle attachment, its file and object skin, and the displays that have none. The rows are the 12.1.7 ones of
 // items 160734 (ItemDisplayInfo 172337) and 180560 (150710), cut to what the rule reads.
 
 #include "Check.hpp"
 
-#include "character/BeltBuckles.hpp"
+#include "character/items/BeltBuckles.hpp"
 
 #include <map>
 #include <utility>

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A shoulder model's group 26 variant (character/ShoulderGeosets.hpp): a made-up model and skin laid out as the goblin
+// A shoulder model's group 26 variant (character/items/ShoulderGeosets.hpp): a made-up model and skin laid out as the goblin
 // raid shoulders' (shoulder_plate_raidwarriorgoblin_d_01_l: textures 4 type 2, 5 type 0, 6 type 3; 2601's body draws
 // [2, 0], 2602's [2, 0, 3]; the glow cards' geoset 0), the rule's cases, and the deployed files when given (argument:
 // the folder holding shoulder_plate_raidwarriorgoblin_d_01_l.m2 and its 00 skin).
 
-#include "character/ShoulderGeosets.hpp"
+#include "character/items/ShoulderGeosets.hpp"
 
 #include "Check.hpp"
 

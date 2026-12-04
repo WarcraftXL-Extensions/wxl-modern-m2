@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// An item's collection model without the client (character/ItemCollections.hpp): the file picked for a race and sex
+// An item's collection model without the client (character/items/ItemCollections.hpp): the file picked for a race and sex
 // (and a race's model fallback: a mechagnome wears a gnome's), its object skin, the slot of ModelType 1, and the
 // geosets each item slot shows of it (the documented slot-to-geoset-groups table). The rows are the 12.1.7 ones of items
 // 161400 (ItemDisplayInfo 172916) and 180556, 180557, 180559 (154690, 154618, 154620), cut to what the rule reads.
 
 #include "Check.hpp"
 
-#include "character/ItemCollections.hpp"
+#include "character/items/ItemCollections.hpp"
 
 #include <cstring>
 #include <map>

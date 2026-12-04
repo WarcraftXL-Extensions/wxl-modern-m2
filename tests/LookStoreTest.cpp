@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The lists of the wxl.character-look service (character/LookStore.hpp), device-free: a list set, set again unchanged,
+// The lists of the wxl.character-look service (character/looks/LookStore.hpp), device-free: a list set, set again unchanged,
 // replaced and cleared by subject; revisions unique and growing; the refusals; the subjects kept and forgotten.
 
 #include "Check.hpp"
 
-#include "character/LookStore.hpp"
+#include "character/looks/LookStore.hpp"
 
 #include <set>
 #include <vector>

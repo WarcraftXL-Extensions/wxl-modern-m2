@@ -4,8 +4,8 @@
 // baseline: gen/CM2Scene_Animate.gen.cpp 0x5123a9e6d0fb4546
 
 #include "native/CM2Scene_Animate.hpp"
-#include "character/FaceBones.hpp"
-#include "character/SkinnedModels.hpp"
+#include "character/looks/FaceBones.hpp"
+#include "character/looks/SkinnedModels.hpp"
 #include "lod/FadeSource.hpp"
 #include "lod/Models.hpp"
 #include "native/Newer.hpp"

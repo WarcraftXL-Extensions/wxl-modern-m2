@@ -4,10 +4,10 @@
 // baseline: gen/CM2Model_AnimateMT.gen.cpp 0x636070e7c19ebaf3
 
 #include "native/CM2Model_AnimateMT.hpp"
-#include "character/FaceBones.hpp"
-#include "character/ItemCollections.hpp"
-#include "character/SkinnedModels.hpp"
-#include "character/SpawnFade.hpp"
+#include "character/looks/FaceBones.hpp"
+#include "character/items/ItemCollections.hpp"
+#include "character/looks/SkinnedModels.hpp"
+#include "character/sheet/SpawnFade.hpp"
 #include "physics/Physics.hpp"
 
 namespace wxl_modern_m2::native
@@ -35,7 +35,7 @@ namespace wxl_modern_m2::native
             self->m_frameOfReference = parent->m_frameOfReference;
 
             // A 3D cloak of a skeleton of its own at the back: its character's animation, asked before its bones
-            // (character/ItemCollections.hpp).
+            // (character/items/ItemCollections.hpp).
             if (self->m_attachmentId == character::items::collections::kBackAttachment) {
                 character::items::collections::FollowAnimation(self, parent);
             }
@@ -118,7 +118,7 @@ namespace wxl_modern_m2::native
             character::face::CountProducts(proceduralProducts);
         }
 
-        // A character's skinned model (character/SkinnedModels.hpp), animated here from its character's
+        // A character's skinned model (character/looks/SkinnedModels.hpp), animated here from its character's
         // AnimateAttachmentsMT: its bones, done above as the file has them, are its character's of this frame.
         if (parent && character::skinned::IsLink(self->m_attachmentId)) {
             character::skinned::Follow(self, parent);
