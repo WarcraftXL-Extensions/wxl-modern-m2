@@ -141,7 +141,9 @@ wxl_add_unit_test(wxl-modern-m2-phys SOURCES PhysTest.cpp INCLUDE "${src}" LINK 
 set(WXL_PHYSICS_CAPES "$ENV{WXL_PHYSICS_CAPES}" CACHE PATH "The folder of the two test capes for the physics solver test")
 set(WXL_PHYSICS_MODELS "$ENV{WXL_PHYSICS_MODELS}" CACHE PATH "A folder of more models with physics for the physics solver test")
 set(WXL_PHYSICS_CHAINS "$ENV{WXL_PHYSICS_CHAINS}" CACHE FILEPATH "A model of chains (a helmet's) for the physics solver test")
-wxl_add_unit_test(wxl-modern-m2-physics-solver SOURCES PhysicsSolverTest.cpp "${src}/physics/Solver.cpp" INCLUDE "${src}"
+wxl_add_unit_test(wxl-modern-m2-physics-solver SOURCES PhysicsSolverTest.cpp "${src}/physics/Solver.cpp"
+                  "${src}/physics/SolverContacts.cpp" "${src}/physics/SolverJoints.cpp" "${src}/physics/SolverMath.cpp"
+                  "${src}/physics/SolverStep.cpp" INCLUDE "${src}"
                   LINK wxl-modern-m2-format ARGS "${WXL_PHYSICS_CAPES}" "${WXL_PHYSICS_MODELS}" "${WXL_PHYSICS_CHAINS}")
 
 # The wind field (wxl.wind), device-free: a WindSettings row walked within its variances and steps, the
