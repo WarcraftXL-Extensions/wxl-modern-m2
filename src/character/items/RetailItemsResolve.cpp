@@ -9,6 +9,8 @@
 #include "character/items/RetailDisplayRule.hpp"
 #include "character/items/RetailItemsInternal.hpp"
 #include "wxl/Log.hpp"
+#include "wxl/offsets/ItemRec.hpp"
+#include "wxl/offsets/WowClientDB.hpp"
 #include "wxl/offsets/free/G.hpp"
 
 #include <cstdint>
@@ -47,7 +49,7 @@ namespace wxl_modern_m2::character::items
         {
             uint8_t row3[rec::kSize];
             const bool have3 = Row3(static_cast<int32_t>(e.display3), row3);
-            const uint32_t visual3 = have3 ? rec::U32(row3, rec::kItemVisual) : 0, color3 = have3 ? rec::U32(row3, retail_display::kParticleColor) : 0;
+            const uint32_t visual3 = have3 ? rec::U32(row3, rec::m_itemVisual) : 0, color3 = have3 ? rec::U32(row3, rec::m_particleColorID) : 0;
             e.ownEffects = g_config.visualsFromRetail;
             e.effects = retail_display::EffectsOf(e.display.itemVisual, e.display.particleColor, InClientTable(off::g_itemVisualsDB, e.display.itemVisual),
                                                   InClientTable(off::g_particleColorDB, e.display.particleColor));
@@ -83,14 +85,15 @@ namespace wxl_modern_m2::character::items
         template <class F>
         bool ForEachFileRow(F&& each)
         {
-            const int32_t count = *reinterpret_cast<const int32_t*>(kItemDb + 0x08);
-            const uint8_t* records = *reinterpret_cast<const uint8_t* const*>(kItemDb + 0x1C);
+            namespace table = off::WowClientDB_ItemRec::fields;
+            const int32_t count = *reinterpret_cast<const int32_t*>(kItemDb + table::m_numRecords);
+            const uint8_t* records = *reinterpret_cast<const uint8_t* const*>(kItemDb + table::m_records);
             if (!records || count <= 0)
                 return false;
             for (int32_t i = 0; i < count; ++i)
             {
-                const uint8_t* row = records + 0x20 * static_cast<size_t>(i);
-                if (const uint32_t id = rec::U32(row, 0x00))
+                const uint8_t* row = records + off::ItemRec::fields::kSize * static_cast<size_t>(i);
+                if (const uint32_t id = rec::U32(row, off::ItemRec::fields::m_id))
                     each(id, row);
             }
             return true;
@@ -105,14 +108,15 @@ namespace wxl_modern_m2::character::items
             return g_displayOfItem[item] = display;
         }
 
-        /// Whether an item of Item.dbc names a display (its rows' display +0x14), the set made once.
+        /// Whether an item of Item.dbc names a display (its rows' m_displayInfoID), the set made once.
         bool NamedByItem(uint32_t display3)
         {
             std::lock_guard<std::recursive_mutex> guard(g_lock);
             // Item.dbc's file rows alone (ForEachFileRow): an item an extension adds to the index (a generated
             // item, an item of the cache) names no display here, whenever the set is made.
             if (!g_namedBuilt)
-                g_namedBuilt = ForEachFileRow([](uint32_t, const uint8_t* row) { g_namedDisplays.insert(rec::U32(row, 0x14)); });
+                g_namedBuilt = ForEachFileRow(
+                    [](uint32_t, const uint8_t* row) { g_namedDisplays.insert(rec::U32(row, off::ItemRec::fields::m_displayInfoID)); });
             return g_namedDisplays.count(display3) != 0;
         }
     }
@@ -136,13 +140,15 @@ namespace wxl_modern_m2::character::items
                 wxl::Log::Info("items: {}", line.c_str());
         }
 
-        /// Whether a table of the client's (WowClientDB: max id +0x0C, min id +0x10, rows by id +0x20; the same reads inline in
+        /// Whether a table of the client's (WowClientDB: m_maxID, m_minID, m_recordsById; the same reads inline in
         /// ReplaceParticleColor 0x004EA9E0 and GetItemEnchantmentVisualID 0x00759050) has a row of an id.
         bool InClientTable(uintptr_t db, uint32_t id)
         {
+            namespace table = off::WowClientDB_T::fields;
             const auto* p = reinterpret_cast<const uint8_t*>(db);
-            const int32_t maxId = *reinterpret_cast<const int32_t*>(p + 0x0C), minId = *reinterpret_cast<const int32_t*>(p + 0x10);
-            const auto* const* byId = *reinterpret_cast<const void* const* const*>(p + 0x20);
+            const int32_t maxId = *reinterpret_cast<const int32_t*>(p + table::m_maxID);
+            const int32_t minId = *reinterpret_cast<const int32_t*>(p + table::m_minID);
+            const auto* const* byId = *reinterpret_cast<const void* const* const*>(p + table::m_recordsById);
             if (!id || !byId || static_cast<int32_t>(id) < minId || static_cast<int32_t>(id) > maxId)
                 return false;
             return byId[static_cast<int32_t>(id) - minId] != nullptr;
@@ -277,7 +283,7 @@ namespace wxl_modern_m2::character::items
                 // Item.dbc's file rows alone (ForEachFileRow); a display's item is its smallest id, as the
                 // walk of the index by id gave it (the deployed Item.dbc: 46 107 rows sorted by id, none twice).
                 ForEachFileRow([&](uint32_t id, const uint8_t* row) {
-                    const uint32_t d3 = rec::U32(row, 0x14);
+                    const uint32_t d3 = rec::U32(row, off::ItemRec::fields::m_displayInfoID);
                     const uint32_t retail = d3 ? Tables().DisplayOfItem(id) : 0;
                     if (!retail)
                         return;

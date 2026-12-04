@@ -15,6 +15,7 @@
 #include "wxl/offsets/CCharacterComponent.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
 #include "wxl/offsets/CM2Model.hpp"
+#include "wxl/offsets/ItemDisplayInfoRec.hpp"
 #include "wxl/offsets/SFile.hpp"
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/H.hpp"
@@ -265,7 +266,7 @@ namespace wxl_modern_m2::character::items::buckles
                      " (BeltBuckle): no buckle");
             return;
         }
-        uint8_t row[100];
+        uint8_t row[off::ItemDisplayInfoRec::fields::kSize];
         if (!ItemDisplayInfo_GetRecord(kItemDisplayInfoDb, nullptr, static_cast<int32_t>(tag), row))
             return;
         stock::AddLink(model, kLink, modelPath, texturePath, visual, row);

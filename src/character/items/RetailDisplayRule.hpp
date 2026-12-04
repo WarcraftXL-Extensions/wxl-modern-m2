@@ -30,11 +30,8 @@
 
 namespace wxl_modern_m2::character::items::retail_display
 {
-    /// ItemDisplayInfoRec (3.3.5, 100 bytes): the strings that draw.
-    inline constexpr uint32_t kRecordSize = 100, kModelName = 0x04, kModelTexture = 0x0C, kTexture = 0x3C;
-
-    /// Whether a 3.3.5 row draws nothing: its model names, model textures and body textures all empty (a null string
-    /// counts as empty).
+    /// Whether a 3.3.5 row (ItemDisplayInfoRec, wxl/offsets/ItemDisplayInfoRec.hpp) draws nothing: its model names,
+    /// model textures and body textures all empty (a null string counts as empty).
     bool DrawsNothing(const uint8_t* record);
 
     enum class Verdict : uint32_t
@@ -72,9 +69,6 @@ namespace wxl_modern_m2::character::items::retail_display
     // So a tag of a retail display (no ItemID) gives the retail row's ItemVisual and ParticleColorID instead,
     // each only when the client's table has its row (RetailItemsVisualsFromRetail), else 0.
 
-    /// ItemDisplayInfoRec's ItemVisual and ParticleColorID.
-    inline constexpr uint32_t kItemVisual = 0x5C, kParticleColor = 0x60;
-
     struct Effects
     {
         uint32_t visual = 0, particleColor = 0;
@@ -85,7 +79,7 @@ namespace wxl_modern_m2::character::items::retail_display
     /// table (ItemVisuals, ParticleColor) has no row of it.
     Effects EffectsOf(uint32_t visual, uint32_t particleColor, bool visualKnown, bool colorKnown);
 
-    /// Writes them into a 3.3.5 row (100 bytes).
+    /// Writes them into a 3.3.5 row (ItemDisplayInfoRec m_itemVisual and m_particleColorID).
     void WriteEffects(uint8_t* record, const Effects& effects);
 
     /// An item's tag (its ItemID's retail appearance): the retail ones where it has one the client holds,

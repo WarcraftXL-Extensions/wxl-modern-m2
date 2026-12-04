@@ -10,6 +10,8 @@
 #include "gen/Types.gen.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CCharacterCreation.hpp"
+#include "wxl/offsets/ItemRec.hpp"
+#include "wxl/offsets/WowClientDB.hpp"
 
 #include <cstdint>
 #include <string>
@@ -22,11 +24,13 @@ namespace wxl_modern_m2::character::items
 
     namespace
     {
-        /// Item.dbc's row of an item (ItemRec: display +0x14, inventory type +0x18), null for none.
+        /// Item.dbc's row of an item (ItemRec: m_displayInfoID, m_inventoryType), null for none.
         const uint8_t* ItemRow(uint32_t item)
         {
-            const int32_t maxId = *reinterpret_cast<const int32_t*>(kItemDb + 0x0C), minId = *reinterpret_cast<const int32_t*>(kItemDb + 0x10);
-            const auto* const* byId = *reinterpret_cast<const uint8_t* const* const*>(kItemDb + 0x20);
+            namespace table = off::WowClientDB_ItemRec::fields;
+            const int32_t maxId = *reinterpret_cast<const int32_t*>(kItemDb + table::m_maxID);
+            const int32_t minId = *reinterpret_cast<const int32_t*>(kItemDb + table::m_minID);
+            const auto* const* byId = *reinterpret_cast<const uint8_t* const* const*>(kItemDb + table::m_recordsById);
             if (!byId || static_cast<int32_t>(item) < minId || static_cast<int32_t>(item) > maxId)
                 return nullptr;
             return byId[static_cast<int32_t>(item) - minId];
@@ -65,10 +69,10 @@ namespace wxl_modern_m2::character::items
         for (uint32_t item : outfit)
         {
             const uint8_t* row3 = ItemRow(item);
-            const uint32_t display3 = row3 ? rec::U32(row3, 0x14) : 0;
+            const uint32_t display3 = row3 ? rec::U32(row3, off::ItemRec::fields::m_displayInfoID) : 0;
             // Its slot: Item.dbc's, else the retail Item row's (item.db2, when deployed), else its appearance's
             // DisplayType (ItemAppearance, which the chain reads anyway).
-            uint32_t type = row3 ? rec::U32(row3, 0x18) : RetailInventoryType(item);
+            uint32_t type = row3 ? rec::U32(row3, off::ItemRec::fields::m_inventoryType) : RetailInventoryType(item);
             if (!type)
                 if (const uint32_t displayType = AppearanceDisplayType(item); displayType != 0xFFFFFFFFu)
                     type = InventoryTypeOfDisplayType(displayType), ++byAppearance;

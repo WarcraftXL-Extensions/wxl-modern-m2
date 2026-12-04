@@ -40,6 +40,10 @@ wxl_add_unit_test(wxl-modern-m2-belt-buckle SOURCES BeltBuckleTest.cpp "${src}/c
 # An item's collection model: its file by race and sex (and fallback race), its object skin, the geosets of its slot.
 wxl_add_unit_test(wxl-modern-m2-item-collection SOURCES ItemCollectionTest.cpp "${src}/character/items/ItemCollectionRule.cpp"
     "${src}/character/items/ItemAppearance.cpp" INCLUDE "${src}")
+# The retail item tables' joins through the typed tables of wxl.db2, client-free, on a made-up wxl.db2: the tables asked,
+# an item's appearance (modifier 0, else its lowest), a display's row, materials and files, a helmet, a race's fallbacks,
+# an inventory type and a creation outfit by race bit, the tables missing or refused.
+wxl_add_unit_test(wxl-modern-m2-item-tables SOURCES ItemTablesTest.cpp "${src}/character/items/ItemTables.cpp" INCLUDE "${src}")
 
 # A display known alone (an item the client's Item.dbc lacks): the retail ItemDisplayInfo of its id when the client has no
 # row of it, or one that draws nothing and no item names; a row that draws, never.

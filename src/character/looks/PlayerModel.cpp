@@ -9,6 +9,9 @@
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/game/World.hpp"
+#include "wxl/offsets/CreatureDisplayInfoRec.hpp"
+#include "wxl/offsets/CreatureModelDataRec.hpp"
+#include "wxl/offsets/WowClientDB.hpp"
 #include "wxl/offsets/free/C.hpp"
 
 #include <mutex>
@@ -27,17 +30,18 @@ namespace wxl_modern_m2::character::player
         constexpr uintptr_t kGetDisplayId = 0x006D5C30;           // GetDisplayIdFromRaceAndGender (cdecl)
         constexpr uintptr_t kCanEquipItems = 0x007202C0;          // CGUnit_C::CanEquipItemsInThisForm (thiscall)
 
-        /// WowClientDB tables (max id +0x0C, min id +0x10, rows by id +0x20): CreatureDisplayInfo (0x00AD34B8, read at
+        /// WowClientDB tables (m_maxID, m_minID, m_recordsById): CreatureDisplayInfo (0x00AD34B8, read at
         /// 0x00717A4B..0x00717A61) and CreatureModelData (0x00AD3500, read at 0x00717A87..0x00717A9C).
         constexpr uintptr_t kDisplayDb = 0x00AD34B8;
         constexpr uintptr_t kModelDb = 0x00AD3500;
 
         const uint8_t* Row(uintptr_t db, int32_t id)
         {
+            namespace table = off::WowClientDB_T::fields;
             const auto* p = reinterpret_cast<const uint8_t*>(db);
-            const int32_t maxId = *reinterpret_cast<const int32_t*>(p + 0x0C);
-            const int32_t minId = *reinterpret_cast<const int32_t*>(p + 0x10);
-            const auto* const* byId = *reinterpret_cast<const uint8_t* const* const*>(p + 0x20);
+            const int32_t maxId = *reinterpret_cast<const int32_t*>(p + table::m_maxID);
+            const int32_t minId = *reinterpret_cast<const int32_t*>(p + table::m_minID);
+            const auto* const* byId = *reinterpret_cast<const uint8_t* const* const*>(p + table::m_recordsById);
             return byId && id >= minId && id <= maxId ? byId[id - minId] : nullptr;
         }
 
@@ -78,9 +82,9 @@ namespace wxl_modern_m2::character::player
             std::lock_guard<std::mutex> guard(lock);
             if (told.size() >= 128 || !told.insert(uint64_t{race} << 40 | uint64_t{sex} << 32 | uint64_t(where[0]) << 24 | model).second)
                 return;
-            // CreatureModelDataRec m_modelName (+0x08: the name CCharacterCreation::InitCharacterComponents and
+            // CreatureModelDataRec m_modelName (the name CCharacterCreation::InitCharacterComponents and
             // CGUnit_C::GetModelFileName hand to CM2Scene::CreateModel).
-            const char* name = row ? *reinterpret_cast<const char* const*>(row + 0x08) : nullptr;
+            const char* name = row ? *reinterpret_cast<const char* const*>(row + off::CreatureModelDataRec::fields::m_modelName) : nullptr;
             wxl::Log::Info("characters: {} of race {} sex {}: drawn by CreatureModelData {} ({}), the conditional model of its look's "
                            "choices (ChrCustomizationCondModel), instead of its display's (RetailConditionalModels)", where, race, sex,
                            model, name ? name : "?");
@@ -137,9 +141,10 @@ namespace wxl_modern_m2::character::player
         uint32_t display = model ? api->DisplayForChrModel(model) : 0;
         if (display && display == GetDisplayId(race, sex))
             display = 0;
-        // Its row and its model's (CreatureDisplayInfoRec m_modelID +0x04) in the client's tables.
+        // Its row and its model's (CreatureDisplayInfoRec m_modelID) in the client's tables.
         const uint8_t* row = display ? Row(kDisplayDb, static_cast<int32_t>(display)) : nullptr;
-        const uint32_t found = row && Row(kModelDb, *reinterpret_cast<const int32_t*>(row + 0x04)) ? display : 0;
+        const uint32_t found =
+            row && Row(kModelDb, *reinterpret_cast<const int32_t*>(row + off::CreatureDisplayInfoRec::fields::m_modelID)) ? display : 0;
         if (race < 64 && model && GetDisplayId(race, sex))
             known[race][sex] = found ? found : ~0u;
         return found;
@@ -253,7 +258,8 @@ namespace wxl_modern_m2::character::player
             return nullptr;
         const uint32_t retail = RetailDisplay(race, gender);
         const uint8_t* row = retail ? Row(kDisplayDb, static_cast<int32_t>(retail)) : nullptr;
-        const uint8_t* model = row ? Row(kModelDb, *reinterpret_cast<const int32_t*>(row + 0x04)) : nullptr;
+        const uint8_t* model =
+            row ? Row(kModelDb, *reinterpret_cast<const int32_t*>(row + off::CreatureDisplayInfoRec::fields::m_modelID)) : nullptr;
         if (!model)
             return nullptr;
         TellOnce(race, gender, GetDisplayId(race, gender), retail, "the selection or creation screen");

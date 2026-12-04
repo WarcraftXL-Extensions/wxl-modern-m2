@@ -49,7 +49,7 @@ namespace wxl_modern_m2::character::items
     /// 0 when nothing fits (a position no file has).
     uint32_t ChooseModel(const std::vector<FileInfo>& files, uint32_t race, uint32_t sex, uint32_t fallbackRace, int32_t position = -1);
 
-    /// One ItemDisplayInfo row (12.1.7, layout 9F3AB8A9): what the appearance of a worn item reads.
+    /// One ItemDisplayInfo row (12.1.7, wxl.db2's WXL_Db2ItemDisplayInfoRow): what the appearance of a worn item reads.
     struct Display
     {
         uint32_t id = 0;

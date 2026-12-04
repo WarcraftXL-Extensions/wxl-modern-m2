@@ -83,7 +83,7 @@ namespace wxl_modern_m2::character::items
                 return;
             uint32_t painted = 0;
             for (uint32_t s = 0; s < 8; ++s)
-                if (rec::Str(record, rec::kTexture + 4 * s) == e.marker)
+                if (rec::Str(record, rec::m_texture + 4 * s) == e.marker)
                     painted |= 1u << s;
             Tell(false, "trace-add", (uint64_t{id} << 33) ^ (uint64_t{static_cast<uint32_t>(reinterpret_cast<uintptr_t>(self))} << 1) ^ (InWorld() ? 1u : 0u),
                  "trace: AddItem slot " + std::to_string(slot) + " of item " + std::to_string(e.item) + " (display id " + std::to_string(id) +
@@ -121,29 +121,29 @@ namespace wxl_modern_m2::character::items
         {
             // An item of no 3.3.5 row (the creation screen's retail outfit): a row of nothing but the retail one.
             std::memset(out, 0, rec::kSize);
-            for (size_t at : {rec::kModelName, rec::kModelName + 4, rec::kModelTexture, rec::kModelTexture + 4, rec::kIcon, rec::kIcon + 4})
+            for (size_t at : {rec::m_modelName_0, rec::m_modelName_1, rec::m_modelTexture_0, rec::m_modelTexture_1, rec::m_inventoryIcon_0, rec::m_inventoryIcon_1})
                 rec::Str(out, at) = kEmpty;
             for (uint32_t s = 0; s < 8; ++s)
-                rec::Str(out, rec::kTexture + 4 * s) = kEmpty;
+                rec::Str(out, rec::m_texture + 4 * s) = kEmpty;
         }
         rec::U32(out, rec::kId) = static_cast<uint32_t>(id);
         // The client's three geoset groups (sleeves or gloves, the legs and the robe: GeosRenderPrep, UpdateItem's
         // layers) are the retail display's first three.
         for (uint32_t g = 0; g < 3; ++g)
-            rec::U32(out, rec::kGeosetGroup + 4 * g) = e.display.geoset[g];
+            rec::U32(out, rec::m_geosetGroup + 4 * g) = e.display.geoset[g];
         // Its body textures: a section the retail display paints, the marker; any other, none.
         for (uint32_t s = 0; s < 8; ++s)
-            rec::Str(out, rec::kTexture + 4 * s) = (e.sections >> s) & 1 ? e.marker : kEmpty;
+            rec::Str(out, rec::m_texture + 4 * s) = (e.sections >> s) & 1 ? e.marker : kEmpty;
         // Its attached models: named (the client asks for a name before it composes a helm's path), the retail files
         // given where the path is made.
         for (uint32_t m = 0; m < 2; ++m)
-            if (e.display.modelRes[m] && e.display.modelType[m] == 0 && !*rec::Str(out, rec::kModelName + 4 * m))
-                rec::Str(out, rec::kModelName + 4 * m) = e.marker;
+            if (e.display.modelRes[m] && e.display.modelType[m] == 0 && !*rec::Str(out, rec::m_modelName_0 + 4 * m))
+                rec::Str(out, rec::m_modelName_0 + 4 * m) = e.marker;
         // Its glow and particle colour, the retail row's: every reader of them reads this row
         // (AddLink's ItemVisual and ParticleColorID, GetItemEnchantmentVisualID).
         if (e.ownEffects)
-            retail_display::WriteEffects(out, e.item ? retail_display::MergeEffects(e.effects, rec::U32(out, rec::kItemVisual),
-                                                                                    rec::U32(out, retail_display::kParticleColor))
+            retail_display::WriteEffects(out, e.item ? retail_display::MergeEffects(e.effects, rec::U32(out, rec::m_itemVisual),
+                                                                                    rec::U32(out, rec::m_particleColorID))
                                                      : e.effects);
         return 1;
     }
@@ -254,7 +254,7 @@ namespace wxl_modern_m2::character::items
     void* __fastcall CCharacterComponent_LoadItemComponentTexture(uint8_t* self, void* edx, const uint8_t* record, uint32_t section)
     {
         Entry e;
-        if (!record || section >= 8 || !EntryOf(rec::U32(record, rec::kId), e) || rec::Str(record, rec::kTexture + 4 * section) != e.marker)
+        if (!record || section >= 8 || !EntryOf(rec::U32(record, rec::kId), e) || rec::Str(record, rec::m_texture + 4 * section) != e.marker)
         {
             if (g_config.trace && record && rec::U32(record, rec::kId) >= kTagBase)
                 Tell(true, "trace-skip", (uint64_t{rec::U32(record, rec::kId)} << 8) | section,
@@ -285,7 +285,7 @@ namespace wxl_modern_m2::character::items
         }
         // The file missing (or no file for this wearer): the section's 3.3.5 texture, when the item has one.
         uint8_t row3[rec::kSize];
-        const bool have3 = Row3(static_cast<int32_t>(e.display3), row3) && *rec::Str(row3, rec::kTexture + 4 * section);
+        const bool have3 = Row3(static_cast<int32_t>(e.display3), row3) && *rec::Str(row3, rec::m_texture + 4 * section);
         Tell(true, "texture-file", (uint64_t{e.item} << 40) | (uint64_t{section} << 32) | (w.race << 8) | (w.sex << 4),
              "item " + std::to_string(e.item) + " section " + std::to_string(section) + " (race " + std::to_string(w.race) + " sex " +
                  std::to_string(w.sex) + " class " + std::to_string(w.cls) + "): " +

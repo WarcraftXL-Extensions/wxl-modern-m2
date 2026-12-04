@@ -19,7 +19,9 @@
 #include "wxl/offsets/CCharacterCreation.hpp"
 #include "wxl/offsets/CGUnit_C.hpp"
 #include "wxl/offsets/CM2Model.hpp"
+#include "wxl/offsets/ParticleColorRec.hpp"
 #include "wxl/offsets/VisibleItem_C.hpp"
+#include "wxl/offsets/WowClientDB.hpp"
 #include "wxl/offsets/free/G.hpp"
 
 #include <cstdint>
@@ -122,7 +124,7 @@ namespace wxl_modern_m2::character::items
         // The row the client reads for the tag (our GetRecord), its +0x60 the one AddLink hands ReplaceParticleColor.
         if (!ItemDisplayInfo_GetRecord(kItemDisplayInfoDb, nullptr, static_cast<int32_t>(displayId), row))
             return 0;
-        return rec::U32(row, retail_display::kParticleColor);
+        return rec::U32(row, rec::m_particleColorID);
     }
 
     bool LayParticleColor(CM2Model* model, uint32_t particleColor)
@@ -130,15 +132,17 @@ namespace wxl_modern_m2::character::items
         if (!model || !InClientTable(off::g_particleColorDB, particleColor))
             return false;
         // ParticleColorRec (ReplaceParticleColor 0x004EAA44: `lea esi, [eax+10h]`,
-        // then [esi-0Ch], [esi], [esi+0Ch], esi += 4): id, start[3] +0x04, mid[3] +0x10, end[3] +0x1C.
+        // then [esi-0Ch], [esi], [esi+0Ch], esi += 4): id, m_start[3], m_mid[3], m_end[3].
+        namespace table = off::WowClientDB_T::fields;
+        namespace field = off::ParticleColorRec::fields;
         const auto* p = reinterpret_cast<const uint8_t*>(off::g_particleColorDB);
-        const int32_t minId = *reinterpret_cast<const int32_t*>(p + 0x10);
-        const auto* const* byId = *reinterpret_cast<const uint8_t* const* const*>(p + 0x20);
+        const int32_t minId = *reinterpret_cast<const int32_t*>(p + table::m_minID);
+        const auto* const* byId = *reinterpret_cast<const uint8_t* const* const*>(p + table::m_recordsById);
         const uint8_t* row = byId[static_cast<int32_t>(particleColor) - minId];
         const auto replace = reinterpret_cast<void(__fastcall*)(CM2Model*, void*, uint32_t, CImVector, CImVector, CImVector)>(off::CM2Model::ReplaceParticleColor);
         for (uint32_t i = 0; i < 3; ++i)
-            replace(model, nullptr, 11 + i, *reinterpret_cast<const CImVector*>(row + 0x04 + 4 * i), *reinterpret_cast<const CImVector*>(row + 0x10 + 4 * i),
-                    *reinterpret_cast<const CImVector*>(row + 0x1C + 4 * i));
+            replace(model, nullptr, 11 + i, *reinterpret_cast<const CImVector*>(row + field::m_start + 4 * i),
+                    *reinterpret_cast<const CImVector*>(row + field::m_mid + 4 * i), *reinterpret_cast<const CImVector*>(row + field::m_end + 4 * i));
         return true;
     }
 

@@ -33,7 +33,7 @@ namespace wxl_modern_m2::character::items
     namespace
     {
         const wxl::Service<wxl::Db2> g_db2;
-        Source* g_given = nullptr;
+        wxl::Db2 g_given; ///< UseDb2's table, else none
         std::recursive_mutex g_lock;
 
         /// The table's typed API when its file is read (Status 1), else null and the file with why in `missing`:
@@ -292,7 +292,7 @@ namespace wxl_modern_m2::character::items
             void Load()
             {
                 m_tried = true;
-                m_db2 = g_db2.Get();
+                m_db2 = g_given ? &g_given : g_db2.Get();
                 if (!m_db2)
                 {
                     wxl::Log::Warn("items: no wxl.db2 service (wxl-db2 not loaded): every worn item keeps its 3.3.5 appearance");
@@ -414,10 +414,10 @@ namespace wxl_modern_m2::character::items
         Db2Tables g_tables;
     }
 
-    Source& Tables() { return g_given ? *g_given : static_cast<Source&>(g_tables); }
-    bool Ready() { return g_given ? true : g_tables.Ready(); }
-    uint32_t RetailInventoryType(uint32_t itemId) { return g_given ? 0 : g_tables.InventoryType(itemId); }
-    uint32_t AppearanceDisplayType(uint32_t itemId) { return g_given ? 0xFFFFFFFFu : g_tables.DisplayType(itemId); }
+    Source& Tables() { return g_tables; }
+    bool Ready() { return g_tables.Ready(); }
+    uint32_t RetailInventoryType(uint32_t itemId) { return g_tables.InventoryType(itemId); }
+    uint32_t AppearanceDisplayType(uint32_t itemId) { return g_tables.DisplayType(itemId); }
 
     uint32_t InventoryTypeOfDisplayType(uint32_t displayType)
     {
@@ -431,6 +431,12 @@ namespace wxl_modern_m2::character::items
         static constexpr uint32_t kTypes[] = {1, 3, 4, 5, 6, 7, 8, 9, 10, 16, 19, 13, 15, 14, 24, 23};
         return displayType < sizeof(kTypes) / sizeof(kTypes[0]) ? kTypes[displayType] : 0;
     }
-    std::vector<uint32_t> LoadoutItems(uint32_t purpose, uint32_t classId, uint32_t race) { return g_given ? std::vector<uint32_t>{} : g_tables.Loadout(purpose, classId, race); }
-    void UseTables(Source* source) { g_given = source; }
+    std::vector<uint32_t> LoadoutItems(uint32_t purpose, uint32_t classId, uint32_t race) { return g_tables.Loadout(purpose, classId, race); }
+
+    void UseDb2(const WXL_Db2Api* table)
+    {
+        std::lock_guard<std::recursive_mutex> guard(g_lock);
+        g_given = wxl::Db2(table);
+        g_tables = Db2Tables{};
+    }
 }

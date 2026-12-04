@@ -17,6 +17,7 @@
 #include "wxl/Log.hpp"
 #include "wxl/game/World.hpp"
 #include "wxl/offsets/CCharacterComponent.hpp"
+#include "wxl/offsets/WowClientDB.hpp"
 #include "wxl/offsets/free/C.hpp"
 #include "wxl/offsets/free/G.hpp"
 
@@ -82,14 +83,15 @@ namespace wxl_modern_m2::character
                 g_modelOf[component] = model, g_componentOf[model] = component;
         }
 
-        /// The race's ChrRaces row (WowClientDB<ChrRacesRec> 0x00AD3428: max id +0x0C, min id +0x10, rows by id +0x20),
+        /// The race's ChrRaces row (WowClientDB<ChrRacesRec> 0x00AD3428: m_maxID, m_minID, m_recordsById),
         /// null when the table has none: Init's own lookup without its read of a row it lacks.
         const uint8_t* RaceRow(int32_t race)
         {
+            namespace table = off::WowClientDB_T::fields;
             const auto* db = reinterpret_cast<const uint8_t*>(off::g_chrRacesDB);
-            const int32_t maxId = *reinterpret_cast<const int32_t*>(db + 0x0C);
-            const int32_t minId = *reinterpret_cast<const int32_t*>(db + 0x10);
-            const auto* const* byId = *reinterpret_cast<const uint8_t* const* const*>(db + 0x20);
+            const int32_t maxId = *reinterpret_cast<const int32_t*>(db + table::m_maxID);
+            const int32_t minId = *reinterpret_cast<const int32_t*>(db + table::m_minID);
+            const auto* const* byId = *reinterpret_cast<const uint8_t* const* const*>(db + table::m_recordsById);
             return byId && race >= minId && race <= maxId ? byId[race - minId] : nullptr;
         }
 

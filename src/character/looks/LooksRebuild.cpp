@@ -13,6 +13,7 @@
 #include "wxl/offsets/CGUnit_C.hpp"
 #include "wxl/offsets/CGlueLoading.hpp"
 #include "wxl/offsets/ComponentData.hpp"
+#include "wxl/offsets/CreatureModelDataRec.hpp"
 
 #include <cctype>
 #include <cstdint>
@@ -56,11 +57,11 @@ namespace wxl_modern_m2::character::looks
             return stem;
         }
 
-        /// Whether a model is the one a CreatureModelData row names (CreatureModelDataRec m_modelName +0x08; the
+        /// Whether a model is the one a CreatureModelData row names (CreatureModelDataRec m_modelName; the
         /// model's file as it was loaded, CM2Shared m_fileName): the same path, whatever the extension and case.
         bool IsModelOf(const CM2Model* model, const uint8_t* row)
         {
-            const char* name = row ? *reinterpret_cast<const char* const*>(row + 0x08) : nullptr;
+            const char* name = row ? *reinterpret_cast<const char* const*>(row + off::CreatureModelDataRec::fields::m_modelName) : nullptr;
             if (!model || !model->m_shared || !name || !*name)
                 return true; // nothing to compare: not a model to make again
             return Stem(name) == Stem(model->m_shared->m_fileName);
@@ -87,7 +88,9 @@ namespace wxl_modern_m2::character::looks
         ModelState ModelOf(uint64_t subject)
         {
             ModelState state;
-            const auto name = [](const uint8_t* row) { return row ? *reinterpret_cast<const char* const*>(row + 0x08) : nullptr; };
+            const auto name = [](const uint8_t* row) {
+                return row ? *reinterpret_cast<const char* const*>(row + off::CreatureModelDataRec::fields::m_modelName) : nullptr;
+            };
             if (subject == WXL_LOOK_SUBJECT_CREATION)
             {
                 const uint8_t* component = CreationCharacter();

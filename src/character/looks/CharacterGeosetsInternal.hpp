@@ -11,6 +11,7 @@
 #include "wxl/Hook.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
 #include "wxl/offsets/CM2Model.hpp"
+#include "wxl/offsets/ItemDisplayInfoRec.hpp"
 #include "wxl/offsets/free/C.hpp"
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/H.hpp"
@@ -40,17 +41,18 @@ namespace wxl_modern_m2::character
             inline const auto ComponentGetSectionsRecord = reinterpret_cast<const uint8_t*(__cdecl*)(void*, int32_t, int32_t, uint32_t, int32_t, int32_t, uint8_t*)>(off::ComponentGetSectionsRecord);
         }
 
-        /// The client's item display table the prep reads (WowClientDB: max id +0x0C, min id +0x10, rows by id +0x20).
+        /// The client's item display table the prep reads (WowClientDB_RLE<ItemDisplayInfoRec>, read through GetRecord).
         inline void* const kItemDisplayInfoDb = reinterpret_cast<void*>(off::g_itemDisplayInfoDB);
 
-        /// ItemDisplayInfoRec (3.3.5, 100 bytes): its geoset groups at 0x1C, its helmet geoset visibility per sex at 0x34.
+        /// ItemDisplayInfoRec (3.3.5): its geoset groups (m_geosetGroup), its helmet geoset visibility per sex
+        /// (m_helmetGeosetVisID).
         struct ItemDisplay
         {
-            uint32_t raw[25];
-            uint32_t Group(uint32_t i) const { return raw[7 + i]; }
-            uint32_t HelmVis(uint32_t sex) const { return raw[13 + (sex & 1)]; }
+            uint32_t raw[off::ItemDisplayInfoRec::fields::kSize / 4];
+            uint32_t Group(uint32_t i) const { return raw[off::ItemDisplayInfoRec::fields::m_geosetGroup / 4 + i]; }
+            uint32_t HelmVis(uint32_t sex) const { return raw[off::ItemDisplayInfoRec::fields::m_helmetGeosetVisID / 4 + (sex & 1)]; }
         };
-        static_assert(sizeof(ItemDisplay) == 100);
+        static_assert(sizeof(ItemDisplay) == off::ItemDisplayInfoRec::fields::kSize);
 
         enum ItemSlot : uint32_t
         {

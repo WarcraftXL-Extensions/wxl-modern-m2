@@ -12,6 +12,8 @@
 
 #include "character/items/ItemAppearance.hpp"
 
+#include "wxl/abi/Db2.h"
+
 #include <cstdint>
 #include <vector>
 
@@ -34,6 +36,7 @@ namespace wxl_modern_m2::character::items
     /// ChrRaces.PlayableRaceBit, else race - 1 up to 32), in the table's order; empty when not read.
     std::vector<uint32_t> LoadoutItems(uint32_t purpose, uint32_t classId, uint32_t race);
 
-    /// A harness's own tables instead of wxl.db2 (null: the service).
-    void UseTables(Source* source);
+    /// A harness's own wxl.db2 table instead of the published service (null: the service); the tables are read again
+    /// at the next item asked.
+    void UseDb2(const WXL_Db2Api* table);
 }

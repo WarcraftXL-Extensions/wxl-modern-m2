@@ -393,7 +393,7 @@ namespace wxl_modern_m2::character::items
         const uint32_t link = (sheathed & 0xFF) ? sheath : hand;
         if (stock::IsLoaded(model, nullptr, 0, 0) && !stock::HasAttachment(model, nullptr, link))
             return -1;
-        stock::AddLink(model, link, modelPath, texturePath, visual ? visual : static_cast<int32_t>(rec::U32(row, rec::kItemVisual)), row);
+        stock::AddLink(model, link, modelPath, texturePath, visual ? visual : static_cast<int32_t>(rec::U32(row, rec::m_itemVisual)), row);
         BindExtraTextures(model, link, weapon, e.item);
         Tell(false, "weapon", e.item, "item " + std::to_string(e.item) + ": retail weapon " + modelPath);
         return static_cast<int32_t>(link);

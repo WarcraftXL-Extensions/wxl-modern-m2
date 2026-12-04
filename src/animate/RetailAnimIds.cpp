@@ -13,6 +13,8 @@
 #include "wxl/offsets/CGUnitData.hpp"
 #include "wxl/offsets/CGUnit_C.hpp"
 #include "wxl/offsets/CM2Model.hpp"
+#include "wxl/offsets/EmotesRec.hpp"
+#include "wxl/offsets/WowClientDB.hpp"
 #include "wxl/offsets/free/G.hpp"
 
 #include <windows.h>
@@ -151,20 +153,21 @@ namespace wxl_modern_m2::animate
         }
 
         /// The Emotes row's AnimID, read as PlayEmoteAnimation reads it (0x0073AB99-0x0073ABBA): g_emotesDB
-        /// (0x00AD3764) +0x0C its last id, +0x10 its first, +0x20 its rows by id; AnimID at +8.
+        /// (0x00AD3764) m_maxID its last id, m_minID its first, m_recordsById its rows by id; EmotesRec m_animID.
         bool EmoteAnim(uint32_t emote, int32_t& anim)
         {
+            namespace table = off::WowClientDB_T::fields;
             const auto* db = reinterpret_cast<const uint8_t*>(off::g_emotesDB);
-            const int32_t last = *reinterpret_cast<const int32_t*>(db + 0x0C);
-            const int32_t first = *reinterpret_cast<const int32_t*>(db + 0x10);
-            const auto* const* rows = *reinterpret_cast<const uint8_t* const* const*>(db + 0x20);
+            const int32_t last = *reinterpret_cast<const int32_t*>(db + table::m_maxID);
+            const int32_t first = *reinterpret_cast<const int32_t*>(db + table::m_minID);
+            const auto* const* rows = *reinterpret_cast<const uint8_t* const* const*>(db + table::m_recordsById);
             const auto e = static_cast<int32_t>(emote);
             if (e < first || e > last || !rows)
                 return false;
             const uint8_t* row = rows[e - first];
             if (!row)
                 return false;
-            anim = *reinterpret_cast<const int32_t*>(row + 8);
+            anim = *reinterpret_cast<const int32_t*>(row + off::EmotesRec::fields::m_animID);
             return true;
         }
 

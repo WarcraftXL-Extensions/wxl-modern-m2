@@ -15,6 +15,7 @@
 #include "wxl/offsets/CCharacterComponent.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
 #include "wxl/offsets/CM2Model.hpp"
+#include "wxl/offsets/ItemDisplayInfoRec.hpp"
 #include "wxl/offsets/SFile.hpp"
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/H.hpp"
@@ -68,15 +69,16 @@ namespace wxl_modern_m2::character::items
             inline const auto AddItemByType = reinterpret_cast<void(__fastcall*)(uint8_t*, void*, uint32_t, int32_t)>(0x004F29C0);
         }
 
-        /// The tables the client reads (WowClientDB: max id +0x0C, min id +0x10, rows by id +0x20).
+        /// The tables the client reads (off::WowClientDB_T::fields, off::WowClientDB_ItemRec::fields).
         inline void* const kItemDisplayInfoDb = reinterpret_cast<void*>(off::g_itemDisplayInfoDB);
         inline const uint8_t* const kItemDb = reinterpret_cast<const uint8_t*>(off::g_itemDB);
 
-        /// ItemDisplayInfoRec (3.3.5, 100 bytes).
+        /// ItemDisplayInfoRec (3.3.5): its fields by the SDK's names (off::ItemDisplayInfoRec::fields), the row id at +0x00
+        /// (kId) the SDK does not name.
         namespace rec
         {
-            inline constexpr size_t kSize = 100, kId = 0x00, kModelName = 0x04, kModelTexture = 0x0C, kIcon = 0x14, kGeosetGroup = 0x1C,
-                                    kFlags = 0x28, kHelmetVis = 0x34, kTexture = 0x3C, kItemVisual = 0x5C;
+            using namespace ::wxl::offsets::ItemDisplayInfoRec::fields;
+            inline constexpr size_t kId = 0x00;
             inline uint32_t& U32(uint8_t* r, size_t at) { return *reinterpret_cast<uint32_t*>(r + at); }
             inline uint32_t U32(const uint8_t* r, size_t at) { return *reinterpret_cast<const uint32_t*>(r + at); }
             inline const char*& Str(uint8_t* r, size_t at) { return *reinterpret_cast<const char**>(r + at); }

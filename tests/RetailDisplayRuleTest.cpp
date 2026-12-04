@@ -9,24 +9,27 @@
 
 #include "character/items/RetailDisplayRule.hpp"
 
+#include "wxl/offsets/ItemDisplayInfoRec.hpp"
+
 #include <cstring>
 #include <initializer_list>
 #include <utility>
 
 namespace rd = wxl_modern_m2::character::items::retail_display;
+namespace field = ::wxl::offsets::ItemDisplayInfoRec::fields;
 
 namespace
 {
     struct Row
     {
-        uint8_t bytes[rd::kRecordSize] = {};
+        uint8_t bytes[field::kSize] = {};
         Row()
         {
             // Every string the client gives is a pointer into its string block, "" for none.
-            for (uint32_t at = 0x04; at < 0x1C; at += 4)
+            for (uint32_t at = field::m_modelName_0; at < field::m_geosetGroup; at += 4)
                 Set(at, "");
             for (uint32_t s = 0; s < 8; ++s)
-                Set(rd::kTexture + 4 * s, "");
+                Set(field::m_texture + 4 * s, "");
         }
         Row& Set(uint32_t at, const char* s)
         {
@@ -39,24 +42,24 @@ namespace
     {
         // 220: body textures alone (sleeves, chest, legs).
         Row robe;
-        robe.Set(rd::kTexture + 0, "Generic_HuWk_01_Sleeve_AU").Set(rd::kTexture + 12, "Generic_HuWk_01_Chest_TU");
+        robe.Set(field::m_texture + 0, "Generic_HuWk_01_Sleeve_AU").Set(field::m_texture + 12, "Generic_HuWk_01_Chest_TU");
         CHECK(!rd::DrawsNothing(robe.bytes));
         // 453: a model and its texture, no body texture.
         Row axe;
-        axe.Set(rd::kModelName, "Axe_1H_Flint_A_01.mdx").Set(rd::kModelTexture, "Axe_1H_Flint_A_01Brown");
+        axe.Set(field::m_modelName_0, "Axe_1H_Flint_A_01.mdx").Set(field::m_modelTexture_0, "Axe_1H_Flint_A_01Brown");
         CHECK(!rd::DrawsNothing(axe.bytes));
         // The second model alone, its texture alone, the last section alone: each draws.
         Row second, secondTexture, lastSection;
-        second.Set(rd::kModelName + 4, "Shoulder_Plate_A_01.mdx");
-        secondTexture.Set(rd::kModelTexture + 4, "Shoulder_Plate_A_01");
-        lastSection.Set(rd::kTexture + 28, "Generic_Foot");
+        second.Set(field::m_modelName_1, "Shoulder_Plate_A_01.mdx");
+        secondTexture.Set(field::m_modelTexture_1, "Shoulder_Plate_A_01");
+        lastSection.Set(field::m_texture + 28, "Generic_Foot");
         CHECK(!rd::DrawsNothing(second.bytes) && !rd::DrawsNothing(secondTexture.bytes) && !rd::DrawsNothing(lastSection.bytes));
         // 18397 and 57607: an icon alone (the icon, geoset groups, flags and visual are no drawing of their own).
         Row icon;
-        icon.Set(0x14, "inv_chest_leather_07");
+        icon.Set(field::m_inventoryIcon_0, "inv_chest_leather_07");
         CHECK(rd::DrawsNothing(icon.bytes));
         // Null strings (a row made of zeros) draw nothing either.
-        uint8_t zeros[rd::kRecordSize] = {};
+        uint8_t zeros[field::kSize] = {};
         CHECK(rd::DrawsNothing(zeros));
 
         // The verdicts.
@@ -100,7 +103,7 @@ namespace
     void Effects()
     {
         // The offsets the client reads (ItemDisplayInfoRec; AddLink's `mov eax, [eax+60h]` at 0x004EAB32).
-        CHECK(rd::kItemVisual == 0x5C && rd::kParticleColor == 0x60 && rd::kParticleColor + 4 <= rd::kRecordSize);
+        CHECK(field::m_itemVisual == 0x5C && field::m_particleColorID == 0x60 && field::m_particleColorID + 4 <= field::kSize);
 
         // 683827: ItemVisual 130 in the client's ItemVisuals (stock), no colour.
         rd::Effects e = rd::EffectsOf(130, 0, true, false);
@@ -121,18 +124,19 @@ namespace
         // Written into the row: its two columns and nothing else (695118's 25 stays 25; a 3.3.5 colour the retail row
         // has not is cleared: the row no longer depends on patch-data's columns 23 and 24).
         Row row;
-        row.Set(0x14, "inv_sword_1h_draenorcrafted_d_01_a");
-        uint8_t before[rd::kRecordSize];
+        row.Set(field::m_inventoryIcon_0, "inv_sword_1h_draenorcrafted_d_01_a");
+        uint8_t before[field::kSize];
         uint32_t stale = 25, staleColor = 7;
-        std::memcpy(row.bytes + rd::kItemVisual, &stale, 4);
-        std::memcpy(row.bytes + rd::kParticleColor, &staleColor, 4);
+        std::memcpy(row.bytes + field::m_itemVisual, &stale, 4);
+        std::memcpy(row.bytes + field::m_particleColorID, &staleColor, 4);
         std::memcpy(before, row.bytes, sizeof before);
         rd::WriteEffects(row.bytes, rd::EffectsOf(25, 0, true, true));
-        CHECK(At(row.bytes, rd::kItemVisual) == 25 && At(row.bytes, rd::kParticleColor) == 0);
-        CHECK(std::memcmp(row.bytes, before, rd::kItemVisual) == 0);
-        CHECK(std::memcmp(row.bytes + rd::kParticleColor + 4, before + rd::kParticleColor + 4, rd::kRecordSize - rd::kParticleColor - 4) == 0);
+        CHECK(At(row.bytes, field::m_itemVisual) == 25 && At(row.bytes, field::m_particleColorID) == 0);
+        CHECK(std::memcmp(row.bytes, before, field::m_itemVisual) == 0);
+        CHECK(std::memcmp(row.bytes + field::m_particleColorID + 4, before + field::m_particleColorID + 4,
+                          field::kSize - field::m_particleColorID - 4) == 0);
         rd::WriteEffects(row.bytes, rd::EffectsOf(130, 1143, true, true));
-        CHECK(At(row.bytes, rd::kItemVisual) == 130 && At(row.bytes, rd::kParticleColor) == 1143);
+        CHECK(At(row.bytes, field::m_itemVisual) == 130 && At(row.bytes, field::m_particleColorID) == 1143);
     }
 
     // An item's tag over its 3.3.5 row, the deployed rows: 115584 (WoD helm, retail 139974: ParticleColorID

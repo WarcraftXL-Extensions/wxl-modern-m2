@@ -3,6 +3,8 @@
 
 #include "character/items/RetailDisplayRule.hpp"
 
+#include "wxl/offsets/ItemDisplayInfoRec.hpp"
+
 #include <cstring>
 
 // The client's record holds 32-bit pointers (Wow.exe is x86): read as this module is built.
@@ -10,6 +12,8 @@ static_assert(sizeof(const char*) == 4, "ItemDisplayInfoRec is read with 32-bit 
 
 namespace wxl_modern_m2::character::items::retail_display
 {
+    using namespace ::wxl::offsets::ItemDisplayInfoRec::fields;
+
     namespace
     {
         bool Empty(const uint8_t* record, uint32_t at)
@@ -23,10 +27,10 @@ namespace wxl_modern_m2::character::items::retail_display
     bool DrawsNothing(const uint8_t* record)
     {
         for (uint32_t m = 0; m < 2; ++m)
-            if (!Empty(record, kModelName + 4 * m) || !Empty(record, kModelTexture + 4 * m))
+            if (!Empty(record, m_modelName_0 + 4 * m) || !Empty(record, m_modelTexture_0 + 4 * m))
                 return false;
         for (uint32_t s = 0; s < 8; ++s)
-            if (!Empty(record, kTexture + 4 * s))
+            if (!Empty(record, m_texture + 4 * s))
                 return false;
         return true;
     }
@@ -80,7 +84,7 @@ namespace wxl_modern_m2::character::items::retail_display
 
     void WriteEffects(uint8_t* record, const Effects& effects)
     {
-        std::memcpy(record + kItemVisual, &effects.visual, sizeof effects.visual);
-        std::memcpy(record + kParticleColor, &effects.particleColor, sizeof effects.particleColor);
+        std::memcpy(record + m_itemVisual, &effects.visual, sizeof effects.visual);
+        std::memcpy(record + m_particleColorID, &effects.particleColor, sizeof effects.particleColor);
     }
 }

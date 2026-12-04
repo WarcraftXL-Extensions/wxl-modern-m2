@@ -11,6 +11,7 @@
 #include "format/Newer.hpp"
 
 #include "wxl/Log.hpp"
+#include "wxl/offsets/WowClientDB.hpp"
 #include "wxl/offsets/free/G.hpp"
 
 #include <mutex>
@@ -26,7 +27,7 @@ namespace wxl_modern_m2::character
 
     namespace
     {
-        /// The client's helmet geoset visibility table the prep reads (WowClientDB: max id +0x0C, min id +0x10, rows by id +0x20).
+        /// The client's helmet geoset visibility table the prep reads (WowClientDB: m_maxID, m_minID, m_recordsById).
         const uint8_t* const kHelmetGeosetVisDb = reinterpret_cast<const uint8_t*>(off::g_helmetGeosetVisDataDB);
 
         /// The groups HelmetGeosetVisData's seven columns hide (CCharacterComponent::AddHelm, Wow.exe 0x004EF0D0: hair,
@@ -46,9 +47,10 @@ namespace wxl_modern_m2::character
             if (!ItemRecord(c.Item(kHead), rec))
                 return;
             const uint32_t vis = rec.HelmVis(c.Sex());
-            const int32_t maxId = *reinterpret_cast<const int32_t*>(kHelmetGeosetVisDb + 0x0C);
-            const int32_t minId = *reinterpret_cast<const int32_t*>(kHelmetGeosetVisDb + 0x10);
-            const auto* const* byId = *reinterpret_cast<const uint32_t* const* const*>(kHelmetGeosetVisDb + 0x20);
+            namespace table = off::WowClientDB_T::fields;
+            const int32_t maxId = *reinterpret_cast<const int32_t*>(kHelmetGeosetVisDb + table::m_maxID);
+            const int32_t minId = *reinterpret_cast<const int32_t*>(kHelmetGeosetVisDb + table::m_minID);
+            const auto* const* byId = *reinterpret_cast<const uint32_t* const* const*>(kHelmetGeosetVisDb + table::m_recordsById);
             if (!vis || !byId || static_cast<int32_t>(vis) < minId || static_cast<int32_t>(vis) > maxId)
                 return;
             const uint32_t* row = byId[static_cast<int32_t>(vis) - minId];
