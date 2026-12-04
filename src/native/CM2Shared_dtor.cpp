@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Shared::~CM2Shared: a newer model's buffer freed from where it was allocated.
 
-// baseline: gen/CM2Shared_dtor.gen.cpp 0xd1b9cc474c5578d6
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "physics/Physics.hpp"
 #include "bind/Newer.hpp"
 #include "bind/ModelExtras.hpp"
@@ -26,7 +25,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

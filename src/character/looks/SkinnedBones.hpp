@@ -11,7 +11,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -34,10 +34,10 @@ namespace wxl_modern_m2::character::skinned
     /// The remap of a skinned model's bones (`child`, `childCount`) onto a character's (`parent`, `parentCount`), by
     /// the bones' name CRC; a CRC several of the character's bones share takes the one whose pivot is nearest; a bone
     /// the character does not name takes what its nearest matched ancestor in the skinned model took.
-    Remap BuildRemap(const gen::M2CompBone* child, uint32_t childCount, const gen::M2CompBone* parent, uint32_t parentCount);
+    Remap BuildRemap(const client::M2CompBone* child, uint32_t childCount, const client::M2CompBone* parent, uint32_t parentCount);
 
     /// The skinned model's bone matrices from the character's of this frame: matrix i is the character's matrix
     /// `remap.bone[i]`, or `root` (the character's own matrix) for kNoBone and for an index past `parentCount`.
-    void CopyBones(gen::C44Matrix* childMatrices, uint32_t childCount, const gen::C44Matrix* parentMatrices, uint32_t parentCount,
-                   const gen::C44Matrix& root, const Remap& remap);
+    void CopyBones(client::C44Matrix* childMatrices, uint32_t childCount, const client::C44Matrix* parentMatrices, uint32_t parentCount,
+                   const client::C44Matrix& root, const Remap& remap);
 }

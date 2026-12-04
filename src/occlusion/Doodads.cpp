@@ -2,7 +2,7 @@
 
 #include "occlusion/Doodads.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "lod/Config.hpp"
 #include "lod/Occlusion.hpp"
 #include "occlusion/OcclusionSettings.hpp"
@@ -28,8 +28,8 @@ namespace wxl_modern_m2::occlusion
     namespace
     {
         namespace off = ::wxl::offsets;
-        using gen::CM2Model;
-        using gen::M2Data;
+        using client::CM2Model;
+        using client::M2Data;
 
         constexpr uint32_t kChannel = 1;     ///< the scene's channel of the doodads
         constexpr uint32_t kGpuSlot = 1;     ///< the scene's GPU timer of the world's model pass

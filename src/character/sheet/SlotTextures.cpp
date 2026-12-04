@@ -6,7 +6,7 @@
 #include "bind/FileNames.hpp"
 #include "character/sheet/SheetCompose.hpp"
 #include "character/sheet/SheetRecipe.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
@@ -24,7 +24,7 @@
 
 namespace wxl_modern_m2::character::slots
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

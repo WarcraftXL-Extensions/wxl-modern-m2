@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <span>
@@ -63,7 +63,7 @@ namespace wxl_modern_m2::bind
     /// skeleton chunks' counts and offsets (from each chunk's data), to be parsed from `sources`; the first file of the
     /// chain holding a chunk gives it. An array the block holds itself and a skeleton holds too is refused (which of
     /// the two the model means is not known).
-    const char* TakeSkeletonArrays(gen::M2Data& block, uint32_t blockSize, const Skeleton& skeleton, ArraySources& sources);
+    const char* TakeSkeletonArrays(client::M2Data& block, uint32_t blockSize, const Skeleton& skeleton, ArraySources& sources);
 
     /// The FileDataID of a sequence's streamed keys: its (id, variation) in the model's AFID, then in each skeleton's;
     /// 0 when none names it (or names it 0). `parents`: a sequence the model took from its skeleton's parent, named by
@@ -74,7 +74,7 @@ namespace wxl_modern_m2::bind
     /// Whether every streamed sequence of `data` (parsed: its arrays are pointers; an alias taken to its source) has
     /// a FileDataID in the model's AFID or the skeletons' (a parent's sequence in its parent's). `firstMissing` gets
     /// the first one that has none.
-    bool EveryStreamedSequenceNamed(const gen::M2Data& data, std::span<const uint8_t> modelAfid, const Skeleton* skeleton,
+    bool EveryStreamedSequenceNamed(const client::M2Data& data, std::span<const uint8_t> modelAfid, const Skeleton* skeleton,
                                     uint32_t& firstMissing);
 
     /// The chunks of a streamed sequence's file: the model's own tracks (AFM2, or the whole file when it is raw, as
@@ -92,7 +92,7 @@ namespace wxl_modern_m2::bind
     /// the arrays checked still hold their offsets into the file. Lights, ribbons and particles are not checked.
     /// `skeletonOnly`: the bones' and the attachments' alone (a parent skeleton's sequence: its file's AFM2 chunk is
     /// its parent model's, not this one's).
-    const char* AnimProblem(const gen::M2Data& data, uint32_t index, const AnimChunks& chunks, uint32_t cameraStride,
+    const char* AnimProblem(const client::M2Data& data, uint32_t index, const AnimChunks& chunks, uint32_t cameraStride,
                             bool skeletonOnly = false);
 
     /// Frees the files and the skeleton (`freeA16` the client's SIMD::FreeA16).

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Model::SetPrimaryBoneSequence: newer sequences' blend-in and blend-out.
 
-// baseline: gen/CM2Model_SetPrimaryBoneSequence.gen.cpp 0xcb31e6a0a026fb9f
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Records.hpp"
 
 #include <new>
@@ -12,7 +11,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

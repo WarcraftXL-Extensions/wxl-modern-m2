@@ -7,7 +7,7 @@
 #include "api/CreationOutfitApi.h"
 #include "character/items/ItemTables.hpp"
 #include "character/items/RetailItemsInternal.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CCharacterCreation.hpp"
 #include "wxl/offsets/ItemRec.hpp"
@@ -19,7 +19,7 @@
 
 namespace wxl_modern_m2::character::items
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using namespace detail;
 
     namespace

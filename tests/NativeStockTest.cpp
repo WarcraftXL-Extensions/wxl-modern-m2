@@ -5,7 +5,7 @@
 // relocate only pointer fields, keep their memory budget, and set up their skins.
 
 #include "StockImage.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "bind/FileNames.hpp"
 #include "bind/ModelExtras.hpp"
@@ -60,7 +60,7 @@ namespace
 {
     namespace stock = wxl::stock;
     namespace off = wxl::offsets;
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using stock::Check;
 
 #include "NativeStockHarness.inl"

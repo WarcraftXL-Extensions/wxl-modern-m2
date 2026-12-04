@@ -9,7 +9,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     void detail::InitExtras(CM2Model* self, M2Data* data, uint8_t* memory, uint32_t ribbonOffset, uint32_t emitterOffset, uint8_t*& cursor)
     {

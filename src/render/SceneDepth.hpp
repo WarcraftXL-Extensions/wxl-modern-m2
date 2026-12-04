@@ -26,7 +26,7 @@
 
 #include <cstdint>
 
-namespace wxl_modern_m2::gen
+namespace wxl_modern_m2::client
 {
     struct CM2Scene;
 }
@@ -81,7 +81,7 @@ namespace wxl_modern_m2::render::scenedepth
 
     /// Whether `scene` (a model scene being drawn) can read the world's depth now; `at` then holds what to bind. `at.miss`
     /// says why not.
-    bool Readable(const gen::CM2Scene* scene, Reading& at);
+    bool Readable(const client::CM2Scene* scene, Reading& at);
 
     /// The texture on kSampler (point, clamped) and the row at kRowRegister (through the client's device, whose cache of
     /// pixel rows then holds it). False (nothing bound) when the slot is busy (at.miss SlotBusy).

@@ -15,7 +15,7 @@
 #pragma once
 
 #include "character/looks/Looks.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/abi/Appearance.h"
 
@@ -69,7 +69,7 @@ namespace wxl_modern_m2::character
     /// composition's (not made yet: its first layer bound, logged). Through the client's CM2Model::ReplaceTexture
     /// (kept for later when the model is not loaded); the textures are the client's own BLP textures, made again by
     /// it after a device reset.
-    void BindLookTextures(gen::CM2Model* model, const Look& look);
+    void BindLookTextures(client::CM2Model* model, const Look& look);
 
     /// The client's five appearance bytes as ChrCustomizationConversion names them (OptionID 1 to 5).
     struct LegacyBytes
@@ -128,13 +128,13 @@ namespace wxl_modern_m2::character
     /// and earrings (35), the ears (7) at 702 as the client's defaults have them; every geoset of group 32; then the
     /// governed ones hidden and the recipe's shown. Calls the client's CM2Model::SetGeometryVisible (kept for later when
     /// the model is not loaded yet).
-    void ShowLook(gen::CM2Model* model, const Look& look);
+    void ShowLook(client::CM2Model* model, const Look& look);
 
     /// An item's geoset `geoset` shown in place of the geosets `first` to `last` (its group), as the client's
     /// GeosRenderPrep does; but on a loaded model whose skin lacks the geoset (a retail mechagnome's heavy belt, 1802),
     /// nothing changed: the group stays as the look set it (not confirmed what retail does there;
     /// items::ItemGeosetTakesGroup), told once a model and geoset. False when the geoset was left out.
-    bool ShowItemGeoset(gen::CM2Model* model, uint32_t first, uint32_t last, uint32_t geoset);
+    bool ShowItemGeoset(client::CM2Model* model, uint32_t first, uint32_t last, uint32_t geoset);
 
     /// The table BuildLook asks instead of the published wxl.appearance (a harness hands its own; null: the service).
     void UseAppearance(const WXL_AppearanceApi* table);
@@ -144,7 +144,7 @@ namespace wxl_modern_m2::character
 
     /// A retail creature display's geosets (CreatureDisplayInfoGeosetData through wxl.appearance): 1 to 899 hidden,
     /// then each row's group hidden and its geoset shown. False when the display has none (left to the client).
-    bool ShowCreatureGeosets(gen::CM2Model* model, uint32_t displayId);
+    bool ShowCreatureGeosets(client::CM2Model* model, uint32_t displayId);
     bool On();
 
     /// The CreatureDisplayInfoExtra row an NPC component was built from (CGUnit_C::BuildComponentObject); 0 forgets
@@ -210,5 +210,5 @@ namespace wxl_modern_m2::character
 
     // The natives.
     void __fastcall CCharacterComponent_GeosRenderPrep(void* self, void* edx);
-    void __cdecl CCharacterComponent_ApplyMonsterGeosets(gen::CM2Model* model, const void* displayRec);
+    void __cdecl CCharacterComponent_ApplyMonsterGeosets(client::CM2Model* model, const void* displayRec);
 }

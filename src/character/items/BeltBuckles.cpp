@@ -29,7 +29,7 @@
 
 namespace wxl_modern_m2::character::items::buckles
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

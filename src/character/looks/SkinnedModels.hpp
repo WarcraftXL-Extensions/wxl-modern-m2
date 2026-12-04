@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -51,11 +51,11 @@ namespace wxl_modern_m2::character::skinned
     /// The look's skinned models on a character's model whose geosets were just decided: the character's geosets of
     /// the groups they cover hidden, each collection file attached (the one already there kept when it is the same
     /// file), its geosets and textures set; a link the look no longer names detached. Main thread.
-    void Apply(gen::CM2Model* parent, const Look& look);
+    void Apply(client::CM2Model* parent, const Look& look);
 
     /// From CM2Model::AnimateMT, once a skinned model's own bones are done (any thread): its matrices are its
     /// character's of this frame. An item's collection (IsItemLink) follows whether RetailSkinnedModels is on or not.
-    void Follow(gen::CM2Model* child, gen::CM2Model* parent);
+    void Follow(client::CM2Model* child, client::CM2Model* parent);
 
     /// Once a frame: the minute's "skinned models" line.
     void Frame();

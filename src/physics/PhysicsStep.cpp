@@ -25,7 +25,7 @@
 
 namespace wxl_modern_m2::physics
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using namespace detail;
 
     namespace

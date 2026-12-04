@@ -12,7 +12,7 @@ namespace wxl_modern_m2::bind
 {
     namespace
     {
-        using namespace gen;
+        using namespace client;
 
         /// The first model version whose batches' geosetIndex is their second flags (format/Newer.hpp kFirstSecondFlags).
         constexpr uint32_t kFirstSecondFlagsVersion = 274;

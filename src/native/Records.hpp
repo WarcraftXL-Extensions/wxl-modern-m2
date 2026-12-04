@@ -21,11 +21,11 @@ namespace wxl_modern_m2::native
 
     /// Camera i as the client's record: the client's own as it lies; a newer one (0x74, its field of view a track at
     /// the end) read into `local`, its field of view the track's first key. Its tracks keep pointing at the file.
-    inline gen::M2Camera* CameraAt(const gen::CM2Shared* shared, gen::M2Data* data, uint32_t i, gen::M2Camera& local)
+    inline client::M2Camera* CameraAt(const client::CM2Shared* shared, client::M2Data* data, uint32_t i, client::M2Camera& local)
     {
         auto* first = reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(data->m_cameras.m_offset));
         if (data->m_version < format::kFirstNewer)
-            return reinterpret_cast<gen::M2Camera*>(first) + i;
+            return reinterpret_cast<client::M2Camera*>(first) + i;
         const uint8_t* rec = first + static_cast<size_t>(format::kCameraStride) * i;
         std::memcpy(&local.m_type, rec + 0x00, 4);
         std::memcpy(&local.m_farClip, rec + 0x04, 4);
@@ -36,7 +36,7 @@ namespace wxl_modern_m2::native
         std::memcpy(&local.m_targetPositionBase, rec + 0x40, sizeof local.m_targetPositionBase);
         std::memcpy(&local.m_roll, rec + format::kCameraTracks[2], sizeof local.m_roll);
         // The fov track's first key (a spline key: value, then its tangents).
-        gen::M2Track_M2SplineKey_float fov;
+        client::M2Track_M2SplineKey_float fov;
         std::memcpy(&fov, rec + format::kCameraFovTrack, sizeof fov);
         local.m_fieldOfView = kDefaultFov;
         bool keyed = false;
@@ -53,28 +53,28 @@ namespace wxl_modern_m2::native
     }
 
     /// Particle i's extras, or null (the client's models, or a particle that needs none).
-    inline const bind::ParticleExtra* ExtraOf(const gen::CM2Shared* shared, uint32_t i)
+    inline const bind::ParticleExtra* ExtraOf(const client::CM2Shared* shared, uint32_t i)
     {
         const bind::ModelSide* side = bind::Newer(shared);
         return side && side->extras && i < side->extras->particles ? &side->extras->particle[i] : nullptr;
     }
 
     /// The gravity track the client animates: compressed keys read as its gravity, else the record's own.
-    inline gen::M2Track_float& GravityTrack(const gen::CM2Shared* shared, uint32_t i, gen::M2Particle& record)
+    inline client::M2Track_float& GravityTrack(const client::CM2Shared* shared, uint32_t i, client::M2Particle& record)
     {
         const bind::ParticleExtra* e = ExtraOf(shared, i);
-        return e && e->compressedGravity ? const_cast<gen::M2Track_float&>(e->gravity) : record.m_gravityTrack;
+        return e && e->compressedGravity ? const_cast<client::M2Track_float&>(e->gravity) : record.m_gravityTrack;
     }
 
     /// Whether particle i's source height comes from its EXP2/EXPT entry (its record's track is then not used).
-    inline bool OwnZSource(const gen::CM2Shared* shared, uint32_t i)
+    inline bool OwnZSource(const client::CM2Shared* shared, uint32_t i)
     {
         const bind::ParticleExtra* e = ExtraOf(shared, i);
         return e && e->hasZSource;
     }
 
     /// The texture a particle draws: a newer multi-texture particle's first (5 bits each), within the model's.
-    inline uint32_t ParticleTexture(const gen::CM2Shared* shared, const gen::M2Particle& p)
+    inline uint32_t ParticleTexture(const client::CM2Shared* shared, const client::M2Particle& p)
     {
         bind::ModelSide* side = bind::Newer(shared);
         if (!side)
@@ -96,11 +96,11 @@ namespace wxl_modern_m2::native
     /// is submerged, ignored with Multitexture). Its texture is a distortion map (the ripples'
     /// 8fx_ambient_waterfall_ripple01_misty_4: red the pattern, green and blue 255, alpha about 1), which retail reads
     /// to bend the scene behind the quad and never draws as colours.
-    inline bool RefractionParticle(const gen::M2Particle& p) { return (p.m_flags & 0x10100000u) == 0x100000u; }
+    inline bool RefractionParticle(const client::M2Particle& p) { return (p.m_flags & 0x10100000u) == 0x100000u; }
 
     /// Whether a newer model's refraction particle is left unemitted (RefractionParticles off): the client has no
     /// refraction program, and its plain particle draws the distortion map as flat cyan squares.
-    inline bool HiddenRefraction(const gen::CM2Shared* shared, const gen::M2Particle& p)
+    inline bool HiddenRefraction(const client::CM2Shared* shared, const client::M2Particle& p)
     {
         return !bind::g_switches.refractionParticles && RefractionParticle(p) && bind::Newer(shared);
     }
@@ -109,7 +109,7 @@ namespace wxl_modern_m2::native
     /// the emitter keeps the premultiplied state, render/BlendModes.hpp) once render/BlendAdd.cpp's reads are in, drawn
     /// as the client's additive (4) otherwise. Whether 7 draws premultiplied or additive is ParticleBlendAdd's, read at
     /// each draw.
-    inline uint8_t ParticleBlend(const gen::CM2Shared* shared, uint8_t blend)
+    inline uint8_t ParticleBlend(const client::CM2Shared* shared, uint8_t blend)
     {
         if (blend == 7)
             if (bind::ModelSide* side = bind::Newer(shared))
@@ -126,7 +126,7 @@ namespace wxl_modern_m2::native
     /// The passes a ribbon's emitter is made with: one a texture for the client's models and with RibbonTextures 0 (the
     /// client's: a texture past the record's materials takes a material read past their array); a newer ribbon's
     /// textures that have a material otherwise (RibbonTextures 2 combines the others in at the draw).
-    inline uint32_t RibbonLayers(const gen::CM2Shared* shared, const gen::M2Ribbon& r)
+    inline uint32_t RibbonLayers(const client::CM2Shared* shared, const client::M2Ribbon& r)
     {
         const uint32_t textures = r.m_textureIndices.m_count, materials = r.m_materialIndices.m_count;
         if (!bind::Newer(shared) || bind::g_switches.ribbonTextures == 0 || materials >= textures)
@@ -140,7 +140,7 @@ namespace wxl_modern_m2::native
     /// A newer ribbon's life below the client's shortest, kept as the record gives it with RibbonTextures 2 (retail's
     /// shortest is not confirmed: here it keeps the record's). The emitter's edges stay counted for 0.25 s (more than
     /// enough); its life and the inverse its edges age by are the record's (0.15 s for light trails).
-    inline void RibbonLifetime(const gen::CM2Shared* shared, const gen::M2Ribbon& r, gen::CRibbonEmitter& emitter)
+    inline void RibbonLifetime(const client::CM2Shared* shared, const client::M2Ribbon& r, client::CRibbonEmitter& emitter)
     {
         if (!bind::Newer(shared) || bind::g_switches.ribbonTextures != 2 || !(r.m_edgeLifetime > 0.0f) || r.m_edgeLifetime >= kClientRibbonLife)
             return;
@@ -161,7 +161,7 @@ namespace wxl_modern_m2::native
     /// vertex\gpuribbon.bls: each vertex between two control points by a saturated fraction), whole at any rate. With
     /// RibbonEdges a newer ribbon emits at least kRibbonEdgesPerLife edges a life; the client's models and the others
     /// keep their record's rate.
-    inline float RibbonEdgesPerSecond(const gen::CM2Shared* shared, const gen::M2Ribbon& r)
+    inline float RibbonEdgesPerSecond(const client::CM2Shared* shared, const client::M2Ribbon& r)
     {
         if (!bind::Newer(shared) || !bind::g_switches.ribbonEdges)
             return r.m_edgesPerSecond;
@@ -173,7 +173,7 @@ namespace wxl_modern_m2::native
     }
 
     /// A newer particle's geometry (GPID) or recursion (RPID) model named by FileDataID, else null.
-    inline const char* ParticleModel(const gen::CM2Shared* shared, const char (&tag)[5], uint32_t i, char (&out)[bind::kNameSize])
+    inline const char* ParticleModel(const client::CM2Shared* shared, const char (&tag)[5], uint32_t i, char (&out)[bind::kNameSize])
     {
         bind::ModelSide* side = bind::Newer(shared);
         const uint32_t id = side ? bind::IdAt(bind::ChunkOf(*side, tag), i) : 0;
@@ -187,24 +187,24 @@ namespace wxl_modern_m2::native
     /// The crossfade into a sequence: a newer model's blend-out of the sequence left and blend-in of the one
     /// entered, the longer of the two (the client fades one into the other over a single time); the client's own
     /// sequence's one time.
-    inline uint32_t BlendTime(const gen::M2Data& data, const gen::M2Sequence& entered, uint32_t left)
+    inline uint32_t BlendTime(const client::M2Data& data, const client::M2Sequence& entered, uint32_t left)
     {
         if (data.m_version < format::kFirstNewer)
             return entered.m_blendTime;
         const uint32_t in = entered.m_blendTime & 0xFFFF;
         if (left >= data.m_sequences.m_count)
             return in;
-        const auto* sequences = reinterpret_cast<const gen::M2Sequence*>(static_cast<uintptr_t>(data.m_sequences.m_offset));
+        const auto* sequences = reinterpret_cast<const client::M2Sequence*>(static_cast<uintptr_t>(data.m_sequences.m_offset));
         const uint32_t out = sequences[left].m_blendTime >> 16;
         return in > out ? in : out;
     }
 
     /// A sequence's blend-in and blend-out times: a newer sequence's two 16-bit times, the client's one 32-bit time.
-    inline uint32_t BlendIn(const gen::M2Data& data, const gen::M2Sequence& s)
+    inline uint32_t BlendIn(const client::M2Data& data, const client::M2Sequence& s)
     {
         return data.m_version >= format::kFirstNewer ? s.m_blendTime & 0xFFFF : s.m_blendTime;
     }
-    inline uint32_t BlendOut(const gen::M2Data& data, const gen::M2Sequence& s)
+    inline uint32_t BlendOut(const client::M2Data& data, const client::M2Sequence& s)
     {
         return data.m_version >= format::kFirstNewer ? s.m_blendTime >> 16 : s.m_blendTime;
     }

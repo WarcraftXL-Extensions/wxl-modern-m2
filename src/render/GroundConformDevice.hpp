@@ -5,7 +5,7 @@
 #pragma once
 
 #include "api/GxNative.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "render/GroundConformRule.hpp"
 #include "render/Programs.hpp"
 #include "render/SceneDepth.hpp"
@@ -22,7 +22,7 @@
 
 namespace wxl_modern_m2::render::groundconform::device_internal
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     namespace off = ::wxl::offsets;
 
     constexpr uintptr_t kIXformSetViewport = 0x006A99E0;

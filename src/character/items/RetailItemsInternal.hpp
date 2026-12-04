@@ -9,7 +9,7 @@
 #include "character/items/ItemAppearance.hpp"
 #include "character/items/RetailDisplayRule.hpp"
 #include "character/items/RetailItems.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "wxl/Hook.hpp"
 #include "wxl/game/World.hpp"
 #include "wxl/offsets/CCharacterComponent.hpp"
@@ -30,7 +30,7 @@ namespace wxl_modern_m2::character::items
 {
     namespace detail
     {
-        using namespace wxl_modern_m2::gen;
+        using namespace wxl_modern_m2::client;
 
         namespace off = ::wxl::offsets;
 

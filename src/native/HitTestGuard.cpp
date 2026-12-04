@@ -13,7 +13,7 @@
 #include "native/HitTestGuard.hpp"
 
 #include "bind/ModelSide.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/NativeSettings.hpp"
 
 #include "wxl/Hook.hpp"
@@ -30,7 +30,7 @@ namespace wxl_modern_m2::native
 {
     namespace
     {
-        using namespace gen;
+        using namespace client;
         namespace off = wxl::offsets;
 
         constexpr uint32_t kMagicMD20 = 0x3032444D; // 'MD20'

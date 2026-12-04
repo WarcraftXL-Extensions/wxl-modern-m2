@@ -11,7 +11,7 @@
 #include "render/SceneDepth.hpp"
 #include "render/Twin.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -34,7 +34,7 @@
 
 namespace wxl_modern_m2::render::depthfade
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

@@ -3,11 +3,10 @@
 // effect 3 and effects 4 and 6 onto retail's own (ours: programs/ModelPixel.hlsl, and programs/ModelFade.hlsl for effect 6's
 // VS_Diffuse_T1_T1).
 
-// baseline: gen/CM2Shared_GetEffect_00836C90.gen.cpp 0x1618e810384baf05
 
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "render/EdgeFade.hpp"
 #include "render/Programs.hpp"
 
@@ -19,7 +18,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

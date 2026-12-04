@@ -9,7 +9,7 @@
 
 #include "character/items/ItemCollections.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/offsets/CGxTexFlags.hpp"
 #include "wxl/offsets/CM2Model.hpp"
@@ -25,7 +25,7 @@
 
 namespace wxl_modern_m2::character::items::collections::detail
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace off = ::wxl::offsets;
 

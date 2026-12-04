@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -17,25 +17,25 @@
 namespace wxl_modern_m2::render::fadetwin
 {
     /// A program's holder count (CGxShader 0x1C).
-    inline uint32_t& Holders(gen::CGxShader* shader)
+    inline uint32_t& Holders(client::CGxShader* shader)
     {
         return *reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(shader) + 0x1C);
     }
 
     /// `twin` made `effect` with `pixels` (16 programs) for pixel programs: its pass and vertex programs, each program it
     /// names held once more.
-    inline void CopyTwin(gen::CShaderEffect& twin, const gen::CShaderEffect& effect, void* const* pixels)
+    inline void CopyTwin(client::CShaderEffect& twin, const client::CShaderEffect& effect, void* const* pixels)
     {
         twin.m_fixedFuncPassCount = effect.m_fixedFuncPassCount;
         std::memcpy(twin.m_colorOps, effect.m_colorOps, sizeof twin.m_colorOps);
         std::memcpy(twin.m_alphaOps, effect.m_alphaOps, sizeof twin.m_alphaOps);
         std::memcpy(twin.m_vertexShaders, effect.m_vertexShaders, sizeof twin.m_vertexShaders);
         for (uint32_t k = 0; k < 16; ++k)
-            twin.m_pixelShaders[k] = static_cast<gen::CGxShader*>(pixels[k]);
-        for (gen::CGxShader* s : twin.m_vertexShaders)
+            twin.m_pixelShaders[k] = static_cast<client::CGxShader*>(pixels[k]);
+        for (client::CGxShader* s : twin.m_vertexShaders)
             if (s)
                 ++Holders(s);
-        for (gen::CGxShader* s : twin.m_pixelShaders)
+        for (client::CGxShader* s : twin.m_pixelShaders)
             if (s)
                 ++Holders(s);
     }
@@ -43,12 +43,12 @@ namespace wxl_modern_m2::render::fadetwin
     /// The twin's programs given back, each once, as the client's destructor gives an effect's back (`release(slot)`: the
     /// device's ShaderDestroy on the slot), the slots emptied.
     template <class Release>
-    void ReleaseTwin(gen::CShaderEffect& twin, Release&& release)
+    void ReleaseTwin(client::CShaderEffect& twin, Release&& release)
     {
-        for (gen::CGxShader*& s : twin.m_vertexShaders)
+        for (client::CGxShader*& s : twin.m_vertexShaders)
             if (s)
                 release(&s), s = nullptr;
-        for (gen::CGxShader*& s : twin.m_pixelShaders)
+        for (client::CGxShader*& s : twin.m_pixelShaders)
             if (s)
                 release(&s), s = nullptr;
     }

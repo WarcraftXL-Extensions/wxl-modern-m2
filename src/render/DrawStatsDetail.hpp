@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <intrin.h>
 
@@ -51,7 +51,7 @@ namespace wxl_modern_m2::render::drawstats::detail
     {
         uint64_t ticks[kWatched] = {}, worst = 0;
         uint32_t count[kWatched] = {}, worstKind = 0;
-        const gen::CM2Model* worstModel = nullptr;
+        const client::CM2Model* worstModel = nullptr;
         // Inside the elements, by three stamps at the client's own functions' ends: up to SetupTextures' end (the
         // effect, the lighting, the material, the textures: TextureGetGxTex(texture, 1) waits there for a texture not
         // made yet), from there to SetBatchVertices' end (a shared model's buffers made and filled), from there to the
@@ -78,7 +78,7 @@ namespace wxl_modern_m2::render::drawstats::detail
         if (spent > g_watch.worst) {
             g_watch.worst = spent;
             g_watch.worstKind = kind;
-            const gen::M2Element* element = render ? static_cast<const gen::CM2SceneRender*>(render)->m_curElement : nullptr;
+            const client::M2Element* element = render ? static_cast<const client::CM2SceneRender*>(render)->m_curElement : nullptr;
             g_watch.worstModel = element ? element->m_model : nullptr;
         }
     }

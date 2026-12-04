@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Model::AnimateMT: newer cameras in the client's layout.
 
-// baseline: gen/CM2Model_AnimateMT.gen.cpp 0x636070e7c19ebaf3
 
 #include "native/CM2Model_AnimateMT.hpp"
 #include "character/looks/FaceBones.hpp"
@@ -12,7 +11,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using namespace detail::model_animate;
 
     // CM2Model::AnimateMT, Wow.exe 0x0082F0F0 (thiscall).

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# ctest: the readers on made-up files and over a corpus of real ones, the generated baselines beside Wow.exe's
+# ctest: the readers on made-up files and over a corpus of real ones, the native functions beside Wow.exe's
 # own, and the wide-index arithmetic (Windows executables, under wine).
 
 set(src "${PROJECT_SOURCE_DIR}/src")
@@ -69,18 +69,7 @@ string(REPLACE ";" "|" WXL_CORPUS_DIRS "${WXL_CORPUS_DIR}") # one argument: CMak
 add_test(NAME wxl-modern-m2-corpus COMMAND wxl-modern-m2-corpus "${WXL_CORPUS_DIRS}")
 set_tests_properties(wxl-modern-m2-corpus PROPERTIES SKIP_RETURN_CODE 77 LABELS corpus)
 
-# The generated baselines against Wow.exe's own functions on made-up models, and on the client's own models
-# when WXL_STOCK_MODELS names a folder of them (skipped without $WXL_WOW_EXE).
-file(GLOB WXL_MODERN_M2_GEN CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/gen/*.gen.cpp")
-wxl_add_stock_test(wxl-modern-m2-stock SOURCES StockLoadTest.cpp ${WXL_MODERN_M2_GEN}
-                   LINK WarcraftXL::sdk wxl-modern-m2-format)
-target_include_directories(wxl-modern-m2-stock PRIVATE "${PROJECT_SOURCE_DIR}/src")
-if(MSVC)
-    target_compile_options(wxl-modern-m2-stock PRIVATE /wd4068)
-endif()
 set(WXL_STOCK_MODELS "$ENV{WXL_STOCK_MODELS}" CACHE PATH "A folder of the client's own models for the stock test")
-set_tests_properties(wxl-modern-m2-stock PROPERTIES ENVIRONMENT "WXL_STOCK_MODELS=${WXL_STOCK_MODELS}")
-
 # The native model functions beside Wow.exe's own, through Wow.exe's entry points: the client's models byte for
 # byte (WXL_STOCK_MODELS), newer models loaded within their budget (WXL_NEWER_MODELS; skipped without $WXL_WOW_EXE).
 file(GLOB WXL_MODERN_M2_NATIVE CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/native/*.cpp" "${PROJECT_SOURCE_DIR}/src/bind/*.cpp"

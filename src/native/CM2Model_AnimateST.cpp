@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Model::AnimateST: newer cameras in the client's layout.
 
-// baseline: gen/CM2Model_AnimateST.gen.cpp 0xd6e06beee5aa6863
 
 #include "diagnostics/RibbonTrace.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Records.hpp"
 
 #include <new>
@@ -18,7 +17,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

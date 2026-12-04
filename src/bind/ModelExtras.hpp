@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <span>
@@ -18,7 +18,7 @@ namespace wxl_modern_m2::bind
         bool hasZSource = false;          ///< EXP2/EXPT gives the source height (the record's track is the old one)
         bool compressedGravity = false;   ///< flag 0x800000: `gravity` holds the keys read as the client's gravity
         bool sidewaysGravity = false;     ///< some key pulls sideways (dropped: the client's emitter has no such axis)
-        gen::M2Track_float gravity{};     ///< the record's timing, the keys' vertical gravity
+        client::M2Track_float gravity{};     ///< the record's timing, the keys' vertical gravity
     };
 
     /// A model's extras: one per particle, then the gravity keys they point to.
@@ -35,11 +35,11 @@ namespace wxl_modern_m2::bind
 
     /// Builds a parsed newer model's extras (its particles' records at their stride, `file` its chunks), or null
     /// when its particles need none. One allocation, freed by FreeExtras.
-    ModelExtras* BuildExtras(const gen::M2Data& data, std::span<const uint8_t> file, uint32_t stride);
+    ModelExtras* BuildExtras(const client::M2Data& data, std::span<const uint8_t> file, uint32_t stride);
 
     /// A streamed sequence's compressed gravity keys, once its file is parsed: read as the client's gravity into the
     /// room BuildExtras kept for them.
-    void FillStreamedGravity(ModelExtras* extras, const gen::M2Data& data, uint32_t stride, uint32_t sequence);
+    void FillStreamedGravity(ModelExtras* extras, const client::M2Data& data, uint32_t stride, uint32_t sequence);
 
     void FreeExtras(ModelExtras* extras);
 }

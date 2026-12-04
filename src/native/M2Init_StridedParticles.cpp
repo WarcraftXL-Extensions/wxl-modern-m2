@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // M2Init<M2Particle> at a record's stride.
 
-// baseline: gen/M2Init_0083AF90.gen.cpp 0x3215af9dfa13c446
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Natives.hpp"
 
 #include <new>
@@ -13,7 +12,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

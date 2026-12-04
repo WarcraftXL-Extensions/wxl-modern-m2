@@ -117,13 +117,13 @@ namespace wxl_modern_m2::bind
         std::atomic<long> g_missingEmitters{0};
     }
 
-    void NoteMissingEmitter(const gen::CM2Model* model, uint32_t index)
+    void NoteMissingEmitter(const client::CM2Model* model, uint32_t index)
     {
         const long n = ++g_missingEmitters;
         if (n > 16)
             return;
-        const gen::CM2Shared* shared = model->m_shared;
-        const gen::M2Data* data = shared ? shared->m_data : nullptr;
+        const client::CM2Shared* shared = model->m_shared;
+        const client::M2Data* data = shared ? shared->m_data : nullptr;
         wxl::Log::Warn("models: particle {} of model {:p} has no emitter (its emitters at {:p}, its particles at {:p}, flags 0x{:x}); "
                        "shared {:p} '{}' data {:p} of {} particles: the particle left out, not animated nor drawn (EmitterGuard){}",
                        index, static_cast<const void*>(model), static_cast<const void*>(model->m_particleEmitters),

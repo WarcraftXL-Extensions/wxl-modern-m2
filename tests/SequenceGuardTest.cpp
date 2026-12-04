@@ -44,7 +44,7 @@ namespace
     const char* Refusal(const std::vector<uint8_t>& block, bool skeleton)
     {
         const auto size = static_cast<uint32_t>(block.size());
-        return bind::NewerSequenceRefusal(*reinterpret_cast<const gen::M2Data*>(block.data()), size, block.data(), size, skeleton);
+        return bind::NewerSequenceRefusal(*reinterpret_cast<const client::M2Data*>(block.data()), size, block.data(), size, skeleton);
     }
 
     bool Has(const char* text, const char* part) { return text && std::strstr(text, part); }
@@ -112,7 +112,7 @@ namespace
                 if (!Model(Read(it->path()), block, skeleton))
                     continue;
                 ++models;
-                const auto* data = reinterpret_cast<const gen::M2Data*>(block.data());
+                const auto* data = reinterpret_cast<const client::M2Data*>(block.data());
                 const auto size = static_cast<uint32_t>(block.size());
                 const char* why = bind::NewerSequenceRefusal(*data, size, block.data(), size, skeleton);
                 refused += why != nullptr;

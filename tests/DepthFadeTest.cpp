@@ -112,8 +112,8 @@ namespace
             alignas(4) uint8_t bytes[0x58] = {};
         };
         static Program vertex[90], ours[16];
-        auto shader = [](Program& p) { return reinterpret_cast<gen::CGxShader*>(p.bytes); };
-        gen::CShaderEffect original{}, twin{};
+        auto shader = [](Program& p) { return reinterpret_cast<client::CGxShader*>(p.bytes); };
+        client::CShaderEffect original{}, twin{};
         for (uint32_t k = 0; k < 90; ++k)
             original.m_vertexShaders[k] = shader(vertex[k]), render::fadetwin::Holders(shader(vertex[k])) = 1;
         original.m_fixedFuncPassCount = 1;
@@ -128,7 +128,7 @@ namespace
         CHECK(render::fadetwin::Holders(shader(vertex[3])) == 1 && render::fadetwin::Holders(shader(vertex[33])) == 3 && render::fadetwin::Holders(shader(vertex[70])) == 2 &&
               render::fadetwin::Holders(shader(ours[0])) == 2);
         // Given back as often as held.
-        render::fadetwin::ReleaseTwin(twin, [](gen::CGxShader** slot) { --render::fadetwin::Holders(*slot); });
+        render::fadetwin::ReleaseTwin(twin, [](client::CGxShader** slot) { --render::fadetwin::Holders(*slot); });
         uint32_t wrong = 0;
         for (Program& p : vertex)
             wrong += render::fadetwin::Holders(shader(p)) != 1;
@@ -137,7 +137,7 @@ namespace
         CHECK(wrong == 0);
 
         // A shadow-1 permutation missing: no twin, nothing held.
-        gen::CShaderEffect gap = original, none{};
+        client::CShaderEffect gap = original, none{};
         gap.m_vertexShaders[31] = nullptr;
         CHECK(!CopyDepthTwin(none, gap, pixels) && none.m_pixelShaders[0] == nullptr && render::fadetwin::Holders(shader(ours[0])) == 1);
     }

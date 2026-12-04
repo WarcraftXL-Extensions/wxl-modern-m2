@@ -8,7 +8,7 @@
 
 namespace wxl_modern_m2::character::skinned
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     Remap BuildRemap(const M2CompBone* child, uint32_t childCount, const M2CompBone* parent, uint32_t parentCount)
     {

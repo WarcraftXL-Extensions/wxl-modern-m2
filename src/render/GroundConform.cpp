@@ -10,7 +10,7 @@
 #include "render/Programs.hpp"
 #include "render/SceneDepth.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Intercept.hpp"
@@ -30,7 +30,7 @@
 
 namespace wxl_modern_m2::render::groundconform
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using namespace device_internal;
 
     namespace

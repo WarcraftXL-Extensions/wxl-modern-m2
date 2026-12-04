@@ -6,7 +6,7 @@
 
 #include "character/looks/CharacterGeosets.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
@@ -29,15 +29,15 @@ namespace wxl_modern_m2::character
 
         namespace stock
         {
-            inline const auto SetGeometryVisible = reinterpret_cast<void(__fastcall*)(gen::CM2Model*, void*, uint32_t, uint32_t, int32_t)>(off::CM2Model::SetGeometryVisible);
-            inline const auto OptimizeVisibleGeometry = reinterpret_cast<void(__fastcall*)(gen::CM2Model*, void*)>(off::CM2Model::OptimizeVisibleGeometry);
+            inline const auto SetGeometryVisible = reinterpret_cast<void(__fastcall*)(client::CM2Model*, void*, uint32_t, uint32_t, int32_t)>(off::CM2Model::SetGeometryVisible);
+            inline const auto OptimizeVisibleGeometry = reinterpret_cast<void(__fastcall*)(client::CM2Model*, void*)>(off::CM2Model::OptimizeVisibleGeometry);
             /// WowClientDB_RLE<ItemDisplayInfoRec>::GetRecord (Wow.exe 0x004CFD90, thiscall): the 100-byte record copied.
             inline const auto GetItemDisplay = reinterpret_cast<int32_t(__fastcall*)(void*, void*, int32_t, void*)>(0x004CFD90);
-            inline const auto ReplaceTexture = reinterpret_cast<void(__fastcall*)(gen::CM2Model*, void*, uint32_t, gen::CTexture*)>(off::CM2Model::ReplaceTexture);
-            inline const auto HandleClose = reinterpret_cast<void(__cdecl*)(gen::HOBJECT__*)>(off::HandleClose);
-            inline const auto CGxTexFlags_ctor = reinterpret_cast<void(__fastcall*)(gen::CGxTexFlags*, void*, gen::EGxTexFilter, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)>(off::CGxTexFlags::ctor);
-            inline const auto TextureCreate = reinterpret_cast<gen::CTexture*(__cdecl*)(const char*, gen::CGxTexFlags, gen::CStatus*, uint32_t)>(off::TextureCreate_4B9760);
-            inline const auto GetGlobalStatusObj = reinterpret_cast<gen::CStatus&(__cdecl*)()>(off::GetGlobalStatusObj);
+            inline const auto ReplaceTexture = reinterpret_cast<void(__fastcall*)(client::CM2Model*, void*, uint32_t, client::CTexture*)>(off::CM2Model::ReplaceTexture);
+            inline const auto HandleClose = reinterpret_cast<void(__cdecl*)(client::HOBJECT__*)>(off::HandleClose);
+            inline const auto CGxTexFlags_ctor = reinterpret_cast<void(__fastcall*)(client::CGxTexFlags*, void*, client::EGxTexFilter, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)>(off::CGxTexFlags::ctor);
+            inline const auto TextureCreate = reinterpret_cast<client::CTexture*(__cdecl*)(const char*, client::CGxTexFlags, client::CStatus*, uint32_t)>(off::TextureCreate_4B9760);
+            inline const auto GetGlobalStatusObj = reinterpret_cast<client::CStatus&(__cdecl*)()>(off::GetGlobalStatusObj);
             inline const auto ComponentGetSectionsRecord = reinterpret_cast<const uint8_t*(__cdecl*)(void*, int32_t, int32_t, uint32_t, int32_t, int32_t, uint8_t*)>(off::ComponentGetSectionsRecord);
         }
 
@@ -73,7 +73,7 @@ namespace wxl_modern_m2::character
             uint32_t Face() const { return Pref(0x14); }
             uint32_t FacialHair() const { return Pref(0x18); }
             uint32_t HairStyle() const { return Pref(0x1C); }
-            gen::CM2Model* Model() const { return *reinterpret_cast<gen::CM2Model**>(p + 0x38); }
+            client::CM2Model* Model() const { return *reinterpret_cast<client::CM2Model**>(p + 0x38); }
             uint32_t Geoset(uint32_t i) const { return reinterpret_cast<const uint32_t*>(p + 0x144)[i]; }
             uint32_t ArmLowerLayers() const { return *reinterpret_cast<const uint32_t*>(p + 0x244); } // m_section[SECTION_ARM_LOWER].m_layerMask
             uint32_t Item(uint32_t slot) const { return reinterpret_cast<const uint32_t*>(p + 0x428)[slot]; }
@@ -84,7 +84,7 @@ namespace wxl_modern_m2::character
 
         inline bool ItemRecord(uint32_t id, ItemDisplay& rec) { return id && stock::GetItemDisplay(kItemDisplayInfoDb, nullptr, static_cast<int32_t>(id), &rec); }
 
-        inline void Show(gen::CM2Model* model, uint32_t first, uint32_t last, int32_t visible) { stock::SetGeometryVisible(model, nullptr, first, last, visible); }
+        inline void Show(client::CM2Model* model, uint32_t first, uint32_t last, int32_t visible) { stock::SetGeometryVisible(model, nullptr, first, last, visible); }
 
         // The switches the Configure functions set, and what the pieces read.
         extern bool g_on;
@@ -141,13 +141,13 @@ namespace wxl_modern_m2::character
         /// The helmet's hidden groups on a retail model, by the client's own table for the item (HelmetGeosetVisData by
         /// ItemDisplayInfo.m_helmetGeosetVisID[sex], a race's bit): the whole group hidden, geoset 0 kept. Retail reads
         /// HelmetGeosetData (any group, by race), which the deployment does not hold: this deviates, the seven groups only.
-        void HideUnderHelm(gen::CM2Model* model, const Component& c);
+        void HideUnderHelm(client::CM2Model* model, const Component& c);
 
         /// A chunked character model drawn with the client's geosets (its race and sex of no ChrModel: a race not
         /// exported) past what they decide: the item groups at x01 and, with RetailHdFallbackHideCustom, every other
         /// geoset past 2000 hidden (the customization groups: no recipe says which shows). Without it, a retail
         /// model shows every geoset of those groups at once (every earring and necklace). True when applied.
-        bool FallbackPastStock(gen::CM2Model* model, const Component& c);
+        bool FallbackPastStock(client::CM2Model* model, const Component& c);
 
         /// The value an item's geoset is shown at in a look: its change for the group and value (ChrCustItemGeoModify:
         /// GeosetType, Original, Override, the geoset's value within its group), else the value itself. Told once a

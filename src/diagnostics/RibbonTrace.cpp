@@ -12,7 +12,7 @@
 
 namespace wxl_modern_m2::diagnostics
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

@@ -15,7 +15,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -38,7 +38,7 @@ namespace wxl_modern_m2::render::latefog
 
     /// A mesh draw made, counted when of the world's model scene: its kind, the models it drew (a run's), those of them
     /// lit by another model's sun or shadow state.
-    void NoteDraw(const gen::CM2SceneRender* self, Kind kind, uint32_t models, uint32_t foreignZone);
+    void NoteDraw(const client::CM2SceneRender* self, Kind kind, uint32_t models, uint32_t foreignZone);
 
     /// A world frame began (lod::BeginFrame): the minute's line when due.
     void NoteFrame();

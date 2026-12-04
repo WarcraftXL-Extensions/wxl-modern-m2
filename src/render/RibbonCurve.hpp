@@ -15,7 +15,7 @@
 
 #include <cstdint>
 
-namespace wxl_modern_m2::gen
+namespace wxl_modern_m2::client
 {
     struct CM2Model;
     struct CM2Scene;
@@ -32,7 +32,7 @@ namespace wxl_modern_m2::render::ribboncurve
     class Scope
     {
     public:
-        Scope(const gen::CM2Model* model, const gen::CM2Scene* scene, uint32_t index);
+        Scope(const client::CM2Model* model, const client::CM2Scene* scene, uint32_t index);
         ~Scope();
         Scope(const Scope&) = delete;
         Scope& operator=(const Scope&) = delete;

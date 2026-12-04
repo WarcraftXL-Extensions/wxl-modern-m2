@@ -4,7 +4,7 @@
 
 #include "render/TextureMatrices.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -20,9 +20,9 @@ namespace wxl_modern_m2::render::texturematrices
 {
     namespace
     {
-        using gen::M2Batch;
-        using gen::M2Data;
-        using gen::CM2Model;
+        using client::M2Batch;
+        using client::M2Data;
+        using client::CM2Model;
         namespace off = ::wxl::offsets;
 
         using ThisFn = void(__fastcall*)(uint8_t* self, void* edx);
@@ -65,8 +65,8 @@ namespace wxl_modern_m2::render::texturematrices
             void* texture = model->m_textures[index];
             if (!texture)
                 return nullptr;
-            const auto* textures = reinterpret_cast<const gen::M2Texture*>(static_cast<uintptr_t>(data->m_textures.m_offset));
-            const gen::CM2Shared* shared = model->m_shared;
+            const auto* textures = reinterpret_cast<const client::M2Texture*>(static_cast<uintptr_t>(data->m_textures.m_offset));
+            const client::CM2Shared* shared = model->m_shared;
             if (textures[index].m_type != 0 && shared && shared->m_textures && texture == shared->m_textures[index]) {
                 unbound = true;
                 return nullptr;

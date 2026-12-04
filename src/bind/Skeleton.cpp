@@ -19,7 +19,7 @@ namespace wxl_modern_m2::bind
             return v;
         }
 
-        uint32_t& Field(gen::M2Data& block, uint32_t at) { return *reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(&block) + at); }
+        uint32_t& Field(client::M2Data& block, uint32_t at) { return *reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(&block) + at); }
 
         /// One array the skeleton chunks hold: its offset in the chunk's header and in the MD20 header.
         struct Moved
@@ -33,7 +33,7 @@ namespace wxl_modern_m2::bind
         constexpr Moved kAttachments[] = {{0, 0xF0}, {8, 0xF8}};
 
         template <size_t N>
-        const char* Take(gen::M2Data& block, const Skeleton& skeleton, const char (&tag)[5], const Moved (&moved)[N],
+        const char* Take(client::M2Data& block, const Skeleton& skeleton, const char (&tag)[5], const Moved (&moved)[N],
                          ArraySource& source)
         {
             for (uint32_t f = 0; f < skeleton.count; ++f)
@@ -117,7 +117,7 @@ namespace wxl_modern_m2::bind
         return pd.size() >= 12 ? U32(pd, 8) : 0;
     }
 
-    const char* TakeSkeletonArrays(gen::M2Data& block, uint32_t, const Skeleton& skeleton, ArraySources& sources)
+    const char* TakeSkeletonArrays(client::M2Data& block, uint32_t, const Skeleton& skeleton, ArraySources& sources)
     {
         if (const char* why = Take(block, skeleton, "SKS1", kSequences, sources.sequences))
             return why;
@@ -138,10 +138,10 @@ namespace wxl_modern_m2::bind
         return 0;
     }
 
-    bool EveryStreamedSequenceNamed(const gen::M2Data& data, std::span<const uint8_t> modelAfid, const Skeleton* skeleton,
+    bool EveryStreamedSequenceNamed(const client::M2Data& data, std::span<const uint8_t> modelAfid, const Skeleton* skeleton,
                                     uint32_t& firstMissing)
     {
-        const auto* sequences = reinterpret_cast<const gen::M2Sequence*>(static_cast<uintptr_t>(data.m_sequences.m_offset));
+        const auto* sequences = reinterpret_cast<const client::M2Sequence*>(static_cast<uintptr_t>(data.m_sequences.m_offset));
         for (uint32_t i = 0; i < data.m_sequences.m_count; ++i)
         {
             if (sequences[i].m_flags & 0x20)
@@ -190,7 +190,7 @@ namespace wxl_modern_m2::bind
         return out;
     }
 
-    const char* AnimProblem(const gen::M2Data& data, uint32_t index, const AnimChunks& chunks, uint32_t cameraStride,
+    const char* AnimProblem(const client::M2Data& data, uint32_t index, const AnimChunks& chunks, uint32_t cameraStride,
                             bool skeletonOnly)
     {
         // Track offsets in each record (gen Types: M2CompBone 0x10/0x24/0x38; M2Attachment 0x14; M2Event 0x18, times

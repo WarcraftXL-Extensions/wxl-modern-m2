@@ -5,8 +5,6 @@ project(wxl-modern-m2 LANGUAGES CXX)
 find_package(WarcraftXL 1.2 CONFIG REQUIRED)
 
 file(GLOB_RECURSE WXL_MODERN_M2_SRC CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
-# The generated baselines are what the native copies start from and are tested against: not in the DLL.
-list(FILTER WXL_MODERN_M2_SRC EXCLUDE REGEX "/src/gen/")
 
 # The readers alone (no client code): linked by the DLL and by the tests.
 file(GLOB_RECURSE WXL_MODERN_M2_FORMAT CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/format/*.cpp")
@@ -48,5 +46,4 @@ wxl_modern_m2_embed_programs(wxl-modern-m2)
 
 enable_testing()
 wxl_add_load_test(wxl-modern-m2)
-wxl_add_baseline_check(wxl-modern-m2 SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 add_subdirectory(tests)

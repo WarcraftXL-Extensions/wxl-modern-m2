@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Shared::SubstituteSimpleShaders: a newer skin's shader ids kept as the file gives them.
 
-// baseline: gen/CM2Shared_SubstituteSimpleShaders.gen.cpp 0x3646303504deee80
 
 #include "bind/Newer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <new>
 #include <typeinfo>
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

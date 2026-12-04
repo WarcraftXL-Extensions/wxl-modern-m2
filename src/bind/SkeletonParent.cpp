@@ -52,12 +52,12 @@ namespace wxl_modern_m2::bind
             /// source's in the files.
             std::vector<uint16_t> ownData;
             std::vector<uint16_t> merged;            ///< [the parent's index]: the merged index
-            std::vector<gen::M2Sequence> sequences;  ///< the merged records
+            std::vector<client::M2Sequence> sequences;  ///< the merged records
             uint32_t aliasesOfOwn = 0;               ///< parent's aliases that now play a sequence of the model's own
         };
 
         /// The sequence an alias (flag 0x40) plays, by its links, among `count` records; `count` when they never end.
-        uint32_t SourceOf(const gen::M2Sequence* records, uint32_t count, uint32_t at)
+        uint32_t SourceOf(const client::M2Sequence* records, uint32_t count, uint32_t at)
         {
             for (uint32_t steps = 0; steps <= count; ++steps)
             {
@@ -70,13 +70,13 @@ namespace wxl_modern_m2::bind
             return count;
         }
 
-        const char* MakePlan(const gen::M2Data& model, const ParentArrays& parent, Plan& plan)
+        const char* MakePlan(const client::M2Data& model, const ParentArrays& parent, Plan& plan)
         {
             const uint32_t own = model.m_sequences.m_count, theirs = parent.sequences.m_count;
             if (!own || !theirs || own > theirs || theirs > 0xFFFF)
                 return "its sequences and its parent's are not ones this load makes one (none, or more than its parent has)";
-            const auto* mine = At<const gen::M2Sequence>(model.m_sequences.m_offset);
-            const auto* base = At<const gen::M2Sequence>(parent.sequences.m_offset);
+            const auto* mine = At<const client::M2Sequence>(model.m_sequences.m_offset);
+            const auto* base = At<const client::M2Sequence>(parent.sequences.m_offset);
             plan.own = own;
             plan.merged.assign(theirs, 0xFFFF);
             for (uint32_t j = 0; j < own; ++j)
@@ -115,7 +115,7 @@ namespace wxl_modern_m2::bind
             for (uint32_t k = 0; k < plan.parents; ++k)
             {
                 const uint32_t i = plan.source[k];
-                gen::M2Sequence record = base[i];
+                client::M2Sequence record = base[i];
                 plays[own + k] = own + k;
                 if (record.m_flags & 0x40)
                 {
@@ -275,7 +275,7 @@ namespace wxl_modern_m2::bind
         }
 
         /// The model's attachments are its parent's, one for one (id and bone): their tracks can be made one.
-        bool SameAttachments(const gen::M2Data& model, const ParentArrays& parent, uint32_t own, uint32_t theirs)
+        bool SameAttachments(const client::M2Data& model, const ParentArrays& parent, uint32_t own, uint32_t theirs)
         {
             if (model.m_attachments.m_count != parent.attachments.m_count)
                 return false;
@@ -301,7 +301,7 @@ namespace wxl_modern_m2::bind
         /// CM2Model::GetEventSequenceTime 0x00827780; the key tracks' reader, CM2Model::FindKey 0x008284D0, takes entry
         /// 0 past the count). An event without a PEDC track of that shape gets its table from the room beside, the
         /// parent's sequences without a time. An event on a global loop is read at entry 0 always: left.
-        void MergeEvents(gen::M2Data& model, std::span<uint8_t> chunk, const Plan& plan, uint32_t theirs, Room& room,
+        void MergeEvents(client::M2Data& model, std::span<uint8_t> chunk, const Plan& plan, uint32_t theirs, Room& room,
                          Entry* scratch, ParentUse& use)
         {
             const bool write = !room.measure;
@@ -361,15 +361,15 @@ namespace wxl_modern_m2::bind
         }
     }
 
-    bool PlaysParents(const gen::M2Data& model, const Skeleton* skeleton, uint32_t index)
+    bool PlaysParents(const client::M2Data& model, const Skeleton* skeleton, uint32_t index)
     {
         if (!skeleton || !skeleton->ownSequences)
             return false;
-        const uint32_t source = SourceOf(At<const gen::M2Sequence>(model.m_sequences.m_offset), model.m_sequences.m_count, index);
+        const uint32_t source = SourceOf(At<const client::M2Sequence>(model.m_sequences.m_offset), model.m_sequences.m_count, index);
         return source >= skeleton->ownSequences;
     }
 
-    const char* ComposeWithParent(gen::M2Data& model, const ParentArrays& parent, std::span<uint8_t> events,
+    const char* ComposeWithParent(client::M2Data& model, const ParentArrays& parent, std::span<uint8_t> events,
                                   std::span<const uint8_t> bounds, float pivotSlack, Skeleton& skeleton, ParentUse& use)
     {
         use = {};
@@ -379,8 +379,8 @@ namespace wxl_modern_m2::bind
         const uint32_t boneCount = model.m_bones.m_count;
         if (!boneCount || boneCount != parent.bones.m_count)
             return "its bones are not its parent's (another count)";
-        auto* bones = At<gen::M2CompBone>(model.m_bones.m_offset);
-        const auto* allParentBones = At<const gen::M2CompBone>(parent.bones.m_offset);
+        auto* bones = At<client::M2CompBone>(model.m_bones.m_offset);
+        const auto* allParentBones = At<const client::M2CompBone>(parent.bones.m_offset);
         std::vector<uint32_t> match(boneCount);
         for (uint32_t b = 0; b < boneCount; ++b)
         {
@@ -405,7 +405,7 @@ namespace wxl_modern_m2::bind
             for (uint32_t other = 0; other < b; ++other)
                 if (match[other] == match[b])
                     return "its bones are not its parent's (two bones of one name)";
-            const gen::M2CompBone& theirBone = allParentBones[match[b]];
+            const client::M2CompBone& theirBone = allParentBones[match[b]];
             const float away = std::max({std::fabs(bones[b].m_pivot.x - theirBone.m_pivot.x),
                                          std::fabs(bones[b].m_pivot.y - theirBone.m_pivot.y),
                                          std::fabs(bones[b].m_pivot.z - theirBone.m_pivot.z)});
@@ -414,11 +414,11 @@ namespace wxl_modern_m2::bind
         }
         if (!(use.pivot <= pivotSlack))
             return "its bones' pivots lie farther from its parent's than SkeletonParentPivots lets";
-        auto parentBone = [&](uint32_t b) -> const gen::M2CompBone& { return allParentBones[match[b]]; };
+        auto parentBone = [&](uint32_t b) -> const client::M2CompBone& { return allParentBones[match[b]]; };
         // The global loops: the parent's are the model's first ones, so a parent's track names the same loop here.
         if (parent.loops.m_count > model.m_loops.m_count ||
             (parent.loops.m_count && std::memcmp(At<const void>(model.m_loops.m_offset), At<const void>(parent.loops.m_offset),
-                                                 sizeof(gen::M2Loop) * parent.loops.m_count) != 0))
+                                                 sizeof(client::M2Loop) * parent.loops.m_count) != 0))
             return "its global loops do not start with its parent's";
 
         Plan plan;
@@ -490,17 +490,17 @@ namespace wxl_modern_m2::bind
             uint32_t count, at;
             std::memcpy(&count, bounds.data(), 4);
             std::memcpy(&at, bounds.data() + 4, 4);
-            if (count == theirs && at <= bounds.size() && (bounds.size() - at) / sizeof(gen::M2Bounds) >= count)
+            if (count == theirs && at <= bounds.size() && (bounds.size() - at) / sizeof(client::M2Bounds) >= count)
             {
                 for (uint32_t k = 0; k < plan.parents; ++k)
-                    std::memcpy(&plan.sequences[plan.own + k].m_bounds, bounds.data() + at + sizeof(gen::M2Bounds) * plan.source[k],
-                                sizeof(gen::M2Bounds));
+                    std::memcpy(&plan.sequences[plan.own + k].m_bounds, bounds.data() + at + sizeof(client::M2Bounds) * plan.source[k],
+                                sizeof(client::M2Bounds));
                 use.bounds = true;
             }
         }
 
         // The sequences and their lookup: written over the parent's (as many), the lookup's indices taken along.
-        std::memcpy(At<void>(parent.sequences.m_offset), plan.sequences.data(), sizeof(gen::M2Sequence) * plan.total);
+        std::memcpy(At<void>(parent.sequences.m_offset), plan.sequences.data(), sizeof(client::M2Sequence) * plan.total);
         model.m_sequences.m_count = plan.total;
         model.m_sequences.m_offset = parent.sequences.m_offset;
         auto* lookup = At<uint16_t>(parent.lookup.m_offset);

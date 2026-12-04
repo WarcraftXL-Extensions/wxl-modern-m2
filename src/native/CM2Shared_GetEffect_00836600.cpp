@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Shared::GetEffect (count): newer coordinates from the shader id, at most two stages.
 
-// baseline: gen/CM2Shared_GetEffect_00836600.gen.cpp 0xccb46652ef425c07
 
 #include "bind/Newer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -14,7 +13,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

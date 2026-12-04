@@ -12,7 +12,7 @@
 #include "character/items/RetailDisplayRule.hpp"
 #include "character/items/RetailItemsInternal.hpp"
 #include "character/looks/CharacterGeosets.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CCharacterComponent.hpp"
@@ -30,7 +30,7 @@
 
 namespace wxl_modern_m2::character::items
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using namespace detail;
 
     namespace detail

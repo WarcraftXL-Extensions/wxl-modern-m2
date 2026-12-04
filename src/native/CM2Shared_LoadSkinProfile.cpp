@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Shared::LoadSkinProfile: a newer model's skins by FileDataID, its distance skins never opened.
 
-// baseline: gen/CM2Shared_LoadSkinProfile.gen.cpp 0x263ecfd04012c8de
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/FileNames.hpp"
 #include "bind/Newer.hpp"
 
@@ -18,7 +17,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

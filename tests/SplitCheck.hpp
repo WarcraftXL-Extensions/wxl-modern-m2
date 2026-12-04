@@ -6,14 +6,14 @@
 #pragma once
 
 #include "bind/SkinSplit.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <vector>
 
 namespace split_check
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     struct Totals
     {

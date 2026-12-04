@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Shared::Initialize: a newer model's textures by FileDataID, the device's bone budget kept.
 
-// baseline: gen/CM2Shared_Initialize.gen.cpp 0x4e6b65bac671a0bd
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/FileNames.hpp"
 #include "bind/Newer.hpp"
 #include "render/BlendModes.hpp"
@@ -20,7 +19,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

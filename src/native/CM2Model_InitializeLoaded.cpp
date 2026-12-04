@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Model::InitializeLoaded: newer particles and cameras at their layout.
 
-// baseline: gen/CM2Model_InitializeLoaded.gen.cpp 0x923216584a209415
 
 #include "native/CM2Model_InitializeLoaded.hpp"
 #include "character/looks/FaceBones.hpp"
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using namespace detail;
 
     // CM2Model::InitializeLoaded, Wow.exe 0x00832EA0 (thiscall).

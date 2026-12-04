@@ -80,7 +80,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace wxl_modern_m2::gen
+namespace wxl_modern_m2::client
 {
     struct CM2Model;
 }
@@ -227,14 +227,14 @@ namespace wxl_modern_m2::character::items::collections
     /// From CM2Model::AnimateMT of a model attached at its parent's back attachment, before its bones (any thread):
     /// a registered cloak of a skeleton of its own asks its character's animation (CM2Model::SetBoneSequence, blended
     /// by its sequence's blend time) when it changes.
-    void FollowAnimation(gen::CM2Model* child, gen::CM2Model* parent);
+    void FollowAnimation(client::CM2Model* child, client::CM2Model* parent);
 
     /// The minute's sequences asked by FollowAnimation, then zeroed.
     uint32_t TakeAnimChanges();
 
     /// From CM2Model::AnimateMT of a model at a back attachment, once its bones are done (any thread): for the first 32
     /// sequences FollowAnimation asked, a line ("items: trace:") 1, 10 and 40 frames later with what the cloak plays.
-    void TraceAnimation(gen::CM2Model* child);
+    void TraceAnimation(client::CM2Model* child);
 
     /// From CCharacterComponent::AddItem, once the client has done (main thread): the slot's collection laid again (the
     /// former one detached unless it is the same file, the new item's attached when it is a retail item on a retail

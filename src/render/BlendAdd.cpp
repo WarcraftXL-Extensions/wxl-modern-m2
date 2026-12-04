@@ -4,7 +4,7 @@
 #include "render/BlendAdd.hpp"
 #include "render/BlendModes.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -25,7 +25,7 @@ namespace wxl_modern_m2::render::blendadd
     {
         namespace off = ::wxl::offsets;
         namespace bl = ::wxl_modern_m2::blend;
-        using namespace ::wxl_modern_m2::gen;
+        using namespace ::wxl_modern_m2::client;
 
         // The tables the client reads from then on (static: they outlive every device reset). Written by Configure on
         // the main thread, read by the draws on the main thread.

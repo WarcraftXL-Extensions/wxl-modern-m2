@@ -4,7 +4,7 @@
 #include "render/RibbonCurve.hpp"
 
 #include "bind/Newer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "render/RibbonSpline.hpp"
 
 #include "wxl/Hook.hpp"
@@ -19,7 +19,7 @@
 
 namespace wxl_modern_m2::render::ribboncurve
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

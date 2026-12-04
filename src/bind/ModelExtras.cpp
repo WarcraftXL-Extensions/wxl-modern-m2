@@ -26,11 +26,11 @@ namespace wxl_modern_m2::bind
         }
 
         /// Whether sequence j's keys lie in the model (flag 0x20), or j is a global loop's (a track of one).
-        bool Embedded(const gen::M2Data& data, uint32_t j, uint16_t loop)
+        bool Embedded(const client::M2Data& data, uint32_t j, uint16_t loop)
         {
             if (loop != 0xFFFF || j >= data.m_sequences.m_count || !data.m_sequences.m_offset)
                 return true;
-            const auto* sequences = reinterpret_cast<const gen::M2Sequence*>(static_cast<uintptr_t>(data.m_sequences.m_offset));
+            const auto* sequences = reinterpret_cast<const client::M2Sequence*>(static_cast<uintptr_t>(data.m_sequences.m_offset));
             return (sequences[j].m_flags & 0x20) != 0;
         }
 
@@ -67,7 +67,7 @@ namespace wxl_modern_m2::bind
         return -(dz * magnitude);
     }
 
-    ModelExtras* BuildExtras(const gen::M2Data& data, std::span<const uint8_t> file, uint32_t stride)
+    ModelExtras* BuildExtras(const client::M2Data& data, std::span<const uint8_t> file, uint32_t stride)
     {
         const uint32_t n = data.m_particles.m_count;
         if (!n)
@@ -80,7 +80,7 @@ namespace wxl_modern_m2::bind
             const uint8_t* rec = records + stride * i;
             if (!(U32(rec + 4) & kCompressedGravity))
                 continue;
-            const auto& track = *reinterpret_cast<const gen::M2Track_float*>(rec + kGravityTrack);
+            const auto& track = *reinterpret_cast<const client::M2Track_float*>(rec + kGravityTrack);
             bytes += 8 * track.m_sequenceKeys.m_count;
             const auto* inner = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(track.m_sequenceKeys.m_offset));
             for (uint32_t j = 0; j < track.m_sequenceKeys.m_count; ++j)
@@ -100,7 +100,7 @@ namespace wxl_modern_m2::bind
             if (!(U32(rec + 4) & kCompressedGravity))
                 continue;
             // The record's timing as it is; its keys read as the client's gravity, into arrays of their own.
-            const auto& track = *reinterpret_cast<const gen::M2Track_float*>(rec + kGravityTrack);
+            const auto& track = *reinterpret_cast<const client::M2Track_float*>(rec + kGravityTrack);
             e.compressedGravity = true;
             std::memcpy(&e.gravity, &track, sizeof track);
             auto* outer = reinterpret_cast<uint32_t*>(cursor);
@@ -134,7 +134,7 @@ namespace wxl_modern_m2::bind
         return extras;
     }
 
-    void FillStreamedGravity(ModelExtras* extras, const gen::M2Data& data, uint32_t stride, uint32_t sequence)
+    void FillStreamedGravity(ModelExtras* extras, const client::M2Data& data, uint32_t stride, uint32_t sequence)
     {
         if (!extras)
             return;
@@ -144,7 +144,7 @@ namespace wxl_modern_m2::bind
             ParticleExtra& e = extras->particle[i];
             if (!e.compressedGravity)
                 continue;
-            const auto& track = *reinterpret_cast<const gen::M2Track_float*>(records + stride * i + kGravityTrack);
+            const auto& track = *reinterpret_cast<const client::M2Track_float*>(records + stride * i + kGravityTrack);
             if (sequence >= track.m_sequenceKeys.m_count || sequence >= e.gravity.m_sequenceKeys.m_count)
                 continue;
             const auto* inner = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(track.m_sequenceKeys.m_offset));

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Scene::Animate: particles at their model's stride, a newer model's batches of effect 0 drawn, its fade effects left out while HideFadeEffects is on.
 
-// baseline: gen/CM2Scene_Animate.gen.cpp 0x5123a9e6d0fb4546
 
 #include "native/CM2Scene_Animate.hpp"
 #include "character/looks/FaceBones.hpp"
@@ -16,7 +15,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using namespace detail::scene_animate;
 
     // CM2Scene::Animate, Wow.exe 0x00821A20 (thiscall).

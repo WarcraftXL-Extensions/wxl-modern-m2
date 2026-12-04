@@ -52,7 +52,7 @@
 
 namespace wxl_modern_m2::render::multitexture
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

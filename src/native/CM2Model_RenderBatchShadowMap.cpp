@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Model::RenderBatchShadowMap: wide triangle starts and vertex windows for split/large skins, safe bone constant budget (c31..c255), and bone-count change detection.
 
-// baseline: gen/CM2Model_RenderBatchShadowMap.gen.cpp 0x16710473f9588775
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "render/wide/Wide.hpp"
 
 #include <algorithm>
@@ -19,7 +18,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

@@ -51,7 +51,7 @@ namespace wxl_modern_m2::render::drawstats::detail
         uint64_t known = 0;
         for (uint64_t t : w.ticks)
             known += t;
-        const gen::CM2Shared* shared = w.worstModel ? w.worstModel->m_shared : nullptr;
+        const client::CM2Shared* shared = w.worstModel ? w.worstModel->m_shared : nullptr;
         wxl::Log::Info("model draws: a slow pass: CM2Scene::Draw({}) of the world's scene took {:.1f} ms: {} batches {:.1f} ms, {} "
                        "instanced runs {:.1f}, {} particle draws {:.1f}, {} projected batches {:.1f}, {} ribbons {:.1f}, {} callbacks "
                        "{:.1f}, the rest (the scene's own, its sorting, the links) {:.1f}; its slowest element: a {} of {}, {:.1f} ms",

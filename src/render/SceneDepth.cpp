@@ -3,7 +3,7 @@
 
 #include "render/SceneDepth.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Scene.hpp"
 #include "wxl/Service.hpp"
@@ -14,7 +14,7 @@
 
 namespace wxl_modern_m2::render::scenedepth
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

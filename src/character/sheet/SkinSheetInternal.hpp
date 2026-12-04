@@ -6,7 +6,7 @@
 
 #include "character/sheet/SheetCache.hpp"
 #include "character/sheet/SkinSheet.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/abi/Appearance.h"
@@ -41,12 +41,12 @@ namespace wxl_modern_m2::character::skin
         {
             inline const auto GeosRenderPrep = reinterpret_cast<void(__fastcall*)(uint8_t*, void*)>(off::CCharacterComponent::GeosRenderPrep);
             inline const auto DestroyRenderTextures = reinterpret_cast<void(__fastcall*)(uint8_t*, void*)>(off::CCharacterComponent::DestroyRenderTextures);
-            inline const auto ReplaceTexture = reinterpret_cast<void(__fastcall*)(gen::CM2Model*, void*, uint32_t, void*)>(off::CM2Model::ReplaceTexture);
-            inline const auto CGxTexFlags_ctor = reinterpret_cast<void(__fastcall*)(gen::CGxTexFlags*, void*, gen::EGxTexFilter, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)>(off::CGxTexFlags::ctor);
+            inline const auto ReplaceTexture = reinterpret_cast<void(__fastcall*)(client::CM2Model*, void*, uint32_t, void*)>(off::CM2Model::ReplaceTexture);
+            inline const auto CGxTexFlags_ctor = reinterpret_cast<void(__fastcall*)(client::CGxTexFlags*, void*, client::EGxTexFilter, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)>(off::CGxTexFlags::ctor);
             using TexFunc = void(__cdecl*)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, void*, uint32_t&, const void*&);
             /// TextureCreate(width, height, format, dataFormat, flags, userArg, userFunc, name, defaultFilter), Wow.exe
             /// 0x004B9200 (cdecl): the overload CCharacterComponent::CreateBaseTexture calls.
-            inline const auto TextureCreate = reinterpret_cast<void*(__cdecl*)(uint32_t, uint32_t, gen::EGxTexFormat, gen::EGxTexFormat, gen::CGxTexFlags, void*, TexFunc, const char*, int32_t)>(off::TextureCreate_4B9200);
+            inline const auto TextureCreate = reinterpret_cast<void*(__cdecl*)(uint32_t, uint32_t, client::EGxTexFormat, client::EGxTexFormat, client::CGxTexFlags, void*, TexFunc, const char*, int32_t)>(off::TextureCreate_4B9200);
             inline const auto TextureGetGxTex = reinterpret_cast<void*(__cdecl*)(void*, int32_t, void*)>(off::TextureGetGxTex);
             /// GxTexUpdate(tex, minX, minY, maxX, maxY, immediate), 0x00681F20.
             inline const auto GxTexUpdate = reinterpret_cast<void(__cdecl*)(void*, int32_t, int32_t, int32_t, int32_t, int32_t)>(off::GxTexUpdate_681F20);
@@ -72,7 +72,7 @@ namespace wxl_modern_m2::character::skin
             uint32_t& Dirty() const { return *reinterpret_cast<uint32_t*>(p + 0x0C); }
             uint32_t Race() const { return *reinterpret_cast<const uint32_t*>(p + 0x18); }
             uint32_t Sex() const { return *reinterpret_cast<const uint32_t*>(p + 0x1C); }
-            gen::CM2Model* Model() const { return *reinterpret_cast<gen::CM2Model**>(p + 0x38); }
+            client::CM2Model* Model() const { return *reinterpret_cast<client::CM2Model**>(p + 0x38); }
             uint32_t DataFlags() const { return *reinterpret_cast<const uint32_t*>(p + 0x3C); } // ComponentData m_flags
             void*& BaseTexture() const { return *reinterpret_cast<void**>(p + 0x190); }
             /// m_section[s] (0x3C bytes from +0x1D0): m_layerTex[7], m_layerItemDisplayId[7], m_layerMask.

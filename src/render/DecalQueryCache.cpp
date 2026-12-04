@@ -3,7 +3,7 @@
 
 #include "render/DecalQueryCache.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -522,7 +522,7 @@ namespace wxl_modern_m2::render::decalquery
         {
             // The decal: the batch's model and its element's index (a batch of the profile: projected batches are listed
             // once, from the profile).
-            const gen::M2Element* element = self ? static_cast<const gen::CM2SceneRender*>(self)->m_curElement : nullptr;
+            const client::M2Element* element = self ? static_cast<const client::CM2SceneRender*>(self)->m_curElement : nullptr;
             const void* const model = g_decalModel;
             const uint32_t index = g_decalIndex;
             g_decalModel = element ? element->m_model : nullptr;

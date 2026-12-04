@@ -27,7 +27,7 @@
 
 namespace wxl_modern_m2::character::skinned
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

@@ -10,7 +10,7 @@
 #pragma once
 
 #include "format/Lod.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -29,21 +29,21 @@ namespace wxl_modern_m2::lod
         };
         State state = State::Idle;
         uint32_t fileId = 0;
-        gen::CAsyncObject* read = nullptr;
+        client::CAsyncObject* read = nullptr;
         uint8_t* buffer = nullptr;               ///< the file (SIMD_AllocA16), its arrays made pointers once ready
         uint32_t size = 0;
-        gen::M2SkinSection* sections = nullptr;  ///< the copy the draw reads (the client's index fill rewrites its starts)
-        gen::CGxPool* indexPool = nullptr;
-        gen::CGxBuf* indexBuf = nullptr;
-        gen::CGxPool* vertexPool = nullptr;
-        gen::CGxBuf* vertexBuf = nullptr;
+        client::M2SkinSection* sections = nullptr;  ///< the copy the draw reads (the client's index fill rewrites its starts)
+        client::CGxPool* indexPool = nullptr;
+        client::CGxBuf* indexBuf = nullptr;
+        client::CGxPool* vertexPool = nullptr;
+        client::CGxBuf* vertexBuf = nullptr;
         uint32_t triangles = 0;
         /// The copies of the level one buffer holds for instanced draws (CM2Shared::m_instances, grown by the client's
         /// AllocInstances), and how many it may hold (CM2Shared::InitializeSkinProfile's rule on the level's skin).
         uint32_t instances = 1, maxInstances = 1;
         float idle = 0.0f;                       ///< seconds since a model drew it
 
-        gen::M2SkinProfile* Skin() const { return reinterpret_cast<gen::M2SkinProfile*>(buffer); }
+        client::M2SkinProfile* Skin() const { return reinterpret_cast<client::M2SkinProfile*>(buffer); }
     };
 
     struct LevelCounters
@@ -61,7 +61,7 @@ namespace wxl_modern_m2::bind
     /// A newer shared model's levels (ModelSide::lod).
     struct LodLevels
     {
-        gen::CM2Shared* shared = nullptr;
+        client::CM2Shared* shared = nullptr;
         uint32_t count = 1;                     ///< the levels, the base included (1: none)
         bool hasData = false;                   ///< LDV1 read
         wxl_modern_m2::format::lod::LodData data;
@@ -78,7 +78,7 @@ namespace wxl_modern_m2::lod
     /// The levels of a newer shared model, made at the first ask (count 1: it has none, or they cannot be drawn: a model
     /// past the client's 16-bit draw, the client skinning on the CPU). Null for the client's own models and while LOD is
     /// off.
-    bind::LodLevels* LevelsOf(gen::CM2Shared* shared);
+    bind::LodLevels* LevelsOf(client::CM2Shared* shared);
 
     /// Asks level `level` (its file read in the background) and readies the levels read since; the ready mask.
     uint32_t Want(bind::LodLevels& levels, uint32_t level);
@@ -88,28 +88,28 @@ namespace wxl_modern_m2::lod
     class Bound
     {
     public:
-        Bound(gen::CM2Shared* shared, Level& level);
+        Bound(client::CM2Shared* shared, Level& level);
         ~Bound();
         Bound(const Bound&) = delete;
         Bound& operator=(const Bound&) = delete;
 
     private:
-        gen::CM2Shared* m_shared;
+        client::CM2Shared* m_shared;
         Level& m_level;
-        gen::M2SkinProfile* m_skin;
-        gen::M2SkinSection* m_sections;
-        gen::CGxPool* m_indexPool;
-        gen::CGxBuf* m_indexBuf;
-        gen::CGxPool* m_vertexPool;
-        gen::CGxBuf* m_vertexBuf;
+        client::M2SkinProfile* m_skin;
+        client::M2SkinSection* m_sections;
+        client::CGxPool* m_indexPool;
+        client::CGxBuf* m_indexBuf;
+        client::CGxPool* m_vertexPool;
+        client::CGxBuf* m_vertexBuf;
         uint32_t m_instances, m_maxInstances;
     };
 
     /// The level of a shared model a draw tagged with it reads, or null when it is not ready.
-    Level* ReadyLevel(gen::CM2Shared* shared, uint32_t level);
+    Level* ReadyLevel(client::CM2Shared* shared, uint32_t level);
 
     /// The shared model goes: its levels' reads cancelled, their buffers and files freed.
-    void ReleaseShared(gen::CM2Shared* shared);
+    void ReleaseShared(client::CM2Shared* shared);
 
     /// A frame passed: levels no model drew for 30 seconds give their device buffers back (refilled at the next draw).
     void TickLevels(float seconds);

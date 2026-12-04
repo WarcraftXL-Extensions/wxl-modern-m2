@@ -9,7 +9,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     bool detail::InitRecords(CM2Model* self, M2Data* data, M2SkinProfile* skin, uint8_t*& cursor)
     {

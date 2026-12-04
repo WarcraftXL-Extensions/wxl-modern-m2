@@ -6,7 +6,7 @@
 
 #include "bind/ModelSide.hpp"
 #include "format/Newer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/formats/Chunks.hpp"
 
@@ -47,7 +47,7 @@ namespace wxl_modern_m2::bind
 
     /// A model's particle i found with no emitter (its instance block not what its shared data says): logged, the first
     /// 16 in full with what the model and its shared model hold, the rest counted. Thread-safe (the animation workers).
-    void NoteMissingEmitter(const gen::CM2Model* model, uint32_t index);
+    void NoteMissingEmitter(const client::CM2Model* model, uint32_t index);
 
     /// The particles left out so far for want of an emitter.
     long MissingEmitters();
@@ -62,7 +62,7 @@ namespace wxl_modern_m2::bind
     void NoteDecal(const void* shared, const char* fileName, uint32_t mode);
 
     /// Whether a batch is left undrawn: a newer model's fade effect while HideFadeEffects is on.
-    inline bool HiddenFade(const gen::M2Data& data, uint16_t shader) { return g_switches.hideFadeEffects && format::NewerFade(data, shader); }
+    inline bool HiddenFade(const client::M2Data& data, uint16_t shader) { return g_switches.hideFadeEffects && format::NewerFade(data, shader); }
 
     /// The side of a newer model, or null for the client's own.
     inline ModelSide* Newer(const void* shared) { return FindModel(shared); }
@@ -89,7 +89,7 @@ namespace wxl_modern_m2::bind
     /// while StreamedSequences is off, a skeleton file (SKID) that holds no sequences while the block has none, or
     /// tracks naming more sequences than the model has. `sequences` is where they lie (the block, or the skeleton's SKS1
     /// data, already taken into the block's array); `skeleton`: the model has a SKID.
-    inline const char* NewerSequenceRefusal(const gen::M2Data& data, uint32_t size, const uint8_t* sequences,
+    inline const char* NewerSequenceRefusal(const client::M2Data& data, uint32_t size, const uint8_t* sequences,
                                             uint32_t sequencesSize, bool skeleton)
     {
         if (!g_switches.streamedSequences && !format::NewerSequencesEmbedded(data, sequences, sequencesSize))

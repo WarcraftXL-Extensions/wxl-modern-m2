@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -25,7 +25,7 @@
 namespace wxl_modern_m2::render::instancelights
 {
     /// Whether two lightings hold the same point lights (count and pointers, in order).
-    inline bool SameLights(const gen::CM2Lighting* a, const gen::CM2Lighting* b)
+    inline bool SameLights(const client::CM2Lighting* a, const client::CM2Lighting* b)
     {
         if (a == b)
             return true;
@@ -45,7 +45,7 @@ namespace wxl_modern_m2::render::instancelights
     /// the sun's diffuse and ambient; CShaderEffect::SetLocalLighting (0x00873CA0) also sends the sun's direction and the
     /// interior shadow flag (CM2Lighting 0x8, SetShadowMapGenericInterior), CM2Scene::ComputeElementShaders (0x0081F1D0)
     /// reads 0x10 for the shadow, CM2SceneRender::SetupLighting (0x0081FB10) the fog scale for whether to fog at all.
-    inline bool SameZone(const gen::CM2Lighting* a, const gen::CM2Lighting* b)
+    inline bool SameZone(const client::CM2Lighting* a, const client::CM2Lighting* b)
     {
         if (a == b)
             return true;
@@ -56,7 +56,7 @@ namespace wxl_modern_m2::render::instancelights
     }
 
     /// A hash of a lighting's point lights (0 without any), to spread the keys' slots.
-    inline uint32_t LightsHash(const gen::CM2Lighting* l)
+    inline uint32_t LightsHash(const client::CM2Lighting* l)
     {
         if (!l)
             return 0;

@@ -207,7 +207,7 @@ namespace wxl_modern_m2::render::depthfade
 
     /// `twin` made from `effect` with `pixels` (16 programs): its pass, its vertex programs by ViewPermutation, each program
     /// it names held once more (render/Twin.hpp). False (nothing held) when a permutation it needs is missing.
-    inline bool CopyDepthTwin(gen::CShaderEffect& twin, const gen::CShaderEffect& effect, void* const* pixels)
+    inline bool CopyDepthTwin(client::CShaderEffect& twin, const client::CShaderEffect& effect, void* const* pixels)
     {
         constexpr uint32_t kVertex = sizeof effect.m_vertexShaders / sizeof effect.m_vertexShaders[0];
         for (uint32_t k = 0; k < kVertex; ++k)
@@ -219,11 +219,11 @@ namespace wxl_modern_m2::render::depthfade
         for (uint32_t k = 0; k < kVertex; ++k)
             twin.m_vertexShaders[k] = effect.m_vertexShaders[k] ? effect.m_vertexShaders[ViewPermutation(k)] : nullptr;
         for (uint32_t k = 0; k < 16; ++k)
-            twin.m_pixelShaders[k] = static_cast<gen::CGxShader*>(pixels[k]);
-        for (gen::CGxShader* s : twin.m_vertexShaders)
+            twin.m_pixelShaders[k] = static_cast<client::CGxShader*>(pixels[k]);
+        for (client::CGxShader* s : twin.m_vertexShaders)
             if (s)
                 ++render::fadetwin::Holders(s);
-        for (gen::CGxShader* s : twin.m_pixelShaders)
+        for (client::CGxShader* s : twin.m_pixelShaders)
             if (s)
                 ++render::fadetwin::Holders(s);
         return true;

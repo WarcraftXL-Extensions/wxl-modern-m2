@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 struct ModernM2DiagnosticsSettings;
 
@@ -20,5 +20,5 @@ namespace wxl_modern_m2::diagnostics
     bool RibbonTraced(const char* fileName);
 
     /// One frame of a model's first ribbon, after its update (CM2Model::AnimateST, the main thread): `alpha` its alpha.
-    void TraceRibbon(const gen::CM2Model* model, const gen::CRibbonEmitter* emitter, float alpha);
+    void TraceRibbon(const client::CM2Model* model, const client::CRibbonEmitter* emitter, float alpha);
 }

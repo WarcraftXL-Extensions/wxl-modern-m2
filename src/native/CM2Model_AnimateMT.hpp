@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -16,7 +16,7 @@
 
 namespace wxl_modern_m2::native::detail::model_animate
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace stock
     {

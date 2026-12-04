@@ -160,21 +160,21 @@ namespace
             int released = 0;   // gives back past its holders: the double free the crash at World::Destroy was
         };
         Program vertex[2], pixel[2], ours[16];
-        auto holders = [](Program& p) -> uint32_t& { return Holders(reinterpret_cast<gen::CGxShader*>(p.bytes)); };
-        auto release = [&](gen::CGxShader** slot) {
+        auto holders = [](Program& p) -> uint32_t& { return Holders(reinterpret_cast<client::CGxShader*>(p.bytes)); };
+        auto release = [&](client::CGxShader** slot) {
             for (Program* set : {vertex, pixel})
                 for (int k = 0; k < 2; ++k)
-                    if (reinterpret_cast<gen::CGxShader*>(set[k].bytes) == *slot)
+                    if (reinterpret_cast<client::CGxShader*>(set[k].bytes) == *slot)
                         (holders(set[k]) ? --holders(set[k]) : ++set[k].released);
             for (Program& p : ours)
-                if (reinterpret_cast<gen::CGxShader*>(p.bytes) == *slot)
+                if (reinterpret_cast<client::CGxShader*>(p.bytes) == *slot)
                     (holders(p) ? --holders(p) : ++p.released);
         };
-        gen::CShaderEffect original{}, twin{};
-        original.m_vertexShaders[0] = reinterpret_cast<gen::CGxShader*>(vertex[0].bytes);
-        original.m_vertexShaders[7] = reinterpret_cast<gen::CGxShader*>(vertex[1].bytes);
-        original.m_pixelShaders[0] = reinterpret_cast<gen::CGxShader*>(pixel[0].bytes);
-        original.m_pixelShaders[3] = reinterpret_cast<gen::CGxShader*>(pixel[1].bytes);
+        client::CShaderEffect original{}, twin{};
+        original.m_vertexShaders[0] = reinterpret_cast<client::CGxShader*>(vertex[0].bytes);
+        original.m_vertexShaders[7] = reinterpret_cast<client::CGxShader*>(vertex[1].bytes);
+        original.m_pixelShaders[0] = reinterpret_cast<client::CGxShader*>(pixel[0].bytes);
+        original.m_pixelShaders[3] = reinterpret_cast<client::CGxShader*>(pixel[1].bytes);
         original.m_fixedFuncPassCount = 1;
         for (Program* p : {&vertex[0], &vertex[1], &pixel[0], &pixel[1]})
             holders(*p) = 1;   // the original's, made by ShaderCreate
@@ -182,13 +182,13 @@ namespace
         for (int k = 0; k < 16; ++k)
             holders(ours[k]) = 1, programs[k] = ours[k].bytes;   // FadePixels' own
         CopyTwin(twin, original, programs);
-        CHECK(twin.m_vertexShaders[7] == original.m_vertexShaders[7] && twin.m_pixelShaders[5] == reinterpret_cast<gen::CGxShader*>(ours[5].bytes));
+        CHECK(twin.m_vertexShaders[7] == original.m_vertexShaders[7] && twin.m_pixelShaders[5] == reinterpret_cast<client::CGxShader*>(ours[5].bytes));
         CHECK(holders(vertex[0]) == 2 && holders(vertex[1]) == 2 && holders(pixel[0]) == 1 && holders(ours[0]) == 2);
         // World::Destroy destroys the original (the client's list), the world's end forgets the twin, in either order.
         auto destroyOriginal = [&] {
-            for (gen::CGxShader*& s : original.m_vertexShaders)
+            for (client::CGxShader*& s : original.m_vertexShaders)
                 if (s) release(&s), s = nullptr;
-            for (gen::CGxShader*& s : original.m_pixelShaders)
+            for (client::CGxShader*& s : original.m_pixelShaders)
                 if (s) release(&s), s = nullptr;
         };
         destroyOriginal();
@@ -202,9 +202,9 @@ namespace
         CHECK(extra == 0);   // every program given back as often as held; ours still held by FadePixels
         CHECK(twin.m_vertexShaders[0] == nullptr && twin.m_pixelShaders[0] == nullptr);
         // The pointers copied without a hold (as the twins were made before): one give-back too many.
-        gen::CShaderEffect bare{};
+        client::CShaderEffect bare{};
         holders(vertex[0]) = 1;
-        bare.m_vertexShaders[0] = reinterpret_cast<gen::CGxShader*>(vertex[0].bytes);
+        bare.m_vertexShaders[0] = reinterpret_cast<client::CGxShader*>(vertex[0].bytes);
         original.m_vertexShaders[0] = bare.m_vertexShaders[0];
         destroyOriginal();
         ReleaseTwin(bare, release);

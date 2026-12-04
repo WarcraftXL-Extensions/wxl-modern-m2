@@ -17,7 +17,7 @@
 
 namespace wxl_modern_m2::character::looks
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using namespace detail;
 
     namespace

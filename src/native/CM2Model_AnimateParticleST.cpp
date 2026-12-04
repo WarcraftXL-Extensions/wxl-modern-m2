@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Model::AnimateParticleST: newer particles at their stride, the source height from EXP2.
 
-// baseline: gen/CM2Model_AnimateParticleST.gen.cpp 0x48314ecad3e507a9
 
 #include "format/Records.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Records.hpp"
 
 #include <new>
@@ -16,7 +15,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

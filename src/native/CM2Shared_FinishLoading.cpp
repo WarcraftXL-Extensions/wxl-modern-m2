@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Shared::FinishLoading: a chunked model's MD20 block of 272-274 parsed in place.
 
-// baseline: gen/CM2Shared_FinishLoading.gen.cpp 0xf1c285b0d58d12e5
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Natives.hpp"
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
@@ -27,7 +26,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

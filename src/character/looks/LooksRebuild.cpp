@@ -5,7 +5,7 @@
 #include "character/looks/LookStore.hpp"
 #include "character/looks/LooksInternal.hpp"
 #include "character/looks/PlayerModel.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Log.hpp"
 #include "wxl/game/World.hpp"
@@ -23,7 +23,7 @@
 
 namespace wxl_modern_m2::character::looks
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using namespace detail;
 
     namespace

@@ -13,7 +13,7 @@
 
 namespace
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     namespace bind = wxl_modern_m2::bind;
 
     template <class A, class T>

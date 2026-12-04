@@ -7,7 +7,7 @@
 // 65,535), whose ids the client never matches: every ear, nose and chin left as loaded.
 
 #include "bind/Newer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Natives.hpp"
 
 #include <new>
@@ -17,7 +17,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

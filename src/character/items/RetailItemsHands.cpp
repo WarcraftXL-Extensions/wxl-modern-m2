@@ -12,7 +12,7 @@
 #include "character/items/ShoulderGeosets.hpp"
 #include "character/looks/CharacterGeosets.hpp"
 #include "character/sheet/OwnTextures.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -25,7 +25,7 @@
 
 namespace wxl_modern_m2::character::items
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     using namespace detail;
 
     namespace detail

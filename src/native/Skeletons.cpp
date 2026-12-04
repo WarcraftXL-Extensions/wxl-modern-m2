@@ -2,7 +2,6 @@
 // A newer model's skeleton files read with it, and its streamed sequences' key files named by AFID and parsed from
 // their chunks (native/Skeletons.hpp).
 
-// baseline: gen/CM2Shared_LoadLowPrioritySequence.gen.cpp 0x3cd8104ffd8a5ae7
 // (and gen/CM2Shared_FinishLoadingLowPrioritySequence_0083C6E0.gen.cpp for the sequence parse)
 
 #include "native/Skeletons.hpp"
@@ -34,7 +33,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {
@@ -122,7 +121,7 @@ namespace wxl_modern_m2::native
 
     // CM2SequenceLoad::CM2SequenceLoad, inlined in Wow.exe: a function of its own here. Its playbacks' list made empty
     // as Wow.exe makes it (0x0083DA5D-0x0083DA6B: link offset 0, the terminator's previous link itself, its next
-    // itself | 1). The generated baseline left the list out: zeroed, the first playback CM2Model::SetBoneSequenceDeferred
+    // itself | 1). Left out (zeroed), the list makes the first playback CM2Model::SetBoneSequenceDeferred
     // queued on a streamed sequence read its terminator as null (Wow.exe 0x00831DBE reading 0x4).
     static void __cdecl CM2SequenceLoad_ctor(CM2SequenceLoad* self)
     {

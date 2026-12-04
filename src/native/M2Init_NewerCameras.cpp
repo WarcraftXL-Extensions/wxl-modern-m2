@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // M2Init<M2Camera> for newer cameras: 0x74 records and their tracks.
 
-// baseline: gen/M2Init_00839EF0.gen.cpp 0x56a302e69c9526a5
 
 #include "format/Newer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Natives.hpp"
 
 #include <new>
@@ -14,7 +13,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

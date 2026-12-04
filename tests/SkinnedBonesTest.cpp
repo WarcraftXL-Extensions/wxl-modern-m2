@@ -11,7 +11,7 @@
 
 namespace
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     namespace skinned = wxl_modern_m2::character::skinned;
 
     M2CompBone Bone(uint32_t crc, uint16_t parent, float x = 0.0f, float y = 0.0f, float z = 0.0f)

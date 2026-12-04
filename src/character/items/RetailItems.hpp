@@ -47,7 +47,7 @@
 #pragma once
 
 #include "character/items/ItemAppearance.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -102,7 +102,7 @@ namespace wxl_modern_m2::character::items
     /// 0x00825410, which keeps the call for the model's load when it is not loaded yet), as the client's
     /// ReplaceParticleColor (0x004EA9E0) lays them for AddLink's models (0x004EAB2F). False, nothing laid, when the
     /// client's table has no row of the id (the client would paint every emitter green: 0xFF00FF00).
-    bool LayParticleColor(gen::CM2Model* model, uint32_t particleColor);
+    bool LayParticleColor(client::CM2Model* model, uint32_t particleColor);
 
     /// Lays the hooks (false: not all in, every item keeps its 3.3.5 appearance).
     bool Install();
@@ -119,12 +119,12 @@ namespace wxl_modern_m2::character::items
     /// From GeosRenderPrep, a retail character's, after its items' own geosets: the geosets of the groups past 20 its
     /// retail items show (an item slot's display ids in `items`, 12 of them), then its retail helmet's hidden groups
     /// hidden again over them (they are hidden last).
-    void ShowRetailGeosets(gen::CM2Model* model, const uint32_t (&items)[12], uint32_t race, uint32_t sex);
+    void ShowRetailGeosets(client::CM2Model* model, const uint32_t (&items)[12], uint32_t race, uint32_t sex);
 
     /// From GeosRenderPrep: a retail helmet's hidden groups (HelmetGeosetData by its HelmetGeosetVis of the sex and the
     /// race) hidden whole (their geoset 0 kept). False when the head is no retail item: the caller hides by the
     /// client's HelmetGeosetVisData.
-    bool HideUnderRetailHelm(gen::CM2Model* model, uint32_t headDisplay, uint32_t race, uint32_t sex);
+    bool HideUnderRetailHelm(client::CM2Model* model, uint32_t headDisplay, uint32_t race, uint32_t sex);
 
     // The natives.
     int32_t __fastcall ItemDisplayInfo_GetRecord(void* db, void* edx, int32_t id, uint8_t* rec);
@@ -141,7 +141,7 @@ namespace wxl_modern_m2::character::items
                                                                   char* leftModel, char* rightModel, char* leftTexture, char* rightTexture);
     void __fastcall CCharacterComponent_AddShoulders(uint8_t* self, void* edx, int32_t visual);
     void __fastcall CCharacterComponent_AddCape(uint8_t* self, void* edx);
-    int32_t __cdecl CCharacterComponent_AddHandItem(gen::CM2Model* model, const uint8_t* rec, uint32_t invSlot, uint32_t sheathe,
+    int32_t __cdecl CCharacterComponent_AddHandItem(client::CM2Model* model, const uint8_t* rec, uint32_t invSlot, uint32_t sheathe,
                                                     uint32_t sheathed, uint32_t shield, uint32_t mainHand, int32_t visual);
     void __cdecl CCharacterCreation_Dress();
 }

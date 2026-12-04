@@ -7,7 +7,7 @@
 #include "character/sheet/SheetCompose.hpp"
 #include "character/sheet/SheetRecipe.hpp"
 #include "character/sheet/SkinSheetInternal.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Log.hpp"
 
@@ -18,7 +18,7 @@
 namespace wxl_modern_m2::character::skin
 {
     using namespace detail;
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

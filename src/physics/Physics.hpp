@@ -28,7 +28,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -71,14 +71,14 @@ namespace wxl_modern_m2::physics
 
     /// From CM2Shared::FinishLoading, a newer model's bones parsed and its global flag 0x20 set (the
     /// client's own flag for loading the model's physics data): its rig read from its PFDC chunk or its PFID's .phys file and kept for its models. Never from AnimateMT.
-    void Load(gen::CM2Shared* shared, const bind::ModelSide& side);
+    void Load(client::CM2Shared* shared, const bind::ModelSide& side);
 
     /// From CM2Shared's destructor: its rig dropped.
     void Forget(const void* shared);
 
     /// From CM2Model::AnimateMT, its bones done, when one of its bones has flag 0x400 (the physics drives it). Any
     /// thread: one model at a time on it.
-    void Animate(gen::CM2Model* model);
+    void Animate(client::CM2Model* model);
 
     /// Once a frame on the main thread, outside the animation phase: the minute's line, the states of models gone.
     void Frame();

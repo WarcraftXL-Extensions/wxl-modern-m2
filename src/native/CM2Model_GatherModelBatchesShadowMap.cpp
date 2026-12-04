@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Model::GatherModelBatchesShadowMap: a newer model's batches of effect 0 cast shadows, its fade effects (soft glows and fog) none.
 
-// baseline: gen/CM2Model_GatherModelBatchesShadowMap.gen.cpp 0x0c8585b4473943b5
 
 #include "character/looks/SkinnedModels.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
 
@@ -16,7 +15,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

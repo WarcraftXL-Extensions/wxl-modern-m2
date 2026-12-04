@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Shared::Load: a chunked model read with its MD20 block 16-aligned, the client's own as it reads it.
 
-// baseline: gen/CM2Shared_Load.gen.cpp 0x9af1dff8e7fb0b11
 
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstring>
 #include <new>
@@ -18,7 +17,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

@@ -4,7 +4,7 @@
 #include "lod/FadeSource.hpp"
 
 #include "bind/Newer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -20,7 +20,7 @@ namespace wxl_modern_m2::lod::fadesource
     namespace
     {
         namespace off = ::wxl::offsets;
-        using gen::CM2Model;
+        using client::CM2Model;
 
         using ApplyAlphaFn = void(__fastcall*)(void*, void*, uint32_t);
         using ObjectModelFn = CM2Model*(__fastcall*)(void*, void*);

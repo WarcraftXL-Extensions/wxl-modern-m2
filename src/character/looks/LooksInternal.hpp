@@ -5,7 +5,7 @@
 
 #include "api/CharacterLookApi.h"
 #include "character/looks/LookStore.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <string>
@@ -27,7 +27,7 @@ namespace wxl_modern_m2::character::looks
             uint32_t Race() const { return *reinterpret_cast<const uint32_t*>(p + 0x18); }
             uint32_t Sex() const { return *reinterpret_cast<const uint32_t*>(p + 0x1C); }
             uint32_t Class() const { return *reinterpret_cast<const uint32_t*>(p + 0x20); }
-            gen::CM2Model* Model() const { return *reinterpret_cast<gen::CM2Model* const*>(p + 0x38); }
+            client::CM2Model* Model() const { return *reinterpret_cast<client::CM2Model* const*>(p + 0x38); }
         };
 
         /// The creation screen's character (CCharacterCreation::m_character), null off that screen.

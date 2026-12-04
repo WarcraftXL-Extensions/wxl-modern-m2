@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <string>
@@ -15,7 +15,7 @@ namespace wxl_modern_m2::lod
     /// The fade twin of an effect, or null: an effect whose pixel program is not one of the client's combiners (or none),
     /// a device without shader model 3, or the client drawing without programs. A batch without a twin is drawn whole by
     /// one level during a fade: the entering level from half the fade on, the leaving one before.
-    gen::CShaderEffect* FadeTwin(gen::CShaderEffect* effect);
+    client::CShaderEffect* FadeTwin(client::CShaderEffect* effect);
 
     /// The twins freed and the programs they held given back (the last shared model with levels gone: a world left).
     void ForgetTwins();

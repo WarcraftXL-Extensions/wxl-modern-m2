@@ -5,7 +5,7 @@
 
 #include "animate/AnimateSettings.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -95,7 +95,7 @@ namespace wxl_modern_m2::animate
 
         const char* ModelName(void* model)
         {
-            const auto* m = static_cast<const gen::CM2Model*>(model);
+            const auto* m = static_cast<const client::CM2Model*>(model);
             return m && m->m_shared ? m->m_shared->m_fileName : "(no model)";
         }
 

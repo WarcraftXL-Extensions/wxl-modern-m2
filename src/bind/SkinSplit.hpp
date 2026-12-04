@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -28,14 +28,14 @@ namespace wxl_modern_m2::bind
         uint32_t sectionCount = 0;        ///< how many sections were split
         SplitSection* sections = nullptr; ///< each of them
         uint32_t parts = 0;               ///< the parts they became
-        const gen::M2Batch* batches = nullptr; ///< the skin's batches after the split (the block's)
+        const client::M2Batch* batches = nullptr; ///< the skin's batches after the split (the block's)
         uint32_t batchCount = 0;          ///< how many: the skin's own, then the parts' copies
         const uint16_t* origins = nullptr; ///< per batch, the skin's own batch it is (itself) or was copied from
     };
 
     /// The skin batch a batch of a split skin stands for: itself, or for a part's copy the batch it was copied from.
     /// `batch` outside the split's batches is returned as it is.
-    const gen::M2Batch* OriginOf(const SkinSplit* split, const gen::M2Batch* batch);
+    const client::M2Batch* OriginOf(const SkinSplit* split, const client::M2Batch* batch);
 
     /// Why a skin was not split.
     enum class SplitRefusal
@@ -49,10 +49,10 @@ namespace wxl_modern_m2::bind
     /// Splits every section of `skin` with more than `palette` bones. Null when there is none (nothing changed);
     /// else the split, the skin's arrays and `data`'s bone lookup moved to its block. On a refusal nothing is
     /// changed, `why` says why.
-    SkinSplit* SplitSkin(gen::M2Data& data, gen::M2SkinProfile& skin, uint32_t palette, SplitRefusal& why);
+    SkinSplit* SplitSkin(client::M2Data& data, client::M2SkinProfile& skin, uint32_t palette, SplitRefusal& why);
 
     /// Puts back the model's bone lookup (the skin's arrays go with the skin) and frees the split.
-    void UndoSplit(gen::M2Data& data, SkinSplit* split);
+    void UndoSplit(client::M2Data& data, SkinSplit* split);
 
     /// Frees the split's block (the model goes with it).
     void FreeSplit(SkinSplit* split);

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Shared::InitializeSkinProfile: newer skins instanced by the device's bone budget, their sections split to its palette, their bone influences from their vertices.
 
-// baseline: gen/CM2Shared_InitializeSkinProfile.gen.cpp 0x2f6fed6031fa4fe4
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/Newer.hpp"
 #include "bind/Influences.hpp"
 #include "bind/SkinSplit.hpp"
@@ -15,7 +14,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

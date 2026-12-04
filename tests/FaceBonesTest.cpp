@@ -20,7 +20,7 @@
 namespace
 {
     using namespace wxl_modern_m2;
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
     namespace face = wxl_modern_m2::character::face;
 
     void Put32(std::vector<uint8_t>& out, uint32_t value)

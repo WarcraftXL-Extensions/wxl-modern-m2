@@ -15,7 +15,7 @@
 #pragma once
 
 #include "bind/Skeleton.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <span>
@@ -26,11 +26,11 @@ namespace wxl_modern_m2::bind
     /// streamed sequence's entries still its offsets in its key file).
     struct ParentArrays
     {
-        gen::M2Array_M2Loop loops;
-        gen::M2Array_M2Sequence sequences;
-        gen::M2Array_unsignedshort lookup;
-        gen::M2Array_M2CompBone bones;
-        gen::M2Array_M2Attachment attachments;
+        client::M2Array_M2Loop loops;
+        client::M2Array_M2Sequence sequences;
+        client::M2Array_unsignedshort lookup;
+        client::M2Array_M2CompBone bones;
+        client::M2Array_M2Attachment attachments;
     };
 
     /// What a model took from its skeleton's parent, for the log.
@@ -69,10 +69,10 @@ namespace wxl_modern_m2::bind
     /// On success `skeleton.ownSequences` is the count of the model's own; `skeleton.room` holds what the parent's
     /// file had no room for. A sequence's keys are then the parent's when the sequence it plays (itself, or its
     /// source for an alias) lies past the model's own (PlaysParents).
-    const char* ComposeWithParent(gen::M2Data& model, const ParentArrays& parent, std::span<uint8_t> events,
+    const char* ComposeWithParent(client::M2Data& model, const ParentArrays& parent, std::span<uint8_t> events,
                                   std::span<const uint8_t> bounds, float pivotSlack, Skeleton& skeleton, ParentUse& use);
 
     /// Whether sequence `index` of a parsed model plays its skeleton's parent's keys: the sequence it plays (an alias
     /// taken to its source) lies past the model's own. False for a model that took nothing from a parent.
-    bool PlaysParents(const gen::M2Data& model, const Skeleton* skeleton, uint32_t index);
+    bool PlaysParents(const client::M2Data& model, const Skeleton* skeleton, uint32_t index);
 }

@@ -20,7 +20,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <span>
@@ -67,12 +67,12 @@ namespace wxl_modern_m2::character::face
     /// `sets` gets the identity. A
     /// bone's matrix is allocated once with `alloc` (64 bytes, 16-aligned: the client's SIMD::AllocA16, which its
     /// CM2Model::FreeExternalResources frees with the model) and its flag 0x80 set.
-    Posed PoseBones(gen::M2ModelBone* bones, const gen::M2CompBone* data, uint32_t count,
+    Posed PoseBones(client::M2ModelBone* bones, const client::M2CompBone* data, uint32_t count,
                     std::span<const BoneSet* const> sets, void* (*alloc)(uint32_t bytes));
 
     /// A model's pose given to a copy of it (the same file's bones, `count` of them): each bone of `from` a pose
     /// moved (not one the client transforms, its flag 0x80 set, a matrix held) has its matrix copied to the same
     /// bone of `to`, allocated with `alloc` as PoseBones allocates. The bones copied.
-    uint32_t CopyPose(gen::M2ModelBone* to, const gen::M2ModelBone* from, const gen::M2CompBone* data, uint32_t count,
+    uint32_t CopyPose(client::M2ModelBone* to, const client::M2ModelBone* from, const client::M2CompBone* data, uint32_t count,
                       void* (*alloc)(uint32_t bytes));
 }

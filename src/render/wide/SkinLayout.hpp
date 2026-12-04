@@ -42,7 +42,7 @@ namespace wxl_modern_m2::wide
     /// The skin's submesh a draw's copy came from, matched on the wide start and the index count.
     bool SubmeshIndexOf(const M2SkinSection& copy, const M2SkinProfile& skin, uint32_t& index);
 
-    /// CM2Model::m_optGeo (+0x2D0; M2ModelOptGeo, gen/Types.gen.hpp): a model's visible batches merged by
+    /// CM2Model::m_optGeo (+0x2D0; M2ModelOptGeo, client/Types.hpp): a model's visible batches merged by
     /// CM2Model::OptimizeVisibleGeometry (Wow.exe 0x0082C970) into an array of their own, the model's elements then
     /// drawing those; each merged batch's range names the skin batch it was copied from (m_batchRanges[k].m_first).
     struct OptGeoView

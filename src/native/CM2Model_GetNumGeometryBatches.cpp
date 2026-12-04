@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Model::GetNumGeometryBatches: a newer model's batches of effect 0 counted.
 
-// baseline: gen/CM2Model_GetNumGeometryBatches.gen.cpp 0x5563c39e93474796
 
 #include "format/Newer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -13,7 +12,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

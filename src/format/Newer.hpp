@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/formats/Chunks.hpp"
 
@@ -33,14 +33,14 @@ namespace wxl_modern_m2::format
     /// Whether a batch is a projected decal: a model of version 274 on whose batch has flag 0x2 of its second flags
     /// (the documented skin layout: flags2 0x2, projected). In the deployment every such batch is a decal's quad: ground
     /// decals, blood pools, caustics.
-    inline bool ProjectedDecal(const gen::M2Data& data, const gen::M2Batch& batch)
+    inline bool ProjectedDecal(const client::M2Data& data, const client::M2Batch& batch)
     {
         return data.m_version >= kFirstSecondFlags && (batch.m_geosetIndex & 0x2);
     }
 
     /// Whether a batch is the client's mark of a layer merged into the batch before it (shader 0x8000, left out of
     /// every draw). A newer model's 0x8000 is its file's effect 0, drawn.
-    inline bool MergedLayer(const gen::M2Data& data, uint16_t shader) { return shader == 0x8000 && data.m_version < kFirstNewer; }
+    inline bool MergedLayer(const client::M2Data& data, uint16_t shader) { return shader == 0x8000 && data.m_version < kFirstNewer; }
 
     /// Whether a newer batch's effect is an edge fade or a depth fade (retail 19, 21, 25, 33, 34, 35), whose
     /// programs the client does not have (render/EdgeFade.hpp: ours for 19, 21, 25 and 33).
@@ -56,7 +56,7 @@ namespace wxl_modern_m2::format
     }
 
     /// Whether a batch is a newer model's fade effect.
-    inline bool NewerFade(const gen::M2Data& data, uint16_t shader) { return data.m_version >= kFirstNewer && FadeEffect(shader); }
+    inline bool NewerFade(const client::M2Data& data, uint16_t shader) { return data.m_version >= kFirstNewer && FadeEffect(shader); }
 
     /// The program a newer effect the client lacks is drawn with: the nearest one the client ships, its added layer
     /// as the client's AddAlpha or Mod_Add (an effect of both texture coordinates on the first set draws its second
@@ -124,7 +124,7 @@ namespace wxl_modern_m2::format
     /// Whether every sequence of a newer model holds its keys (flag 0x20): none streams from a file. The sequences lie
     /// at their array's offset from `base` (the block, or the skeleton's SKS1 data), `size` bytes; the arrays are still
     /// offsets (the model is not parsed yet); sequences outside are left to the parse.
-    inline bool NewerSequencesEmbedded(const gen::M2Data& data, const uint8_t* base, uint32_t size)
+    inline bool NewerSequencesEmbedded(const client::M2Data& data, const uint8_t* base, uint32_t size)
     {
         const uint32_t count = data.m_sequences.m_count, at = data.m_sequences.m_offset;
         if (at > size || (size - at) / 0x40 < count)
@@ -144,7 +144,7 @@ namespace wxl_modern_m2::format
     /// 0x008382A0) look at the flags of sequence i for each array i: past the sequences they read what lies there, and
     /// with no sequence at all (the array's pointer null) they fault. The block's arrays are still offsets; the
     /// sequences' count is the skeleton's when it holds them (already taken into the block).
-    inline bool NewerTracksPastSequences(const gen::M2Data& data, uint32_t size)
+    inline bool NewerTracksPastSequences(const client::M2Data& data, uint32_t size)
     {
         const auto* block = reinterpret_cast<const uint8_t*>(&data);
         auto u32 = [&](uint32_t at) {

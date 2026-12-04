@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CM2Model::ReplaceTexture: particles at their model's stride.
 
-// baseline: gen/CM2Model_ReplaceTexture.gen.cpp 0x3e4dd4a590ccb1fa
 
 #include "format/Records.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Records.hpp"
 
 #include <new>
@@ -17,7 +16,7 @@
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::gen;
+    using namespace wxl_modern_m2::client;
 
     namespace
     {

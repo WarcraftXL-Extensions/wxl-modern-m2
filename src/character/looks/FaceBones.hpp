@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -28,10 +28,10 @@ namespace wxl_modern_m2::character::face
     /// Poses `model` with the bone sets of `look` that are this model's (their ModelFileDataID names the file the
     /// model was loaded from), and puts back at rest the bones an earlier pose moved that the look does not name. A
     /// model still loading is posed when its load finishes (ModelLoaded). Main thread.
-    void Apply(gen::CM2Model* model, const Look& look);
+    void Apply(client::CM2Model* model, const Look& look);
 
     /// CM2Model::InitializeLoaded is done for `model`: the pose it waited for, if any.
-    void ModelLoaded(gen::CM2Model* model);
+    void ModelLoaded(client::CM2Model* model);
 
     /// A model its component gives up (CCharacterComponent::FreeComponent): no pose waits for it any more.
     void Forget(const void* model);
@@ -49,7 +49,7 @@ namespace wxl_modern_m2::character::face
     /// CM2Scene::DuplicateModel, the unit frames' portrait, the character frame, dress-up), while its source is still
     /// held: the client copies the source's geosets and textures; the bones a pose moved on the source are given
     /// the same matrices here. A source not loaded, or of no pose, leaves the copy as the client made it.
-    void Copied(gen::CM2Model* copy, const gen::CM2Model* source);
+    void Copied(client::CM2Model* copy, const client::CM2Model* source);
 
     /// From the same place, for each child the client copied with the model (a duplicated model's children are
     /// duplicated and attached by their id): true for a skinned model of ours (character/looks/SkinnedModels.hpp), which
