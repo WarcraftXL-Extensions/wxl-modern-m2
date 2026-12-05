@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The native model functions beside Wow.exe's own, through Wow.exe's entry points (each native laid over its
 // function): load and parse, textures, skin and key file names, skin set-up and effects, a bone's primary sequence, the batch
-// readers, the device's bone budget, the effect choices and the shadow batch draw. The client's
+// readers, a unit's fades, the device's bone budget, the effect choices and the shadow batch draw. The client's
 // models must give Wow.exe's results byte for byte; newer models (WXL_NEWER_MODELS, folders separated by ';' or '|') must load,
 // relocate only pointer fields, keep their memory budget, and set up their skins.
 
@@ -32,6 +32,7 @@
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
 #include "lod/Config.hpp"
+#include "lod/FadeSource.hpp"
 #include "lod/LodSettings.hpp"
 #include "render/EdgeFade.hpp"
 #include "render/InstanceLights.hpp"
@@ -70,6 +71,7 @@
 #include "wxl/offsets/free/T.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -82,6 +84,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -114,10 +117,12 @@ namespace
 #include "NativeStockBoneSequence.inl"
 #include "NativeStockLoad.inl"
 #include "NativeStockBatchReaders.inl"
+#include "NativeStockUnitFades.inl"
 #include "NativeStockDeviceBones.inl"
 #include "NativeStockScene.inl"
 #include "NativeStockEffects.inl"
 #include "NativeStockShadowBatch.inl"
+#include "NativeStockShadowBinds.inl"
 #include "NativeStockGeometryVisible.inl"
 #include "NativeStockGeosPrep.inl"
 #include "NativeStockInitLoaded.inl"
@@ -175,6 +180,7 @@ int main(int argc, char** argv)
     PrimaryBoneSequences();
     SkinSheetUpload();
     BatchReaders();
+    UnitFades();
     DeviceBonesTests(cache);
     EffectChoices();
     ShadowBatches(cache);

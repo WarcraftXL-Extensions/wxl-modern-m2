@@ -11,6 +11,12 @@
 // Bone indices are held to the model's tables. While the shared model draws one instance at a time, the section and
 // skin are published (wide::ScopedDrawSection) so that the device draw hook widens the triangle start and sets the
 // vertex window of a wide skin. Sections of no bone or past the budget are logged, the first 16 of the process.
+//
+// The draws read the buffers the device holds: the shared model's, bound here for a batch of several instances and by
+// the caller (CM2Model::RenderModelBatchListShadowMap) for one. Where the client draws from whatever the device holds,
+// the batch is not drawn: the shared model's buffers not made for several instances, no index buffer, a vertex stream
+// that is not the shared model's vertex buffer (another model's vertices, its base vertex anywhere), or one of no item
+// size where the device divides by it for the base vertex. The first 16 such batches of the process are logged.
 
 #include "native/Natives.hpp"
 
@@ -56,8 +62,10 @@ namespace wxl_modern_m2::native
         constexpr uint32_t kDrawSlot = 42;           ///< the device's virtual draw (CGxDeviceD3d::Draw)
         constexpr int32_t kIndexed = 1;
         constexpr uint32_t kMostTold = 16;           ///< sections logged in the process's life
+        constexpr uint32_t kMostRefused = 16;        ///< batches left undrawn logged in the process's life
 
         std::atomic<uint32_t> g_told{0};
+        std::atomic<uint32_t> g_refused{0};
 
         template <class T>
         const T* At(uint32_t address)
@@ -126,6 +134,40 @@ namespace wxl_modern_m2::native
         {
             return static_cast<uint16_t>(amount ? std::min<uint64_t>(amount - 1, kMostMaxIndex) : 0);
         }
+
+        /// Why the device cannot draw the shared model's vertices, or null when it can. CGxDeviceD3d::Draw reads the
+        /// index buffer it holds and the stream of its first vertex attribute (m_primVertexFormatBuf[0], the buffer the
+        /// last vertex bind gave), and divides that stream's offset by its item size for the base vertex unless the
+        /// device takes stream offsets (m_caps.m_streamOffset).
+        const char* Unbound(const CGxDevice& device, const CM2Shared& shared)
+        {
+            const CGxBuf* const stream = device.m_primVertexFormatBuf[0];
+            if (!device.m_primIndexBuf)
+                return "no index buffer";
+            if (!stream)
+                return "no vertex stream";
+            if (!device.m_caps.m_streamOffset && stream->m_itemSize == 0)
+                return "a vertex stream of no item size";
+            if (stream != shared.m_vertexBuf)
+                return "a vertex stream not the model's";
+            return nullptr;
+        }
+
+        /// A batch left undrawn, logged the first kMostRefused times of the process.
+        void Refuse(const CM2Shared& shared, const CGxDevice& device, const char* why, uint32_t total)
+        {
+            // The count stops a few past the limit (one per thread at most): it never wraps.
+            if (g_refused.load(std::memory_order_relaxed) >= kMostRefused ||
+                g_refused.fetch_add(1, std::memory_order_relaxed) >= kMostRefused)
+                return;
+            const CGxBuf* const stream = device.m_primVertexFormatBuf[0];
+            const uint32_t size = stream ? stream->m_itemSize : 0;
+            const uint32_t offset = stream ? stream->m_index : 0;
+            wxl::Log::Warn("{}: shadow batch of {} instances not drawn: {} (stream {}, item size {}, offset {}, base vertex {}; "
+                           "the model's vertex buffer {})",
+                           static_cast<const char*>(shared.m_fileName), total, why, static_cast<const void*>(stream), size, offset,
+                           size ? offset / size : 0, static_cast<const void*>(shared.m_vertexBuf));
+        }
     }
 
     void __fastcall CM2Model_RenderBatchShadowMap(CM2Model* self, void* /*edx*/, int32_t untextured, M2Batch* batch,
@@ -165,10 +207,22 @@ namespace wxl_modern_m2::native
             perPass = std::min(perPass, std::max(1u, kIndexReach / vertices));
         perPass = boneCount ? std::min(perPass, std::max(1u, kMostBones / boneCount)) : 1;
         perPass = std::max(perPass, 1u);
+        const CGxDevice& gx = *static_cast<const CGxDevice*>(device);
         if (total > 1)
         {
-            reinterpret_cast<off::CM2Shared::SetIndicesFn>(off::CM2Shared::SetIndices)(shared, nullptr);
-            reinterpret_cast<off::CM2Shared::SetVerticesFn>(off::CM2Shared::SetVertices)(shared, nullptr, 0);
+            // Both bound, as the client binds them, before either answer is read.
+            const bool indexed = reinterpret_cast<off::CM2Shared::SetIndicesFn>(off::CM2Shared::SetIndices)(shared, nullptr) != 0;
+            const bool vertexed = reinterpret_cast<off::CM2Shared::SetVerticesFn>(off::CM2Shared::SetVertices)(shared, nullptr, 0) != 0;
+            if (!indexed || !vertexed)
+            {
+                Refuse(*shared, gx, "the shared model's buffers not made", total);
+                return;
+            }
+        }
+        if (const char* why = total ? Unbound(gx, *shared) : nullptr)
+        {
+            Refuse(*shared, gx, why, total);
+            return;
         }
         const uint32_t instances = shared->m_instances;
 

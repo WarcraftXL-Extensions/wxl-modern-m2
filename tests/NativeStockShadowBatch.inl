@@ -2,9 +2,10 @@
 // The native stock test's shadow batch draw: CM2Model::RenderBatchShadowMap (0x00829BA0), Wow.exe's own beside the
 // native on a layered model set up by Wow.exe, the same instances of several models with bone matrices of their own,
 // on an invented device whose draw is recorded. Wow.exe's AllocInstances, ShaderConstantsLock and ShaderConstantsUnlock
-// run (through relays that note them); the texture, render state, buffer and default shader calls are recorded. The
-// same calls, bone constants and device memory are wanted where the native keeps the client's behaviour; then what the
-// native alone gives where it departs from it.
+// run (through relays that note them); the texture, render state, buffer and default shader calls are recorded, each
+// draw with the buffers the device holds (the binds put invented ones in the shared model and on the device). The same
+// calls, bone constants and device memory are wanted where the native keeps the client's behaviour; then what the
+// native alone gives where it departs from it (NativeStockShadowBinds.inl: the buffers each pass draws from).
 
 #pragma once
 
@@ -17,6 +18,9 @@
     float* g_shadowConstants = nullptr;     // the vertex constants Wow.exe's ShaderConstantsLock gives
     bool g_allocNone = false;               // AllocInstances gives 0 without Wow.exe's
     uint32_t g_allocGiven = 0;              // what AllocInstances gave last
+    CGxBuf* g_shadowIndexBuf = nullptr;     // what the buffer binds put in the shared model and on the device
+    CGxBuf* g_shadowVertexBuf = nullptr;
+    bool g_shadowBindFails = false;         // the buffer binds answer 0 and bind nothing
 
     using ShadowFn = decltype(&wxl_modern_m2::native::CM2Model_RenderBatchShadowMap);
     using AllocFn = uint32_t(__fastcall*)(CM2Shared*, void*, uint32_t);
@@ -55,14 +59,23 @@
     {
         ShadowNote("rs %08X %u %08X", AddressOf(device), state, AddressOf(value));
     }
+    CGxDevice& ShadowDevice() { return **reinterpret_cast<CGxDevice**>(off::g_theGxDevicePtr); }
     uint32_t __fastcall ShadowSetIndices(CM2Shared* shared, void*)
     {
         ShadowNote("indices %08X", AddressOf(shared));
+        if (g_shadowBindFails)
+            return 0;
+        shared->m_indexBuf = g_shadowIndexBuf;
+        ShadowDevice().m_primIndexBuf = g_shadowIndexBuf;
         return 1;
     }
     uint32_t __fastcall ShadowSetVertices(CM2Shared* shared, void*, int32_t set)
     {
         ShadowNote("vertices %08X %d", AddressOf(shared), set);
+        if (g_shadowBindFails)
+            return 0;
+        shared->m_vertexBuf = g_shadowVertexBuf;
+        ShadowDevice().m_primVertexFormatBuf[0] = g_shadowVertexBuf;
         return 1;
     }
     void __cdecl ShadowDefaultShaders(uint32_t influences) { ShadowNote("shaders %u", influences); }
@@ -88,16 +101,27 @@
         Unstubbed(off::CGxDevice::ShaderConstantsUnlock, reinterpret_cast<const void*>(&ShadowUnlock),
                   [&] { reinterpret_cast<UnlockFn>(off::CGxDevice::ShaderConstantsUnlock)(device, edx, target, first, count); });
     }
-    /// The batch lies on its caller's stack: its address is not noted.
+    /// The batch lies on its caller's stack: its address is not noted. The buffers the device holds are.
     void __fastcall ShadowDraw(void* device, void*, void* batch, int32_t indexed)
     {
         CGxBatch b;
         std::memcpy(&b, batch, sizeof b);
-        ShadowNote("draw %08X prim %u start %u count %u indices %u-%u indexed %d bones %08X", AddressOf(device),
-                   static_cast<uint32_t>(b.m_primType), b.m_start, b.m_count, b.m_minIndex, b.m_maxIndex, indexed, BoneConstantsHash());
+        const CGxDevice& gx = *static_cast<const CGxDevice*>(device);
+        ShadowNote("draw %08X prim %u start %u count %u indices %u-%u indexed %d bones %08X ib %08X vb %08X", AddressOf(device),
+                   static_cast<uint32_t>(b.m_primType), b.m_start, b.m_count, b.m_minIndex, b.m_maxIndex, indexed, BoneConstantsHash(),
+                   AddressOf(gx.m_primIndexBuf), AddressOf(gx.m_primVertexFormatBuf[0]));
     }
 
-    /// One draw's case: the list, the instances, the sections.
+    /// What the device holds when a batch's draw begins.
+    enum class ShadowHeld
+    {
+        kCaller,     ///< a batch of one instance: the shared model's, as its caller binds them; else kForeign's
+        kForeign,    ///< another model's buffers, its stream's base vertex past the shared model's vertices
+        kZeroStride, ///< the shared model's index buffer, a stream of no item size
+        kNone,       ///< no buffer
+    };
+
+    /// One draw's case: the list, the instances, the sections, the buffers the device holds at first.
     struct ShadowCase
     {
         int32_t untextured = 0;
@@ -105,6 +129,7 @@
         const M2SkinSection* section = nullptr;
         const M2SkinSection* prev = nullptr;
         bool secondModelNull = false;
+        ShadowHeld held = ShadowHeld::kCaller;
     };
 
     /// What one draw did: its calls, the vertex constants, the device's memory, the shared model's instances.
@@ -129,6 +154,7 @@
         CModelBatchList* list = nullptr;
         M2Batch* batch = nullptr;
         M2SkinSection* sections = nullptr; ///< 0 and 1: the shared model's; from 2: changed copies
+        CGxBuf* buffers = nullptr;         ///< the shared model's index and vertex buffers, another model's, one of no item size
 
         void Build(CM2Shared* s)
         {
@@ -164,6 +190,15 @@
             list->m_batches = arena.New<CModelBatch>(kShadowListAt + kShadowModels);
             list->m_count = list->m_maxCount = kShadowListAt + kShadowModels;
             batch = arena.New<M2Batch>();
+            // Item sizes of an index and of M2Vertex; the foreign stream at base vertex 0x20000, past the shared model's.
+            buffers = arena.New<CGxBuf>(5);
+            buffers[0].m_itemSize = 2, buffers[0].m_itemCount = 0x40000;
+            buffers[1].m_itemSize = 48, buffers[1].m_itemCount = 0x10000;
+            buffers[2].m_itemSize = 2, buffers[2].m_itemCount = 0x40000;
+            buffers[3].m_itemSize = 48, buffers[3].m_itemCount = 16, buffers[3].m_index = 48 * 0x20000;
+            buffers[4].m_itemSize = 0, buffers[4].m_itemCount = 16, buffers[4].m_index = 96;
+            g_shadowIndexBuf = &buffers[0];
+            g_shadowVertexBuf = &buffers[1];
             sections = arena.New<M2SkinSection>(16);
             sections[0] = s->m_skinSections[0];
             sections[1] = s->m_skinSections[1];
@@ -193,7 +228,28 @@
             entries[kShadowListAt].m_count = c.total;
             for (uint32_t k = 0; k < c.total && k < kShadowModels; ++k)
                 entries[kShadowListAt + k].m_model = k == 1 && c.secondModelNull ? nullptr : models[k];
+            Hold(c);
             g_shadowCalls.clear();
+        }
+
+        /// The buffers the device holds at first. For a batch of one instance the shared model has made its buffers
+        /// and holds one instance (AllocInstances grows it no further, its buffers kept); its caller bound them, unless
+        /// the case says otherwise. A batch of several instances finds kForeign's unless the case says otherwise.
+        void Hold(const ShadowCase& c)
+        {
+            if (c.total == 1)
+            {
+                shared->m_instances = std::max(shared->m_instances, 1u);
+                shared->m_indexBuf = &buffers[0];
+                shared->m_vertexBuf = &buffers[1];
+            }
+            CGxBuf* const held[][2] = {{c.total == 1 ? &buffers[0] : &buffers[2], c.total == 1 ? &buffers[1] : &buffers[3]},
+                                       {&buffers[2], &buffers[3]},
+                                       {&buffers[0], &buffers[4]},
+                                       {nullptr, nullptr}};
+            CGxDevice& gx = *reinterpret_cast<CGxDevice*>(device.get());
+            gx.m_primIndexBuf = held[static_cast<int>(c.held)][0];
+            gx.m_primVertexFormatBuf[0] = held[static_cast<int>(c.held)][1];
         }
 
         ShadowOutcome Run(bool wow, const ShadowCase& c)
@@ -265,6 +321,8 @@
         const float columns[12] = {m.a0, m.b0, m.c0, m.d0, m.a1, m.b1, m.c1, m.d1, m.a2, m.b2, m.c2, m.d2};
         return std::memcmp(o.constants.data() + 4 * (kBoneRegister + 3 * bone), columns, sizeof columns) == 0;
     }
+
+    void ShadowBinds(ShadowRig& r); // NativeStockShadowBinds.inl
 
     void ShadowBatches(CM2Cache* cache)
     {
@@ -427,6 +485,8 @@
         const ShadowOutcome gap = r.Run(false, {.total = 2, .section = s1, .secondModelNull = true});
         Check(Tally(gap).registers == 3 && BoneAt(gap, 0, r.models[0]->m_boneMatrices[1]),
               "a null model in the list: its bones left out, the others sent");
+
+        ShadowBinds(r);
 
         for (const uintptr_t at : {off::TextureGetGxTex, off::CGxDevice::RsSet, off::CM2Shared::SetIndices, off::CM2Shared::SetVertices,
                                    off::CShaderEffect::SetDefaultShaders, off::CM2Shared::AllocInstances,
