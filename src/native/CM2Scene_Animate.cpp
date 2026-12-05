@@ -1,138 +1,151 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Scene::Animate: particles at their model's stride, a newer model's batches of effect 0 drawn, its fade effects left out while HideFadeEffects is on.
-
+// CM2Scene_Animate: one frame of a model scene. The frame's hooks run first (the scene statistics; for the world's
+// scene, or for any scene while there is none, the face bones, skinned models, physics and wind; then, for every scene,
+// the physics' per-scene count and the levels of detail's frame). The scene's view is the view stack's current matrix
+// moved by the opposite of the camera's position, and its inverse is taken with the client's matrix functions. The root
+// models of the animation list are animated (AnimateMT or AnimateMTSimple, shared with the client's worker thread when
+// the cache asks for threads), then AnimateST'd in list order; the list is emptied, each model lit as it leaves. The
+// element and index arrays are emptied (their storage kept), and the draw list, the particle list, the instanced runs
+// and the sorts follow (CM2Scene_AnimateDraw.cpp, CM2Scene_AnimatePost.cpp). Returns 1, or 0 when an element could not
+// be added.
 
 #include "native/CM2Scene_Animate.hpp"
+
+#include "bind/Newer.hpp"
 #include "character/looks/FaceBones.hpp"
 #include "character/looks/SkinnedModels.hpp"
 #include "lod/FadeSource.hpp"
 #include "lod/Models.hpp"
-#include "bind/Newer.hpp"
-#include "format/Newer.hpp"
 #include "physics/Physics.hpp"
 #include "render/SceneStats.hpp"
 #include "wind/Wind.hpp"
 
+#include <cstdint>
+
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::client;
-    using namespace detail::scene_animate;
-
-    // CM2Scene::Animate, Wow.exe 0x00821A20 (thiscall).
-    int32_t __fastcall CM2Scene_Animate(CM2Scene* self, void* /* edx */, const C3Vector & cameraPos)
+    namespace
     {
-        self->m_frameStamp++;
-        namespace ss = ::wxl_modern_m2::render::scenestats;
-        const CM2Scene* worldScene = *reinterpret_cast<CM2Scene* const*>(::wxl::offsets::World::s_m2Scene);
-        ss::Begin(worldScene == self);
-        // Once a frame: the world's scene, or any scene while there is no world (the selection and creation screens).
-        if (worldScene == self || !worldScene) {
-            character::face::Frame();
-            character::skinned::Frame();
-            physics::Frame();
-            wind::ClientSeen();
-        }
-        // Every scene's animation: the physics budget counts afresh (the selection screen's model scene is animated
-        // while the world's scene exists unanimated: the per-frame call above never comes there).
-        physics::SceneAnimated();
-        lod::BeginFrame(self);
-        ss::Mark(ss::kLevelsFrame);
+        using namespace client;
+        using namespace scene;
+        namespace stats = render::scenestats;
 
-        uint32_t optFlags = self->m_cache->m_flags & 0xE000;
+        inline constexpr uint32_t kSimpleAnimation = 0x1000;   ///< CM2Model::m_fFlags: animated by AnimateMTSimple
 
-        if (stock::CM2Scene_s_optFlags != optFlags) {
-            stock::CM2Scene_s_optFlags = optFlags;
-        }
-
-        CGxMatrixStack& viewStack = stock::g_theGxDevicePtr->m_xforms[GxXform_View];
-        stock::C44Matrix_op_set(&(self->m_view), nullptr, viewStack.m_mtx[viewStack.m_level]);
-        C3Vector move = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, -cameraPos.x, -cameraPos.y, -cameraPos.z); return wxl_t; }();
-        stock::C44Matrix_Translate(&(self->m_view), nullptr, move);
-        stock::C44Matrix_op_set(&(self->m_viewInv), nullptr, [&] { C44Matrix wxl_r; stock::C44Matrix_Inverse((C44Matrix*)(&(self->m_view)), nullptr, &wxl_r, stock::C44Matrix_Determinant((C44Matrix*)(&(self->m_view)), nullptr)); return wxl_r; }());
-
-        if (self->m_cache->m_flags & 4) {
-            stock::CM2Cache_BeginThread(self->m_cache, nullptr, stock::CM2Scene_AnimateThread, self);
-
-            for (CM2Model* model = self->m_animateList; model; ) {
-                if (!model->m_attachParent) {
-                    if (model->m_fFlags & 0x1000) {
-                        stock::CM2Model_AnimateMTSimple(model, nullptr, &self->m_view, C3Vector(1.0f, 1.0f, 1.0f), C3Vector(0.0f, 0.0f, 0.0f), 1.0f, 1.0f);
-                    } else {
-                        stock::CM2Model_AnimateMT(model, nullptr, &self->m_view, C3Vector(1.0f, 1.0f, 1.0f), C3Vector(0.0f, 0.0f, 0.0f), 1.0f, 1.0f);
-                    }
-                }
-
-                CM2Model* next = model->m_animateNext;
-
-                if (!next) {
-                    break;
-                }
-
-                model = next->m_animateNext;
+        /// The frame's hooks, before anything of the scene is touched.
+        void FrameHooks(CM2Scene* self)
+        {
+            const CM2Scene* world = WorldScene();
+            stats::Begin(world == self);
+            if (world == self || !world)
+            {
+                character::face::Frame();
+                character::skinned::Frame();
+                physics::Frame();
+                wind::ClientSeen();
             }
+            physics::SceneAnimated();
+            lod::BeginFrame(self);
+            stats::Mark(stats::kLevelsFrame);
+        }
 
-            stock::CM2Cache_WaitThread(self->m_cache, nullptr);
-        } else {
-            for (CM2Model* model = self->m_animateList; model; model = model->m_animateNext) {
-                if (model->m_attachParent) {
+        /// m_view: the view stack's current matrix moved by -cameraPos; m_viewInv: its inverse.
+        void MakeView(CM2Scene* self, const C3Vector& cameraPos)
+        {
+            CGxDevice* device = *reinterpret_cast<CGxDevice* const*>(off::g_theGxDevicePtr);
+            const CGxMatrixStack& stack = device->m_xforms[GxXform_View];
+            At<AssignFn>(off::C44Matrix::operator_assign)(&self->m_view, nullptr, &stack.m_mtx[stack.m_level]);
+            const C3Vector move{-cameraPos.x, -cameraPos.y, -cameraPos.z};
+            At<TranslateFn>(off::C44Matrix::Translate)(&self->m_view, nullptr, &move);
+            const float determinant = At<DeterminantFn>(off::C44Matrix::Determinant)(&self->m_view, nullptr);
+            alignas(16) C44Matrix inverse{};
+            At<InverseFn>(off::C44Matrix::Inverse)(&self->m_view, nullptr, &inverse, determinant);
+            At<AssignFn>(off::C44Matrix::operator_assign)(&self->m_viewInv, nullptr, &inverse);
+        }
+
+        /// The multi-threaded part of a root's animation, in the scene's view, unscaled, untinted, whole.
+        void AnimateRoot(CM2Scene* self, CM2Model* model)
+        {
+            if (model->m_attachParent)
+                return;
+            const C3Vector one{1.0f, 1.0f, 1.0f};
+            const C3Vector zero{0.0f, 0.0f, 0.0f};
+            const uintptr_t at = (model->m_fFlags & kSimpleAnimation) ? off::CM2Model::AnimateMTSimple : off::CM2Model::AnimateMT;
+            At<AnimateMTFn>(at)(model, nullptr, &self->m_view, one, zero, 1.0f, 1.0f);
+        }
+
+        /// The animation list: its roots animated, then each model taken out and lit.
+        void AnimateModels(CM2Scene* self)
+        {
+            CM2Cache* cache = self->m_cache;
+            if (cache->m_flags & kCacheThreads)
+            {
+                // The worker animates the second link, the fourth...; this thread the first, the third...
+                At<BeginThreadFn>(off::CM2Cache::BeginThread)(cache, nullptr, off::CM2Scene::AnimateThread, self);
+                bool mine = true;
+                for (CM2Model* model = self->m_animateList; model; model = model->m_animateNext, mine = !mine)
+                    if (mine)
+                        AnimateRoot(self, model);
+                At<WaitThreadFn>(off::CM2Cache::WaitThread)(cache, nullptr);
+            }
+            else
+            {
+                for (CM2Model* model = self->m_animateList; model; model = model->m_animateNext)
+                    AnimateRoot(self, model);
+            }
+            stats::Mark(stats::kAnimateMT);
+
+            const bool unitAlphaBlend = bind::g_switches.unitAlphaBlend;
+            for (CM2Model* model = self->m_animateList; model; model = model->m_animateNext)
+            {
+                if (model->m_attachParent)
                     continue;
-                }
-
-                if (model->m_fFlags & 0x1000) {
-                    stock::CM2Model_AnimateMTSimple(model, nullptr, &self->m_view, C3Vector(1.0f, 1.0f, 1.0f), C3Vector(0.0f, 0.0f, 0.0f), 1.0f, 1.0f);
-                } else {
-                    stock::CM2Model_AnimateMT(model, nullptr, &self->m_view, C3Vector(1.0f, 1.0f, 1.0f), C3Vector(0.0f, 0.0f, 0.0f), 1.0f, 1.0f);
-                }
-            }
-        }
-
-        ss::Mark(ss::kAnimateMT);
-
-        for (CM2Model* model = self->m_animateList; model; model = model->m_animateNext) {
-            if (!model->m_attachParent) {
-                // Propagate on every root after all worker threads have finished AnimateMT (the MT loop above steps by two).
-                if (bind::g_switches.unitAlphaBlend)
+                if (unitAlphaBlend)
                     lod::fadesource::Propagate(model);
-                stock::CM2Model_AnimateST(model, nullptr);
+                At<AnimateSTFn>(off::CM2Model::AnimateST)(model, nullptr);
             }
+            stats::Mark(stats::kAnimateST);
+
+            while (self->m_animateList)
+            {
+                CM2Model* model = TakeHead(self->m_animateList, &CM2Model::m_animatePrev, &CM2Model::m_animateNext);
+                At<ModelFn>(off::CM2Model::SetupLighting)(model, nullptr);
+            }
+            stats::Mark(stats::kLighting);
         }
+    }
 
-        ss::Mark(ss::kAnimateST);
+    int32_t __fastcall CM2Scene_Animate(CM2Scene* self, void* edx, const C3Vector& cameraPos)
+    {
+        (void)edx;
+        ++self->m_frameStamp;
+        FrameHooks(self);
 
-        while (self->m_animateList) {
-            CM2Model* model = self->m_animateList;
-            self->m_animateList = model->m_animateNext;
-            model->m_animatePrev = nullptr;
-            model->m_animateNext = nullptr;
-            stock::CM2Model_SetupLighting(model, nullptr);
-        }
+        uint32_t& optFlags = *reinterpret_cast<uint32_t*>(off::CM2Scene::s_optFlags);
+        const uint32_t opt = self->m_cache->m_flags & kCacheOptMask;
+        if (optFlags != opt)
+            optFlags = opt;
 
-        ss::Mark(ss::kLighting);
+        MakeView(self, cameraPos);
+        AnimateModels(self);
 
         self->m_doodadElements.m_count = 0;
-
-        for (uint32_t i = 0; i < 3; i++) {
-            self->m_passElements[i].m_count = 0;
-        }
-
+        for (TSGrowableArray_unsignedint& pass : self->m_passElements)
+            pass.m_count = 0;
         self->m_elements.m_count = 0;
 
-        uint32_t elementIndex = 0;
-        uint32_t listedModels = 0;
-        if (!BuildElements(self, elementIndex, listedModels)) {
+        scene::Frame frame;
+        if (!scene::ListDrawModels(self, frame))
             return 0;
-        }
-
-        ss::Mark(ss::kList);
-
-        uint32_t additiveCount = 0;
-
-        BuildParticles(self, elementIndex, additiveCount);
-
-        ss::Mark(ss::kParticles);
-
-        SortElements(self, additiveCount, listedModels);
-
+        stats::Mark(stats::kList);
+        scene::ListParticles(self, frame);
+        stats::Mark(stats::kParticles);
+        if (!scene::GatherRuns(self, frame))
+            return 0;
+        stats::Mark(stats::kRuns);
+        scene::SortPasses(self, frame);
+        stats::Mark(stats::kSorts);
+        stats::End(frame.models, self->m_elements.m_count, frame.doodads, frame.runs, frame.inRuns);
         return 1;
     }
 }

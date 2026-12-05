@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Scene::Animate: the bindings and helpers its pieces (CM2Scene_Animate.cpp, CM2Scene_AnimateDraw.cpp,
-// CM2Scene_AnimatePost.cpp) share, and the two parts the entry point calls.
+// What the three units of the native CM2Scene_Animate share: the client's functions they call, with the conventions
+// each one takes (thiscall as fastcall with a dummy edx), the growth of the scene's element and index arrays, the water
+// side of a model, and the frame's running counts handed from one part to the next (no state of its own here).
+//
+// The client's functions replaced by other natives (CM2Model::AnimateMT, AnimateST) are called at their client
+// address, so through whatever hook lies there.
 
 #pragma once
 
 #include "client/Types.hpp"
-#include "format/Records.hpp"
-#include "bind/Records.hpp"
+#include "native/Natives.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/C44Matrix.hpp"
 #include "wxl/offsets/CM2Cache.hpp"
 #include "wxl/offsets/CM2Model.hpp"
@@ -17,249 +18,206 @@
 #include "wxl/offsets/CM2Shared.hpp"
 #include "wxl/offsets/CRibbonEmitter.hpp"
 #include "wxl/offsets/TSFixedArray.hpp"
-#include "wxl/offsets/TSGrowableArray.hpp"
 #include "wxl/offsets/World.hpp"
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/H.hpp"
 #include "wxl/offsets/free/O.hpp"
 #include "wxl/offsets/free/S.hpp"
 
-namespace wxl_modern_m2::native::detail::scene_animate
-{
-    using namespace wxl_modern_m2::client;
+#include <bit>
+#include <cmath>
+#include <cstdint>
 
-    namespace stock
+namespace wxl_modern_m2::native::scene
+{
+    namespace off = ::wxl::offsets;
+
+    // CM2Cache::m_flags.
+    inline constexpr uint32_t kCacheSortByDepth = 0x1;    ///< transparent batches of depth-sorted models sorted by depth
+    inline constexpr uint32_t kCacheBothSides = 0x2;      ///< a model across the water keeps both sides
+    inline constexpr uint32_t kCacheThreads = 0x4;        ///< roots animated on two threads
+    inline constexpr uint32_t kCacheSortAdditive = 0x80;  ///< additive particles sorted
+    inline constexpr uint32_t kCacheOptMask = 0xE000;     ///< the optimisation level, copied to CM2Scene::s_optFlags
+
+    // CM2Lighting::m_flags.
+    inline constexpr uint32_t kLightAbove = 0x20;
+    inline constexpr uint32_t kLightBelow = 0x40;
+
+    // M2Element::m_type and the scene's passes.
+    inline constexpr int32_t kTypeBatch = 0, kTypeProjected = 1, kTypeDoodad = 2, kTypeRibbon = 3, kTypeCallback = 5;
+    inline constexpr uint32_t kPassOpaque = 0, kPassAbove = 1, kPassBelow = 2;
+
+    inline constexpr float kMinAlpha = 0.0001f;     ///< below it a batch or a particle is not listed (NaN is listed)
+    inline constexpr float kOpaqueAlpha = 0.99999f; ///< below it a batch or a ribbon is transparent
+    inline constexpr uint32_t kElementChunkMax = 8; ///< the largest growth step of the element array
+    inline constexpr uint32_t kIndexChunkMax = 64;  ///< the largest growth step of an index array
+    inline constexpr uint32_t kDoodadSlots = 251;   ///< s_doodadHash's slots
+    inline constexpr uint32_t kEmptySlot = 0xFFFFFFFFu;
+
+    // ---- the client's functions ----
+
+    using AssignFn = client::C44Matrix*(__fastcall*)(client::C44Matrix* self, void* edx, const client::C44Matrix* source);
+    using TranslateFn = client::C44Matrix*(__fastcall*)(client::C44Matrix* self, void* edx, const client::C3Vector* move);
+    using DeterminantFn = float(__fastcall*)(const client::C44Matrix* self, void* edx);
+    using InverseFn = client::C44Matrix*(__fastcall*)(const client::C44Matrix* self, void* edx, client::C44Matrix* result,
+                                                      float determinant);
+    using BeginThreadFn = void(__fastcall*)(client::CM2Cache* self, void* edx, uintptr_t function, client::CM2Scene* scene);
+    using WaitThreadFn = void(__fastcall*)(client::CM2Cache* self, void* edx);
+    using AnimateMTFn = decltype(&CM2Model_AnimateMT);
+    using AnimateSTFn = decltype(&CM2Model_AnimateST);
+    using ModelFn = void(__fastcall*)(client::CM2Model* self, void* edx);
+    using IsDrawableFn = int32_t(__fastcall*)(client::CM2Model* self, void* edx, int32_t a, int32_t b);
+    using CompatibleFn = int32_t(__fastcall*)(client::CM2Model* self, void* edx, const client::M2Batch* batch);
+    using IsDeadFn = int32_t(__fastcall*)(client::CRibbonEmitter* self, void* edx);
+    using AddParticleFn = void(__fastcall*)(client::CM2Scene* self, void* edx, client::CParticleEmitter2* emitter,
+                                            client::CM2Model* model, float depth, float alpha, int32_t side,
+                                            uint32_t* elements, uint32_t* additive);
+    using SortAdditiveFn = void(__fastcall*)(client::CM2Scene* self, void* edx, uint32_t pass);
+    using ReallocFn = void(__fastcall*)(void* array, void* edx, uint32_t count);
+    using ElementFn = void(__stdcall*)(client::M2Element* element);
+    using HashFn = uint32_t(__stdcall*)(const client::M2Element* element);
+    using TransformFn = client::C3Vector*(__cdecl*)(client::C3Vector* result, const client::C3Vector* point,
+                                                    const client::C44Matrix* matrix);
+    using CompareFn = int32_t(__cdecl*)(uint32_t a, uint32_t b, client::CM2Scene* scene);
+    using HeapSortFn = void(__cdecl*)(CompareFn compare, uint32_t* indices, uint32_t count, client::CM2Scene* scene);
+
+    template <class Fn>
+    inline Fn At(uintptr_t address)
     {
-        inline const auto TSFixedArray_M2Element_ReallocData = reinterpret_cast<void(__fastcall*)(TSFixedArray_M2Element*, void*, uint32_t)>(::wxl::offsets::TSFixedArray_M2Element::ReallocData);
-        inline const auto TSFixedArray_unsigned_int_ReallocData = reinterpret_cast<void(__fastcall*)(TSFixedArray_unsignedint*, void*, uint32_t)>(::wxl::offsets::TSFixedArray_unsigned_int::ReallocData);
-        inline const auto TSGrowableArray_unsigned_int_CalcChunkSize = reinterpret_cast<uint32_t(__fastcall*)(TSGrowableArray_unsignedint*, void*, uint32_t)>(::wxl::offsets::TSGrowableArray_CGxVertexPCT0T1::CalcChunkSize);
-        inline const auto C44Matrix_op_set = reinterpret_cast<C44Matrix &(__fastcall*)(C44Matrix*, void*, const C44Matrix &)>(::wxl::offsets::C44Matrix::operator_assign);
-        inline const auto C44Matrix_Translate = reinterpret_cast<void(__fastcall*)(C44Matrix*, void*, const C3Vector &)>(::wxl::offsets::C44Matrix::Translate);
-        inline const auto C44Matrix_Inverse = reinterpret_cast<C44Matrix*(__fastcall*)(C44Matrix*, void*, C44Matrix*, float)>(::wxl::offsets::C44Matrix::Inverse);
-        inline const auto C44Matrix_Determinant = reinterpret_cast<float(__fastcall*)(C44Matrix*, void*)>(::wxl::offsets::C44Matrix::Determinant);
-        inline const auto CM2Cache_BeginThread = reinterpret_cast<void(__fastcall*)(CM2Cache*, void*, void*, void *)>(::wxl::offsets::CM2Cache::BeginThread);
-        inline const auto CM2Model_AnimateMTSimple = reinterpret_cast<void(__fastcall*)(CM2Model*, void*, const C44Matrix *, const C3Vector &, const C3Vector &, float, float)>(::wxl::offsets::CM2Model::AnimateMTSimple);
-        inline const auto CM2Model_AnimateMT = reinterpret_cast<void(__fastcall*)(CM2Model*, void*, const C44Matrix *, const C3Vector &, const C3Vector &, float, float)>(::wxl::offsets::CM2Model::AnimateMT);
-        inline const auto CM2Cache_WaitThread = reinterpret_cast<void(__fastcall*)(CM2Cache*, void*)>(::wxl::offsets::CM2Cache::WaitThread);
-        inline const auto CM2Model_AnimateST = reinterpret_cast<void(__fastcall*)(CM2Model*, void*)>(::wxl::offsets::CM2Model::AnimateST);
-        inline const auto CM2Model_SetupLighting = reinterpret_cast<void(__fastcall*)(CM2Model*, void*)>(::wxl::offsets::CM2Model::SetupLighting);
-        inline const auto CM2Model_IsDrawable = reinterpret_cast<int32_t(__fastcall*)(CM2Model*, void*, int32_t, int32_t)>(::wxl::offsets::CM2Model::IsDrawable);
-        inline const auto op_mul_004C21B0 = reinterpret_cast<C3Vector*(__cdecl*)(C3Vector*, const C3Vector &, const C44Matrix &)>(::wxl::offsets::operator_mul_4C21B0);
-        inline const auto CM2Model_IsBatchDoodadCompatible = reinterpret_cast<int32_t(__fastcall*)(CM2Model*, void*, M2Batch *)>(::wxl::offsets::CM2Model::IsBatchDoodadCompatible);
-        inline const auto CM2Scene_ComputeElementShaders = reinterpret_cast<void(__stdcall*)(M2Element *)>(::wxl::offsets::CM2Scene::ComputeElementShaders);
-        inline const auto TSGrowableArray_unsigned_int_New = reinterpret_cast<unsigned int *(__fastcall*)(TSGrowableArray_unsignedint*, void*, const unsigned int &)>(::wxl::offsets::TSGrowableArray_unsigned_int::New);
-        inline const auto CRibbonEmitter_IsDead = reinterpret_cast<int32_t(__fastcall*)(CRibbonEmitter*, void*)>(::wxl::offsets::CRibbonEmitter::IsDead);
-        inline const auto CM2Scene_AddParticleElement = reinterpret_cast<M2Element *(__fastcall*)(CM2Scene*, void*, CParticleEmitter2 *, CM2Model *, float, float, int32_t, uint32_t &, uint32_t &)>(::wxl::offsets::CM2Scene::AddParticleElement);
-        inline const auto HashDoodadElement = reinterpret_cast<uint32_t(__stdcall*)(const M2Element *)>(::wxl::offsets::HashDoodadElement);
-        inline const auto CM2Scene_SortDoodad = reinterpret_cast<int32_t(__cdecl*)(uint32_t, uint32_t, const void *)>(::wxl::offsets::CM2Scene::SortDoodad);
-        inline const auto M2HeapSort = reinterpret_cast<void(__cdecl*)(void*, uint32_t *, uint32_t, const void *)>(::wxl::offsets::CM2Shared::CancelAllDeferredSequences::M2HeapSort);
-        inline const auto CM2Scene_SortAdditiveParticleElements = reinterpret_cast<void(__fastcall*)(CM2Scene*, void*, uint32_t)>(::wxl::offsets::CM2Scene::SortAdditiveParticleElements);
-        inline const auto CM2Scene_AnimateThread = reinterpret_cast<void*>(::wxl::offsets::CM2Scene::AnimateThread);
-        inline const auto CM2Scene_SortDoodadProxy = reinterpret_cast<void*>(::wxl::offsets::CM2Scene::SortDoodadProxy);
-        inline const auto CM2Scene_SortOpaque = reinterpret_cast<void*>(::wxl::offsets::CM2Scene::SortOpaque);
-        inline const auto CM2Scene_SortTransparent = reinterpret_cast<void*>(::wxl::offsets::CM2Scene::SortTransparent);
-        inline auto& CM2Scene_s_optFlags = *reinterpret_cast<uint32_t*>(::wxl::offsets::CM2Scene::s_optFlags);
-        inline auto& g_theGxDevicePtr = *reinterpret_cast<CGxDevice **>(::wxl::offsets::g_theGxDevicePtr);
-        // An array through a pointer: MSVC binds a reference to an array at a fixed address wrongly. Its size is then
-        // not sizeof's: the pointer's own gave one slot, every combinable batch its own key and no instanced run at all
-        // (the log then read "0.0 instanced runs a frame", "doodad groups a frame 0.0").
-        inline uint32_t* const s_doodadHash = reinterpret_cast<uint32_t*>(::wxl::offsets::s_doodadHash);
-        inline constexpr uint32_t kDoodadHashSlots = 251;   // static uint32_t s_doodadHash[251], Wow.exe 0x00D40DA0
+        return reinterpret_cast<Fn>(address);
     }
 
-        // C3Vector::C3Vector, inlined in Wow.exe: a function of its own here.
-        inline void __cdecl C3Vector_ctor(C3Vector* self, float x, float y, float z)
-        {
-            self->x = x;
-            self->y = y;
-            self->z = z;
-        }
+    /// The world's model scene (null on the selection and creation screens).
+    inline client::CM2Scene* WorldScene() { return *reinterpret_cast<client::CM2Scene* const*>(off::World::s_m2Scene); }
 
-        // M2Array<M2Batch>::Data, inlined in Wow.exe: a function of its own here.
-        inline M2Batch * __cdecl M2Array_M2Batch_Data(M2Array_M2Batch* self)
-        {
-            using T [[maybe_unused]] = M2Batch;
-            return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-        }
+    /// `point` moved by `matrix` (its translation included), by the client's own product.
+    inline client::C3Vector Transform(const client::C3Vector& point, const client::C44Matrix& matrix)
+    {
+        client::C3Vector result{};
+        At<TransformFn>(off::operator_mul_4C21B0)(&result, &point, &matrix);
+        return result;
+    }
 
-        // M2Array<M2Batch>::operator[], inlined in Wow.exe: a function of its own here.
-        inline M2Batch & __cdecl M2Array_M2Batch_operator(M2Array_M2Batch* self, uint32_t index)
-        {
-            using T [[maybe_unused]] = M2Batch;
-            return M2Array_M2Batch_Data(const_cast<M2Array_M2Batch*>(self))[index];
-        }
+    /// The squared length, summed at the FPU's precision and rounded to a float once, as the client does.
+    inline float LengthSq(const client::C3Vector& v)
+    {
+        return static_cast<float>(static_cast<double>(v.x) * v.x + static_cast<double>(v.y) * v.y + static_cast<double>(v.z) * v.z);
+    }
 
-        // M2Array<unsigned short>::Data, inlined in Wow.exe: a function of its own here.
-        inline unsigned short * __cdecl M2Array_unsigned_short_Data(M2Array_unsignedshort* self)
-        {
-            using T [[maybe_unused]] = unsigned short;
-            return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-        }
+    /// The length of a matrix's first column (a0, a1, a2): its scale along x.
+    inline double ColumnLength(const client::C44Matrix& m)
+    {
+        return std::sqrt(static_cast<double>(m.a0) * m.a0 + static_cast<double>(m.a1) * m.a1 + static_cast<double>(m.a2) * m.a2);
+    }
 
-        // M2Array<unsigned short>::operator[], inlined in Wow.exe: a function of its own here.
-        inline unsigned short & __cdecl M2Array_unsigned_short_operator(M2Array_unsignedshort* self, uint32_t index)
-        {
-            using T [[maybe_unused]] = unsigned short;
-            return M2Array_unsigned_short_Data(const_cast<M2Array_unsignedshort*>(self))[index];
-        }
+    inline int32_t IsDrawable(client::CM2Model* model) { return At<IsDrawableFn>(off::CM2Model::IsDrawable)(model, nullptr, 0, 0); }
+    inline void ComputeShaders(client::M2Element* element) { At<ElementFn>(off::CM2Scene::ComputeElementShaders)(element); }
 
-        // M2Array<M2Material>::Data, inlined in Wow.exe: a function of its own here.
-        inline M2Material * __cdecl M2Array_M2Material_Data(M2Array_M2Material* self)
-        {
-            using T [[maybe_unused]] = M2Material;
-            return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-        }
+    /// The signed distance of a model's bounding centre (m_data->m_bounds, moved by m_matrixF4) from its lighting's
+    /// water plane, and its bounding radius scaled by m_matrixF4's first column.
+    inline float WaterDistance(const client::CM2Model* model, float& radius)
+    {
+        const client::M2Bounds& bounds = model->m_shared->m_data->m_bounds;
+        const client::C3Vector centre{(bounds.m_extent.b.x + bounds.m_extent.t.x) * 0.5f,
+                                      (bounds.m_extent.b.y + bounds.m_extent.t.y) * 0.5f,
+                                      (bounds.m_extent.b.z + bounds.m_extent.t.z) * 0.5f};
+        const client::C3Vector at = Transform(centre, model->m_matrixF4);
+        radius = bounds.m_radius * ColumnLength(model->m_matrixF4);
+        const client::C4Plane& plane = model->m_currentLighting->m_liquidPlane;
+        return plane.n.x * at.x + plane.n.y * at.y + plane.n.z * at.z + plane.d;
+    }
 
-        // M2Array<M2Material>::operator[], inlined in Wow.exe: a function of its own here.
-        inline M2Material & __cdecl M2Array_M2Material_operator(M2Array_M2Material* self, uint32_t index)
-        {
-            using T [[maybe_unused]] = M2Material;
-            return M2Array_M2Material_Data(const_cast<M2Array_M2Material*>(self))[index];
-        }
+    /// Takes the head of one of the scene's model lists out: the list starts at its next link, and the model leaves with
+    /// both its links null.
+    inline client::CM2Model* TakeHead(client::CM2Model*& head, client::CM2Model** client::CM2Model::*prev,
+                                      client::CM2Model* client::CM2Model::*next)
+    {
+        client::CM2Model* model = head;
+        client::CM2Model* following = model->*next;
+        head = following;
+        if (following)
+            following->*prev = &head;
+        model->*prev = nullptr;
+        model->*next = nullptr;
+        return model;
+    }
 
-        // TSGrowableArray<M2Element>::CalcChunkSize, inlined in Wow.exe: a function of its own here.
-        inline uint32_t __cdecl TSGrowableArray_M2Element_CalcChunkSize(TSGrowableArray_M2Element* self, uint32_t count)
-        {
-            using T [[maybe_unused]] = M2Element;
-            uint32_t maxchunk = 256 / sizeof(T) > 8 ? 256 / sizeof(T) : 8;
+    // ---- the arrays ----
 
-            if (count >= maxchunk) {
-                self->m_chunk = maxchunk;
-                return maxchunk;
+    /// Room for `wanted` items: past m_alloc the array is reallocated by the client's ReallocData to `wanted` rounded up
+    /// to the growth step. The step is m_chunk when set; otherwise the largest power of 2 not above `wanted`, unless that
+    /// reaches `maxChunk`: the step is then `maxChunk`, and it is kept in m_chunk. False when the size cannot be had.
+    template <class Item, class Array>
+    inline bool Reserve(Array& array, uint32_t wanted, uint32_t maxChunk, uintptr_t realloc)
+    {
+        if (wanted <= array.m_alloc)
+            return true;
+        uint32_t chunk = array.m_chunk;
+        if (!chunk)
+        {
+            chunk = std::bit_floor(wanted);   // wanted > m_alloc >= 0: at least 1
+            if (chunk >= maxChunk)
+            {
+                chunk = maxChunk;
+                array.m_chunk = maxChunk;
             }
-
-            uint32_t result = count;
-
-            for (uint32_t bits = count & (count - 1); bits; bits &= bits - 1) {
-                result = bits;
-            }
-
-            return result ? result : 1;
         }
+        const uint64_t size = (static_cast<uint64_t>(wanted) + chunk - 1) / chunk * chunk;
+        if (size > UINT32_MAX / sizeof(Item))
+            return false;
+        At<ReallocFn>(realloc)(&array, nullptr, static_cast<uint32_t>(size));
+        if (!array.m_data)
+            return false;
+        array.m_alloc = static_cast<uint32_t>(size);
+        return true;
+    }
 
-        // TSGrowableArray<M2Element>::New, inlined in Wow.exe: a function of its own here.
-        inline M2Element * __cdecl TSGrowableArray_M2Element_New(TSGrowableArray_M2Element* self)
-        {
-            using T [[maybe_unused]] = M2Element;
-            uint32_t newcount = self->m_count + 1;
+    /// A new element at the end of the scene's elements, its fields as the buffer held them; null when it cannot be
+    /// added. `index`: its place.
+    inline client::M2Element* AddElement(client::CM2Scene* scene, uint32_t& index)
+    {
+        client::TSGrowableArray_M2Element& elements = scene->m_elements;
+        if (elements.m_count == UINT32_MAX ||
+            !Reserve<client::M2Element>(elements, elements.m_count + 1, kElementChunkMax, off::TSFixedArray_M2Element::ReallocData))
+            return nullptr;
+        index = elements.m_count++;
+        return &elements.m_data[index];
+    }
 
-            if (newcount > self->m_alloc) {
-                uint32_t chunk = self->m_chunk ? self->m_chunk : TSGrowableArray_M2Element_CalcChunkSize(self, newcount);
+    /// `value` added at the end of an index array; false when it cannot be.
+    inline bool PushIndex(client::TSGrowableArray_unsignedint& array, uint32_t value)
+    {
+        if (array.m_count == UINT32_MAX ||
+            !Reserve<uint32_t>(array, array.m_count + 1, kIndexChunkMax, off::TSFixedArray_unsigned_int::ReallocData))
+            return false;
+        array.m_data[array.m_count++] = value;
+        return true;
+    }
 
-                if (newcount % chunk) {
-                    newcount += chunk - newcount % chunk;
-                }
+    // ---- the frame ----
 
-                stock::TSFixedArray_M2Element_ReallocData(self, nullptr, newcount);
-            }
+    /// What one part of the frame hands to the next.
+    struct Frame
+    {
+        uint32_t models = 0;      ///< models counted for the statistics (drawable, not set aside)
+        uint32_t additive = 0;    ///< additive particle elements (CM2Scene::AddParticleElement's count)
+        uint32_t doodads = 0;     ///< combinable elements before the runs
+        uint32_t runs = 0;        ///< instanced runs made
+        uint32_t inRuns = 0;      ///< elements in them
+    };
 
-            T* element = &self->m_data[self->m_count++];
+    /// The draw list: every drawable model's batches, ribbons and callback listed (CM2Scene_AnimateDraw.cpp). False when
+    /// an element could not be added.
+    bool ListDrawModels(client::CM2Scene* scene, Frame& frame);
 
-            return new (element) T;
-        }
+    /// The particle list: each drawable model's live emitters given to CM2Scene::AddParticleElement
+    /// (CM2Scene_AnimatePost.cpp).
+    void ListParticles(client::CM2Scene* scene, Frame& frame);
 
-        // TSGrowableArray<unsigned int>::CalcChunkSize, inlined in Wow.exe: a function of its own here.
-        inline uint32_t __cdecl TSGrowableArray_unsigned_int_CalcChunkSize(TSGrowableArray_unsignedint* self, uint32_t count)
-        {
-            using T [[maybe_unused]] = unsigned int;
-            uint32_t maxchunk = 256 / sizeof(T) > 8 ? 256 / sizeof(T) : 8;
+    /// The combinable batches keyed and gathered into instanced runs, the others back to pass 0. False when an index
+    /// could not be added.
+    bool GatherRuns(client::CM2Scene* scene, Frame& frame);
 
-            if (count >= maxchunk) {
-                self->m_chunk = maxchunk;
-                return maxchunk;
-            }
-
-            uint32_t result = count;
-
-            for (uint32_t bits = count & (count - 1); bits; bits &= bits - 1) {
-                result = bits;
-            }
-
-            return result ? result : 1;
-        }
-
-        // TSGrowableArray<unsigned int>::New, inlined in Wow.exe: a function of its own here.
-        inline unsigned int * __cdecl TSGrowableArray_unsigned_int_New(TSGrowableArray_unsignedint* self, const unsigned int & source)
-        {
-            using T [[maybe_unused]] = unsigned int;
-            uint32_t newcount = self->m_count + 1;
-
-            if (newcount > self->m_alloc) {
-                uint32_t chunk = self->m_chunk ? self->m_chunk : TSGrowableArray_unsigned_int_CalcChunkSize(self, newcount);
-
-                if (newcount % chunk) {
-                    newcount += chunk - newcount % chunk;
-                }
-
-                stock::TSFixedArray_unsigned_int_ReallocData(self, nullptr, newcount);
-            }
-
-            T* element = &self->m_data[self->m_count++];
-
-            return new (element) T(source);
-        }
-
-        // M2Array<M2Ribbon>::Data, inlined in Wow.exe: a function of its own here.
-        inline M2Ribbon * __cdecl M2Array_M2Ribbon_Data(M2Array_M2Ribbon* self)
-        {
-            using T [[maybe_unused]] = M2Ribbon;
-            return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-        }
-
-        // M2Array<M2Ribbon>::operator[], inlined in Wow.exe: a function of its own here.
-        inline M2Ribbon & __cdecl M2Array_M2Ribbon_operator(M2Array_M2Ribbon* self, uint32_t index)
-        {
-            using T [[maybe_unused]] = M2Ribbon;
-            return M2Array_M2Ribbon_Data(const_cast<M2Array_M2Ribbon*>(self))[index];
-        }
-
-        // M2Array<M2Particle>::Data, inlined in Wow.exe: a function of its own here.
-        inline M2Particle * __cdecl M2Array_M2Particle_Data(M2Array_M2Particle* self)
-        {
-            using T [[maybe_unused]] = M2Particle;
-            return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-        }
-
-        // M2Array<M2Particle>::operator[], inlined in Wow.exe: a function of its own here.
-        inline M2Particle & __cdecl M2Array_M2Particle_operator(M2Array_M2Particle* self, uint32_t index)
-        {
-            return format::ParticleAt(self, index); // at the model's stride
-        }
-
-        // TSGrowableArray<unsigned int>::SetCount, inlined in Wow.exe: a function of its own here.
-        inline void __cdecl TSGrowableArray_unsigned_int_SetCount(TSGrowableArray_unsignedint* self, uint32_t count)
-        {
-            using T [[maybe_unused]] = unsigned int;
-            if (count > self->m_count) {
-                if (count > self->m_alloc) {
-                    uint32_t chunk = self->m_chunk ? self->m_chunk : stock::TSGrowableArray_unsigned_int_CalcChunkSize(self, nullptr, count);
-                    uint32_t alloc = count;
-
-                    if (count % chunk) {
-                        alloc = count + chunk - count % chunk;
-                    }
-
-                    stock::TSFixedArray_unsigned_int_ReallocData(self, nullptr, alloc);
-                }
-
-                for (uint32_t i = self->m_count; i < count; i++) {
-                    new (&self->m_data[i]) T;
-                }
-            } else if (count < self->m_count) {
-                for (uint32_t i = count; i < self->m_count; i++) {
-                    self->m_data[i].~T();
-                }
-            }
-
-            self->m_count = count;
-        }
-    /// The drawable models of the draw list, taken in turn: each one's batches become the scene's elements.
-    /// False when the element arrays could not grow.
-    int32_t BuildElements(CM2Scene* self, uint32_t& elementIndex, uint32_t& listedModels);
-
-    /// The particle models of the particle list: each emitter (and its children) becomes an element.
-    void BuildParticles(CM2Scene* self, uint32_t& elementIndex, uint32_t& additiveCount);
-
-    /// The doodad runs (instanced draws), then the passes' sorts, and the frame's statistics.
-    void SortElements(CM2Scene* self, uint32_t additiveCount, uint32_t listedModels);
+    /// The passes sorted, the additive particles too when the cache asks.
+    void SortPasses(client::CM2Scene* scene, const Frame& frame);
 }

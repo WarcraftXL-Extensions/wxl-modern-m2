@@ -24,6 +24,9 @@
 #include "physics/Physics.hpp"
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
+#include "lod/Config.hpp"
+#include "lod/LodSettings.hpp"
+#include "render/InstanceLights.hpp"
 #include "render/Programs.hpp"
 #include "SplitCheck.hpp"
 #include "wxl/abi/Fdid.h"
@@ -33,6 +36,7 @@
 #include "wxl/offsets/CGxDevice.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
 #include "wxl/offsets/CM2Model.hpp"
+#include "wxl/offsets/CM2Scene.hpp"
 #include "wxl/offsets/CM2Shared.hpp"
 #include "wxl/offsets/CParticleEmitter2.hpp"
 #include "wxl/offsets/CRibbonEmitter.hpp"
@@ -40,6 +44,8 @@
 #include "wxl/offsets/CShaderEffectManager.hpp"
 #include "wxl/offsets/SFile.hpp"
 #include "wxl/offsets/SIMD.hpp"
+#include "wxl/offsets/TSFixedArray.hpp"
+#include "wxl/offsets/World.hpp"
 #include "wxl/offsets/free/A.hpp"
 #include "wxl/offsets/free/C.hpp"
 #include "wxl/offsets/free/G.hpp"
@@ -59,6 +65,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -86,6 +93,7 @@ namespace
 #include "NativeStockLoad.inl"
 #include "NativeStockBatchReaders.inl"
 #include "NativeStockDeviceBones.inl"
+#include "NativeStockScene.inl"
 }
 
 int main(int argc, char** argv)
@@ -142,6 +150,7 @@ int main(int argc, char** argv)
     {
         ClientModels(cache, dir);
         ClientSequenceFiles(cache, dir);
+        ClientScenes(cache, dir);
     }
     if (const char* dir = std::getenv("WXL_NEWER_MODELS"); dir && *dir)
         NewerModels(cache, dir);

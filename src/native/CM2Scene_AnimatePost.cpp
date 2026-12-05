@@ -1,243 +1,273 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Scene::Animate: the particle elements, the doodad runs and the passes' sorts.
+// The last parts of CM2Scene_Animate.
+// - Particles: each model leaves the scene's particle list; a drawable one gives each live emitter of its particles
+//   (records read at the model's stride) to CM2Scene::AddParticleElement, then each of its children, at the depth of
+//   the particle's position in its bone, with the model's effective alpha (times the share its levels of detail leave
+//   to the bone) and its water side. An emitter left out by its flags, an inactive particle, an alpha under 0.0001 and,
+//   under EmitterGuard, a missing emitter are skipped.
+// - Instanced runs: each combinable element gets a key, the elements of one key are brought together by the client's
+//   sort, a run of two or more keeps its members (its head counts them) and a lone element goes back to the opaque
+//   pass. InstancedRuns 1 keys them in the client's s_doodadHash (251 slots, a key past them taking a slot over);
+//   2 in a table of our own that holds every key; 0 gives each its own key. MapLightInstances keys apart the models lit
+//   by other point lights or another sun and shadow state.
+// - Sorts: the opaque pass, then both transparent passes, by the client's comparators; the additive particles when the
+//   cache asks and more than one was listed.
 
 #include "native/CM2Scene_Animate.hpp"
-#include "lod/Models.hpp"
-#include "bind/Newer.hpp"
-#include "format/Newer.hpp"
-#include "render/InstanceLights.hpp"
-#include "render/SceneStats.hpp"
 
+#include "bind/Newer.hpp"
+#include "format/Records.hpp"
+#include "lod/Models.hpp"
+#include "render/InstanceLights.hpp"
+
+#include <algorithm>
+#include <cstdint>
 #include <vector>
 
-namespace wxl_modern_m2::native::detail::scene_animate
+namespace wxl_modern_m2::native::scene
 {
-    void BuildParticles(CM2Scene* self, uint32_t& elementIndex, uint32_t& additiveCount)
+    namespace
     {
-        while (self->m_particleList) {
-            CM2Model* model = self->m_particleList;
-            self->m_particleList = model->m_particleNext;
-            model->m_particlePrev = nullptr;
-            model->m_particleNext = nullptr;
+        using namespace client;
+        namespace lights = render::instancelights;
 
-            if (!stock::CM2Model_IsDrawable(model, nullptr, 0, 0)) {
-                continue;
-            }
+        constexpr uint32_t kNoCulledEmitters = 0x2000;  ///< CM2Model::m_fFlags: emitters of flag 0x200 not drawn
+        constexpr uint32_t kEmitterCulled = 0x200;      ///< CParticleEmitter2::m_flags
+        constexpr uint32_t kEmitterHidden = 0x2000000;  ///< CParticleEmitter2::m_flags
+        constexpr uintptr_t kEmitterFlagsAt = 0x134;    ///< where CParticleEmitter2::m_flags lies (client/Types.hpp)
+        constexpr uint32_t kMaxChildren = 4;            ///< CParticleEmitter2::m_childEmitters
+        constexpr uint32_t kRunsOwnKeys = 0, kRunsClient = 1;
+        constexpr uint32_t kOwnTableMin = 512;
+        constexpr uint32_t kSpread = 0x9E3779B1u;
 
-            CM2Lighting* lighting = model->m_currentLighting;
+        /// An emitter's flags, read through its address: a missing emitter (EmitterGuard off) faults here, as in the
+        /// client.
+        uint32_t EmitterFlags(const CParticleEmitter2* emitter)
+        {
+            return *reinterpret_cast<const volatile uint32_t*>(reinterpret_cast<uintptr_t>(emitter) + kEmitterFlagsAt);
+        }
+
+        /// A particle model's water side: above (1) by its lighting, or by its distance when it lies across the water.
+        int32_t ParticleSide(const CM2Model* model)
+        {
+            const uint32_t flags = model->m_currentLighting->m_flags;
+            if (!(flags & kLightAbove))
+                return 0;
+            if (!(flags & kLightBelow))
+                return 1;
+            float radius = 0.0f;
+            const float distance = WaterDistance(model, radius);
+            return -radius <= distance ? 1 : 0;
+        }
+
+        void ListModelParticles(CM2Scene* scene, CM2Model* model, uint32_t& elements, uint32_t& additive)
+        {
+            const int32_t side = ParticleSide(model);
+            const lod::Particles levels = lod::ParticleLevels(scene, model);
             M2Data* data = model->m_shared->m_data;
-            int32_t split = lighting->m_flags & 0x20;
-            const lod::Particles particleLevels = lod::ParticleLevels(self, model);
-
-            if ((lighting->m_flags & 0x20) && (lighting->m_flags & 0x40)) {
-                C3Vector center = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, (data->m_bounds.m_extent.t.x + data->m_bounds.m_extent.b.x) * 0.5f, (data->m_bounds.m_extent.t.y + data->m_bounds.m_extent.b.y) * 0.5f, 0.5f * (data->m_bounds.m_extent.t.z + data->m_bounds.m_extent.b.z)); return wxl_t; }();
-                const C44Matrix& matrix = model->m_matrixF4;
-                float radius = sqrtf(matrix.a2 * matrix.a2 + matrix.a1 * matrix.a1 + matrix.a0 * matrix.a0) * data->m_bounds.m_radius;
-                C3Vector position = [&] { C3Vector wxl_r; stock::op_mul_004C21B0(&wxl_r, center, matrix); return wxl_r; }();
-                const C4Plane& plane = lighting->m_liquidPlane;
-                split = -radius <= plane.n.y * position.y + plane.n.z * position.z + plane.n.x * position.x + plane.d;
-            }
-
-            for (uint32_t i = 0; i < data->m_particles.m_count; i++) {
+            const auto* bones = reinterpret_cast<const M2CompBone*>(static_cast<uintptr_t>(data->m_bones.m_offset));
+            const bool guard = bind::g_switches.emitterGuard;
+            const auto add = At<AddParticleFn>(off::CM2Scene::AddParticleElement);
+            for (uint32_t i = 0; i < data->m_particles.m_count; ++i)
+            {
+                const M2Particle& record = format::ParticleAt(&data->m_particles, i);
                 CParticleEmitter2* emitter = model->m_particleEmitters[i];
-
-                if (!emitter && bind::g_switches.emitterGuard) {
-                    continue; // left out by AnimateParticlesMT (EmitterGuard)
-                }
-
-                if ((model->m_fFlags & 0x2000) && (emitter->m_flags & 0x200)) {
+                if (!emitter && guard)
                     continue;
-                }
-
-                if (emitter->m_flags & 0x2000000) {
+                const uint32_t flags = EmitterFlags(emitter);
+                if ((model->m_fFlags & kNoCulledEmitters) && (flags & kEmitterCulled))
                     continue;
-                }
-
-                if (!model->m_particles[i].m_active) {
+                if (flags & kEmitterHidden)
                     continue;
-                }
-
+                if (!model->m_particles[i].m_active)
+                    continue;
                 float alpha = model->m_effectiveAlpha;
-
-                if (alpha < 0.000099999997f) {
+                if (alpha < kMinAlpha) // a NaN alpha is kept, as the client keeps it
                     continue;
-                }
-
-                M2Particle* particle = &M2Array_M2Particle_operator(&(data->m_particles), i);
-
-                // An emitter LDV1 leaves out at the model's levels (its bone's flag): drawn at the share of the levels that
-                // keep it (the element's alpha, as the client's own distance fade of a doodad), none at a level without it.
-                if (particleLevels.Any() && particle->m_boneIndex < data->m_bones.m_count) {
-                    const float share = particleLevels.Share(
-                        reinterpret_cast<const M2CompBone*>(static_cast<uintptr_t>(data->m_bones.m_offset))[particle->m_boneIndex].m_flags);
-                    alpha *= share;
-                    if (alpha < 0.000099999997f) {
+                if (levels.Any() && record.m_boneIndex < data->m_bones.m_count)
+                {
+                    alpha *= levels.Share(bones[record.m_boneIndex].m_flags);
+                    if (alpha < kMinAlpha)
                         continue;
+                }
+                const float depth = LengthSq(Transform(record.m_position, model->m_boneMatrices[record.m_boneIndex]));
+                add(scene, nullptr, emitter, model, depth, alpha, side, &elements, &additive);
+                const uint32_t children = std::min(emitter->m_childEmitterCount, kMaxChildren);
+                for (uint32_t c = 0; c < children; ++c)
+                    add(scene, nullptr, emitter->m_childEmitters[c], model, depth, alpha, side, &elements, &additive);
+            }
+        }
+
+        // ---- the runs' keys ----
+
+        uint32_t KeyHash(const M2Element& e, bool byLights)
+        {
+            uint32_t hash = At<HashFn>(off::HashDoodadElement)(&e);
+            if (byLights)
+                hash ^= lights::LightsHash(e.m_model->m_currentLighting);
+            return hash;
+        }
+
+        /// Whether two elements may share a key: the client's comparison, and their lights under MapLightInstances.
+        bool SameKey(CM2Scene* scene, uint32_t a, uint32_t b, bool byLights)
+        {
+            if (At<CompareFn>(off::CM2Scene::SortDoodad)(a, b, scene) != 0)
+                return false;
+            if (!byLights)
+                return true;
+            const CM2Lighting* la = scene->m_elements.m_data[a].m_model->m_currentLighting;
+            const CM2Lighting* lb = scene->m_elements.m_data[b].m_model->m_currentLighting;
+            return lights::SameLights(la, lb) && lights::SameZone(la, lb);
+        }
+
+        /// The client's table: each element probes from the slot after its hash's, round the table, and takes the first
+        /// empty slot or stops at the first equal occupant; past a whole round it takes its hash's slot over.
+        void KeyInClientTable(CM2Scene* scene, bool byLights)
+        {
+            const TSGrowableArray_unsignedint& list = scene->m_doodadElements;
+            if (list.m_count < 2)
+                return;
+            uint32_t* table = reinterpret_cast<uint32_t*>(off::s_doodadHash);
+            std::fill(table, table + kDoodadSlots, kEmptySlot);
+            M2Element* elements = scene->m_elements.m_data;
+            for (uint32_t k = 0; k < list.m_count; ++k)
+            {
+                const uint32_t index = list.m_data[k];
+                const uint32_t home = KeyHash(elements[index], byLights) % kDoodadSlots;
+                uint32_t key = index;
+                bool placed = false;
+                for (uint32_t slot = (home + 1) % kDoodadSlots; slot != home; slot = (slot + 1) % kDoodadSlots)
+                {
+                    if (table[slot] == kEmptySlot)
+                    {
+                        table[slot] = index;
+                        placed = true;
+                        break;
+                    }
+                    if (SameKey(scene, index, table[slot], byLights))
+                    {
+                        key = table[slot];
+                        placed = true;
+                        break;
                     }
                 }
-                C3Vector position = [&] { C3Vector wxl_r; stock::op_mul_004C21B0(&wxl_r, particle->m_position, model->m_boneMatrices[particle->m_boneIndex]); return wxl_r; }();
-                float depth = position.z * position.z + position.y * position.y + position.x * position.x;
+                if (!placed)
+                    table[home] = index;
+                elements[index].m_doodadKey = key;
+            }
+        }
 
-                stock::CM2Scene_AddParticleElement(self, nullptr, emitter, model, depth, alpha, split, elementIndex, additiveCount);
-
-                for (uint32_t j = 0; j < emitter->m_childEmitterCount; j++) {
-                    stock::CM2Scene_AddParticleElement(self, nullptr, emitter->m_childEmitters[j], model, depth, alpha, split, elementIndex, additiveCount);
+        /// A table of our own, at least twice the elements: every key finds room.
+        void KeyInOwnTable(CM2Scene* scene, bool byLights)
+        {
+            static std::vector<uint32_t> s_slots;   // the main thread's alone
+            const TSGrowableArray_unsignedint& list = scene->m_doodadElements;
+            const uint32_t count = std::min(list.m_count, 1u << 29);
+            const uint32_t size = std::max(kOwnTableMin, std::bit_ceil(count * 2u));
+            const int shift = 32 - std::countr_zero(size);
+            s_slots.assign(size, kEmptySlot);
+            M2Element* elements = scene->m_elements.m_data;
+            for (uint32_t k = 0; k < count; ++k)
+            {
+                const uint32_t index = list.m_data[k];
+                uint32_t slot = (KeyHash(elements[index], byLights) * kSpread) >> shift;
+                uint32_t key = index;
+                for (;; slot = (slot + 1) & (size - 1))
+                {
+                    if (s_slots[slot] == kEmptySlot)
+                    {
+                        s_slots[slot] = index;
+                        break;
+                    }
+                    if (SameKey(scene, index, s_slots[slot], byLights))
+                    {
+                        key = s_slots[slot];
+                        break;
+                    }
                 }
+                elements[index].m_doodadKey = key;
             }
         }
     }
 
-    void SortElements(CM2Scene* self, uint32_t additiveCount, uint32_t listedModels)
+    void ListParticles(CM2Scene* scene, Frame& frame)
     {
-        namespace ss = ::wxl_modern_m2::render::scenestats;
-        uint32_t doodadCount = self->m_doodadElements.m_count;
-        // InstancedRuns (render/InstanceLights.hpp): 0 no run, 1 the client's table, 2 every key met.
-        namespace il = ::wxl_modern_m2::render::instancelights;
-        const int runsMode = il::Runs();
-
-        if (doodadCount > 1 && runsMode == 0) {
-            // Every combinable batch its own key: each drawn alone (what one slot gave).
-            for (uint32_t i = 0; i < doodadCount; i++) {
-                uint32_t index = self->m_doodadElements.m_data[i];
-                self->m_elements.m_data[index].m_doodadKey = index;
-            }
-        } else if (doodadCount > 1) {
-            // MapLightInstances: a key shared only by models lit by the same point lights and the same sun and shadow
-            // state, so a run's single lighting is each of its models' own.
-            const bool byLights = il::On();
-            const auto sameKey = [&](uint32_t index, uint32_t other, const CM2Lighting* lights) {
-                return !stock::CM2Scene_SortDoodad(index, other, self) &&
-                       (!byLights || (il::SameLights(lights, self->m_elements.m_data[other].m_model->m_currentLighting) &&
-                                      il::SameZone(lights, self->m_elements.m_data[other].m_model->m_currentLighting)));
-            };
-
-            if (runsMode == 1) {
-                // The client's own table (Wow.exe 0x00821A20): 251 slots, a key past them takes its start slot over.
-                memset(stock::s_doodadHash, 0xFF, sizeof(uint32_t) * stock::kDoodadHashSlots);
-
-                for (uint32_t i = 0; i < doodadCount; i++) {
-                    uint32_t index = self->m_doodadElements.m_data[i];
-                    M2Element* element = &self->m_elements.m_data[index];
-                    const CM2Lighting* lights = element->m_model ? element->m_model->m_currentLighting : nullptr;
-                    uint32_t start = (stock::HashDoodadElement(element) ^ (byLights ? il::LightsHash(lights) : 0u)) % stock::kDoodadHashSlots;
-                    uint32_t slot = start;
-
-                    while (true) {
-                        if (++slot >= stock::kDoodadHashSlots) {
-                            slot = 0;
-                        }
-
-                        uint32_t other = stock::s_doodadHash[slot];
-
-                        if (other == 0xFFFFFFFF || slot == start) {
-                            stock::s_doodadHash[slot] = index;
-                            break;
-                        }
-
-                        if (sameKey(index, other, lights)) {
-                            break;
-                        }
-                    }
-
-                    self->m_elements.m_data[index].m_doodadKey = stock::s_doodadHash[slot];
-                }
-            } else {
-                // A table of our own, at least twice the batches: every key keeps its slot, so every batch finds the
-                // batches of its key (the client's 251 slots fill in a city, each batch then walking them all), and the
-                // same runs form wherever its table has room.
-                static std::vector<uint32_t> table;
-                uint32_t bits = 9;
-
-                while ((1u << bits) < doodadCount * 2) {
-                    bits++;
-                }
-
-                table.assign(size_t{1} << bits, 0xFFFFFFFFu);
-                const uint32_t mask = (1u << bits) - 1;
-
-                for (uint32_t i = 0; i < doodadCount; i++) {
-                    uint32_t index = self->m_doodadElements.m_data[i];
-                    M2Element* element = &self->m_elements.m_data[index];
-                    const CM2Lighting* lights = element->m_model ? element->m_model->m_currentLighting : nullptr;
-                    uint32_t slot = ((stock::HashDoodadElement(element) ^ (byLights ? il::LightsHash(lights) : 0u)) * 0x9E3779B1u) >> (32 - bits);
-                    uint32_t key = index;
-
-                    while (true) {
-                        uint32_t other = table[slot];
-
-                        if (other == 0xFFFFFFFF) {
-                            table[slot] = index;
-                            break;
-                        }
-
-                        if (sameKey(index, other, lights)) {
-                            key = other;
-                            break;
-                        }
-
-                        slot = (slot + 1) & mask;
-                    }
-
-                    element->m_doodadKey = key;
-                }
-            }
+        uint32_t elements = scene->m_elements.m_count;
+        while (scene->m_particleList)
+        {
+            CM2Model* model = TakeHead(scene->m_particleList, &CM2Model::m_particlePrev, &CM2Model::m_particleNext);
+            if (!IsDrawable(model))
+                continue;
+            ListModelParticles(scene, model, elements, frame.additive);
         }
+    }
 
-        stock::M2HeapSort(stock::CM2Scene_SortDoodadProxy, self->m_doodadElements.m_data, doodadCount, self);
-
-        uint32_t out = 0;
-        uint32_t batchesInRuns = 0;
-        uint32_t runCount = 0;
-
-        for (uint32_t i = 0; i < doodadCount; ) {
-            uint32_t index = self->m_doodadElements.m_data[i];
-            self->m_doodadElements.m_data[out++] = index;
-
-            uint32_t j = i + 1;
-
-            if (j < doodadCount) {
-                uint32_t key = self->m_elements.m_data[index].m_doodadKey;
-
-                do {
-                    uint32_t other = self->m_doodadElements.m_data[j];
-
-                    if (key != self->m_elements.m_data[other].m_doodadKey) {
-                        break;
-                    }
-
-                    self->m_doodadElements.m_data[out++] = other;
-                    j++;
-                } while (j < doodadCount);
-            }
-
-            if (j - i <= 1) {
-                self->m_elements.m_data[index].m_type = 0;
-                stock::CM2Scene_ComputeElementShaders(&self->m_elements.m_data[index]);
-                TSGrowableArray_unsigned_int_New(&(self->m_passElements[0]), index);
-                out--;
-                i++;
-            } else {
-                self->m_elements.m_data[index].m_count = j - i;
-                batchesInRuns += j - i;
-                runCount++;
-                i = j;
-            }
+    bool GatherRuns(CM2Scene* scene, Frame& frame)
+    {
+        TSGrowableArray_unsignedint& list = scene->m_doodadElements;
+        frame.doodads = list.m_count;
+        const int runs = lights::Runs();
+        const bool byLights = lights::On();
+        if (runs == static_cast<int>(kRunsOwnKeys))
+        {
+            for (uint32_t k = 0; k < list.m_count; ++k)
+                scene->m_elements.m_data[list.m_data[k]].m_doodadKey = list.m_data[k];
         }
-
-        TSGrowableArray_unsigned_int_SetCount(&(self->m_doodadElements), out);
-        lod::NoteGroups(self, self->m_elements.m_data, self->m_doodadElements.m_data, out);
-        ss::Mark(ss::kRuns);
-
-        stock::M2HeapSort(stock::CM2Scene_SortOpaque, self->m_passElements[0].m_data, self->m_passElements[0].m_count, self);
-        stock::M2HeapSort(stock::CM2Scene_SortTransparent, self->m_passElements[1].m_data, self->m_passElements[1].m_count, self);
-        stock::M2HeapSort(stock::CM2Scene_SortTransparent, self->m_passElements[2].m_data, self->m_passElements[2].m_count, self);
-
-        if ((self->m_cache->m_flags & 0x80) && additiveCount > 1) {
-            stock::CM2Scene_SortAdditiveParticleElements(self, nullptr, 1);
-            stock::CM2Scene_SortAdditiveParticleElements(self, nullptr, 2);
+        else if (runs == static_cast<int>(kRunsClient))
+        {
+            KeyInClientTable(scene, byLights);
         }
+        else
+        {
+            KeyInOwnTable(scene, byLights);
+        }
+        At<HeapSortFn>(off::CM2Shared::CancelAllDeferredSequences::M2HeapSort)(At<CompareFn>(off::CM2Scene::SortDoodadProxy),
+                                                                              list.m_data, list.m_count, scene);
 
-        ss::Mark(ss::kSorts);
-        ss::End(listedModels, self->m_elements.m_count, doodadCount, runCount, batchesInRuns);
+        M2Element* elements = scene->m_elements.m_data;
+        uint32_t kept = 0;
+        for (uint32_t first = 0; first < list.m_count;)
+        {
+            const uint32_t key = elements[list.m_data[first]].m_doodadKey;
+            uint32_t end = first + 1;
+            while (end < list.m_count && elements[list.m_data[end]].m_doodadKey == key)
+                ++end;
+            const uint32_t length = end - first;
+            if (length >= 2)
+            {
+                elements[list.m_data[first]].m_count = length;
+                for (uint32_t k = first; k < end; ++k)
+                    list.m_data[kept++] = list.m_data[k];
+                ++frame.runs;
+                frame.inRuns += length;
+            }
+            else
+            {
+                const uint32_t index = list.m_data[first];
+                elements[index].m_type = kTypeBatch;
+                ComputeShaders(&elements[index]);
+                if (!PushIndex(scene->m_passElements[kPassOpaque], index))
+                    return false;
+            }
+            first = end;
+        }
+        list.m_count = kept;
+        lod::NoteGroups(scene, elements, list.m_data, kept);
+        return true;
+    }
+
+    void SortPasses(CM2Scene* scene, const Frame& frame)
+    {
+        const auto sort = At<HeapSortFn>(off::CM2Shared::CancelAllDeferredSequences::M2HeapSort);
+        TSGrowableArray_unsignedint* passes = scene->m_passElements;
+        sort(At<CompareFn>(off::CM2Scene::SortOpaque), passes[kPassOpaque].m_data, passes[kPassOpaque].m_count, scene);
+        sort(At<CompareFn>(off::CM2Scene::SortTransparent), passes[kPassAbove].m_data, passes[kPassAbove].m_count, scene);
+        sort(At<CompareFn>(off::CM2Scene::SortTransparent), passes[kPassBelow].m_data, passes[kPassBelow].m_count, scene);
+        if ((scene->m_cache->m_flags & kCacheSortAdditive) && frame.additive > 1)
+        {
+            const auto additive = At<SortAdditiveFn>(off::CM2Scene::SortAdditiveParticleElements);
+            additive(scene, nullptr, kPassAbove);
+            additive(scene, nullptr, kPassBelow);
+        }
     }
 }
