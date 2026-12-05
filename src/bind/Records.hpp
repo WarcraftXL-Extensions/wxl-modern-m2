@@ -20,7 +20,9 @@ namespace wxl_modern_m2::bind
     inline constexpr float kDefaultFov = 0.785398f;
 
     /// Camera i as the client's record: the client's own as it lies; a newer one (0x74, its field of view a track at
-    /// the end) read into `local`, its field of view the track's first key. Its tracks keep pointing at the file.
+    /// the end) read into `local`, its field of view the first key of the track's first sequence whose keys are
+    /// addresses (a global sequence's, or one whose keys lie in the model's file: a streamed sequence's keys stay an
+    /// offset into its .anim file), sequence 0 first. Its tracks keep pointing at the file.
     inline client::M2Camera* CameraAt(const client::CM2Shared* shared, client::M2Data* data, uint32_t i, client::M2Camera& local)
     {
         auto* first = reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(data->m_cameras.m_offset));
@@ -39,12 +41,17 @@ namespace wxl_modern_m2::bind
         client::M2Track_M2SplineKey_float fov;
         std::memcpy(&fov, rec + format::kCameraFovTrack, sizeof fov);
         local.m_fieldOfView = kDefaultFov;
+        constexpr uint16_t kModelLoop = 0xFFFF;
+        constexpr uint32_t kKeysInFile = 0x20; // M2Sequence::m_flags: the sequence's keys lie in the model's file
+        const auto* sequences = reinterpret_cast<const client::M2Sequence*>(static_cast<uintptr_t>(data->m_sequences.m_offset));
+        const auto* inner = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(fov.m_sequenceKeys.m_offset));
         bool keyed = false;
-        if (fov.m_sequenceKeys.m_count)
+        for (uint32_t j = 0; j < fov.m_sequenceKeys.m_count && !keyed; ++j)
         {
-            const auto* inner = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(fov.m_sequenceKeys.m_offset));
-            if (inner[0] && inner[1])
-                std::memcpy(&local.m_fieldOfView, reinterpret_cast<const void*>(static_cast<uintptr_t>(inner[1])), 4), keyed = true;
+            const bool address = fov.m_loopIndex != kModelLoop ||
+                                 (j < data->m_sequences.m_count && (sequences[j].m_flags & kKeysInFile) != 0);
+            if (address && inner[2 * j] && inner[2 * j + 1])
+                std::memcpy(&local.m_fieldOfView, reinterpret_cast<const void*>(static_cast<uintptr_t>(inner[2 * j + 1])), 4), keyed = true;
         }
         if (!keyed)
             if (ModelSide* side = Newer(shared))

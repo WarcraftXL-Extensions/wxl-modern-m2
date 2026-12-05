@@ -276,4 +276,32 @@
             reinterpret_cast<M2Data*>(laid.data())->m_loops.m_offset += AddressOf(at);
             Check(w.result == 0 && w.bytes == laid, "a camera count whose end wraps past 2^32 refused, the block left as it was");
         }
+
+        // The field of view bind::CameraAt reads: the first key of the first sequence whose keys are addresses once
+        // parsed (in the file, or a global sequence's), never a streamed sequence's (its keys an offset into its .anim).
+        auto fovOf = [&](std::initializer_list<uint32_t> flags, uint16_t loop, uint32_t sequences) {
+            CameraBlock b;
+            b.file.Sequences(flags);
+            b.Add(loop, sequences);
+            b.Finish();
+            const float keys[] = {0.5f, 1.25f};
+            for (uint32_t j = 0; j < sequences; ++j)
+            {
+                M2Array_unsignedint inner;
+                std::memcpy(&inner, b.file.bytes.data() + b.cameras[0].fov.m_sequenceKeys.m_offset + 8 * j, sizeof inner);
+                b.file.Set(inner.m_offset, keys[j]);
+            }
+            const FileBlock laid = b.Laid(CameraLayout::Newer);
+            const CameraRun n = ParseCameras(laid, at, static_cast<uint32_t>(laid.bytes.size()), true);
+            auto& header = *reinterpret_cast<M2Data*>(at);
+            header.m_version = wxl_modern_m2::format::kFirstNewer;
+            static CM2Shared shared{};
+            M2Camera local{};
+            const M2Camera* c = wxl_modern_m2::bind::CameraAt(&shared, &header, 0, local);
+            return n.result == 1 ? c->m_fieldOfView : -1.0f;
+        };
+        Check(fovOf({0x00, 0x20}, 0xFFFF, 2) == 1.25f && fovOf({0x20, 0x20}, 0xFFFF, 2) == 0.5f &&
+                  fovOf({0x00}, 0xFFFF, 1) == wxl_modern_m2::bind::kDefaultFov && fovOf({0x00}, 0, 1) == 0.5f,
+              "bind::CameraAt: the field of view of the first sequence whose keys lie in the file (sequence 0 streamed: "
+              "sequence 1's; none: the default), a global sequence's read as well");
     }
