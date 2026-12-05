@@ -44,10 +44,11 @@ namespace
         Model*        models;
         long          job;
         uint32_t      spin;          ///< up to this many ticks of work per item
-        long          faultAt;       ///< the first item from this one on that the calling thread runs faults; -1 none
+        long          faultAt;       ///< the calling thread's item of this rank in the job faults (0: its first); -1 none
         DWORD         caller;
         volatile long stale;         ///< items that found their model not stamped by the previous job
         bool          faulted;
+        long          callerItems;   ///< the items the calling thread has begun in this job
     };
 
     void Spin(uint64_t ticks)
@@ -61,7 +62,7 @@ namespace
         Frame& f = *static_cast<Frame*>(context);
         Model& m = f.models[index];
         if (m.stamp != f.job - 1) _InterlockedIncrement(&f.stale);
-        if (f.faultAt >= 0 && long(index) >= f.faultAt && !f.faulted && GetCurrentThreadId() == f.caller)
+        if (f.faultAt >= 0 && GetCurrentThreadId() == f.caller && !f.faulted && f.callerItems++ >= f.faultAt)
         {
             f.faulted = true;
             RaiseException(0xE0A10001, 0, 0, nullptr);
@@ -194,10 +195,16 @@ int main()
         __control87_2(saved, _MCW_PC, &now, nullptr);
         Check(onWorker && same, "items on the workers run at the caller's x87 precision (24 bits)");
 
-        // A fault in an item on the calling thread: the job is closed and its claimed items finished before the
-        // fault goes on; the next job runs whole.
-        Frame faulty{ models.data(), 21, 3000u, 600, GetCurrentThreadId(), 0 };
-        const bool caught = RunCatching(pool, faulty, kModels);
+        // A fault in the calling thread's first item: the job is closed and its claimed items finished before the
+        // fault goes on; the next job runs whole. With more threads than processors the workers can take the whole
+        // job before the calling thread claims an item: that job ran without a fault, and it is run again.
+        bool caught = false;
+        for (int attempt = 0; attempt < 100 && !caught; ++attempt)
+        {
+            Frame faulty{ models.data(), 21, 3000u, 0, GetCurrentThreadId(), 0 };
+            caught = RunCatching(pool, faulty, kModels);
+            if (!caught && faulty.callerItems > 0) break;
+        }
         std::vector<long> after(kModels);
         for (uint32_t i = 0; i < kModels; ++i) after[i] = models[i].animated;
         Sleep(5);
