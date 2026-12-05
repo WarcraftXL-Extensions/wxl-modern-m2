@@ -1,424 +1,420 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Model::AnimateMT: the bones' sequence times, blend factors and matrices.
+// The bone pass of CM2Model_AnimateMT: every bone of a model, in index order, each one whole before the next (a bone
+// reads the state its earlier bones wrote this frame, and its later ones' of the frame before).
+//
+// - Its primary and secondary sequences' current times: the model's clock scaled by the sequence's speed (truncated
+//   toward zero) from its start, wrapped by its duration, or held at its end once a bounded
+//   sequence is over; a bone without a sequence takes its parent's (or bone 0's).
+// - Its blend factor: a smooth step of the blend time left, up to its maximum weight.
+// - Its matrix: its local transform (rotation, scale, procedural transform and translation about its pivot) times its
+//   parent's matrix, which may lose the parent's translation, scale or rotation (the model-view matrix's taken instead),
+//   then turned to face the view for the billboard bones.
+//
+// It also counts the procedural transforms applied and tells whether a bone record carries the physics flag 0x400.
+// Values written from two operations or more are computed in double and rounded once to single.
 
 #include "native/CM2Model_AnimateMT.hpp"
 
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
+
 namespace wxl_modern_m2::native::detail::model_animate
 {
-    void AnimateBones(CM2Model* self, M2Data* data, uint32_t delta, uint32_t& proceduralProducts, uint32_t& physicsBones)
+    namespace
     {
-        C44Matrix parentTransform = [&] { C44Matrix wxl_t; C44Matrix_ctor(&wxl_t); return wxl_t; }();
-        C44Matrix local = [&] { C44Matrix wxl_t; C44Matrix_ctor(&wxl_t); return wxl_t; }();
-        C3Vector scale = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t); return wxl_t; }();
+        using namespace client;
+        namespace off = ::wxl::offsets;
 
-        for (uint32_t i = 0; i < data->m_bones.m_count; i++) {
-            M2ModelBone* bone = &self->m_bones[i];
-            M2CompBone* boneData = &M2Array_M2CompBone_operator(&(data->m_bones), i);
+        constexpr uint16_t kNone = 0xFFFF;
 
-            if (bone->m_sequence.m_sequenceIndex != 0xFFFF) {
-                if (self->m_lastAnimTime) {
-                    bone->m_sequence.m_startTime += delta;
-                    bone->m_sequence.m_endTime += delta;
-                }
+        // Bone flags (the record's and the state's together).
+        constexpr uint32_t kNoParentTranslation = 0x1;
+        constexpr uint32_t kParentParts = 0x7;      ///< 0x1 translation, 0x2 scale, 0x4 rotation of the parent dropped
+        constexpr uint32_t kParentAxes = 0x6;
+        constexpr uint32_t kNoParentScale = 0x2;
+        constexpr uint32_t kNoParentRotation = 0x4;
+        constexpr uint32_t kBillboards = 0x78;
+        constexpr uint32_t kSpherical = 0x8;
+        constexpr uint32_t kAboutX = 0x10;
+        constexpr uint32_t kAboutY = 0x20;
+        constexpr uint32_t kAboutZ = 0x40;
+        constexpr uint32_t kProcedural = 0x80;
+        constexpr uint32_t kTransformed = 0x200;
+        constexpr uint32_t kPhysics = 0x400;        ///< read on the records only
+        // M2Sequence::m_flags: a sequence that stops at its end (primary, secondary).
+        constexpr uint32_t kBoundedPrimary = 0x1;
+        constexpr uint32_t kBoundedSecondary = 0x80;
+        // The squared axis length below which a parent axis keeps its own length (0x3727C5AC).
+        constexpr float kAxisFloor = 1e-5f;
 
-                uint32_t now = self->m_scene->m_time;
-                M2Sequence* sequence = &M2Array_M2Sequence_operator(&(data->m_sequences), bone->m_sequence.m_sequenceIndex);
-                uint32_t time;
+        // ---- times ----
 
-                if ((sequence->m_flags & 1) && static_cast<int32_t>(bone->m_sequence.m_endTime - now) <= 0) {
-                    int32_t elapsed = bone->m_sequence.m_endTime - bone->m_sequence.m_startTime;
-                    int32_t current = static_cast<int32_t>(elapsed * bone->m_sequence.m_speed) + bone->m_sequence.m_startOffset;
+        /// e x v truncated toward zero on 64 bits (the client converts with its rounding set to chop), its 32 low
+        /// bits; 0 for a product that is not a number or lies outside the 64 bits (the low bits of the integer
+        /// indefinite).
+        uint32_t ScaledTime(int32_t e, float v)
+        {
+            const double p = static_cast<double>(e) * static_cast<double>(v);
+            if (!(p >= -0x1p63 && p < 0x1p63))
+                return 0;
+            return static_cast<uint32_t>(static_cast<uint64_t>(static_cast<int64_t>(std::trunc(p))));
+        }
 
-                    if (current < 0) {
-                        time = 0;
-                    } else if (static_cast<uint32_t>(current) > sequence->m_duration) {
-                        time = sequence->m_duration;
-                    } else {
-                        time = current;
-                    }
-                } else {
-                    if ((sequence->m_flags & 1) && static_cast<int32_t>(bone->m_sequence.m_startTime - now) > 0) {
-                        now = bone->m_sequence.m_startTime;
-                    }
+        /// An active sequence's current time (and its index as the one animated). `bounded`: the sequence flag that
+        /// stops it at its end.
+        void SequenceTime(M2ModelBoneSeq& s, const M2Data* data, uint32_t bounded, uint32_t now, uint32_t freeze, bool frozen)
+        {
+            if (frozen)
+            {
+                s.m_startTime += freeze;
+                s.m_endTime += freeze;
+            }
+            const M2Sequence& sequence = RecordAt<const M2Sequence>(data->m_sequences, s.m_sequenceIndex);
+            const bool stops = (sequence.m_flags & bounded) != 0;
+            uint32_t time;
+            if (stops && static_cast<int32_t>(s.m_endTime - now) <= 0)
+            {
+                // Over: held at its end, within [0, duration].
+                const uint32_t v = ScaledTime(static_cast<int32_t>(s.m_endTime - s.m_startTime), s.m_speed) + s.m_startOffset;
+                time = static_cast<int32_t>(v) < 0 ? 0u : (v > sequence.m_duration ? sequence.m_duration : v);
+            }
+            else
+            {
+                // A bounded sequence not started yet stays at its start.
+                const uint32_t at = stops && static_cast<int32_t>(s.m_startTime - now) > 0 ? s.m_startTime : now;
+                time = sequence.m_duration
+                           ? (ScaledTime(static_cast<int32_t>(at - s.m_startTime), s.m_speed) + s.m_startOffset) % sequence.m_duration
+                           : 0u;
+            }
+            s.m_currentTime = time;
+            s.m_animIndex = s.m_sequenceIndex;
+        }
 
-                    uint32_t duration = sequence->m_duration;
-                    time = 0;
+        /// Bone i's two sequences. `parent`: its parent's state, null when its parent index is out of the array.
+        void Sequences(CM2Model* model, const M2Data* data, uint32_t i, M2ModelBone& bone, const M2ModelBone* parent, uint32_t now,
+                       uint32_t freeze)
+        {
+            const bool frozen = model->m_lastAnimTime != 0;
+            const M2ModelBone& first = model->m_bones[0];
 
-                    if (duration) {
-                        int32_t elapsed = now - bone->m_sequence.m_startTime;
-                        time = static_cast<uint32_t>(static_cast<int32_t>(elapsed * bone->m_sequence.m_speed) + bone->m_sequence.m_startOffset) % duration;
-                    }
-                }
-
-                bone->m_sequence.m_currentTime = time;
-                bone->m_sequence.m_animIndex = bone->m_sequence.m_sequenceIndex;
-                bone->m_sequence.m_sourceBoneIndex = i;
-            } else {
-                uint16_t parentIndex = boneData->m_parentIndex;
-
-                if (parentIndex >= data->m_bones.m_count) {
-                    if (i) {
-                        bone->m_sequence.m_currentTime = self->m_bones->m_sequence.m_currentTime;
-                        bone->m_sequence.m_animIndex = self->m_bones->m_sequence.m_animIndex;
-                        bone->m_sequence.m_sourceBoneIndex = self->m_bones->m_sequence.m_sourceBoneIndex;
-                    }
-                } else {
-                    M2ModelBone* parentBone = &self->m_bones[parentIndex];
-                    bone->m_sequence.m_currentTime = parentBone->m_sequence.m_currentTime;
-                    bone->m_sequence.m_animIndex = parentBone->m_sequence.m_animIndex;
-                    bone->m_sequence.m_sourceBoneIndex = parentBone->m_sequence.m_sourceBoneIndex;
-                }
+            M2ModelBoneSeq& primary = bone.m_sequence;
+            if (primary.m_sequenceIndex != kNone)
+            {
+                SequenceTime(primary, data, kBoundedPrimary, now, freeze, frozen);
+                primary.m_sourceBoneIndex = static_cast<uint16_t>(i);
+            }
+            else if (parent || i)
+            {
+                const M2ModelBoneSeq& from = parent ? parent->m_sequence : first.m_sequence;
+                primary.m_currentTime = from.m_currentTime;
+                primary.m_animIndex = from.m_animIndex;
+                primary.m_sourceBoneIndex = from.m_sourceBoneIndex;
             }
 
-            if (bone->m_secondarySequence.m_sequenceIndex == 0xFFFF) {
-                uint16_t parentIndex = boneData->m_parentIndex;
-
-                if (parentIndex >= data->m_bones.m_count) {
-                    if (!i) {
-                        bone->m_secondarySequence.m_currentTime = bone->m_sequence.m_currentTime;
-                        bone->m_secondarySequence.m_animIndex = bone->m_sequence.m_animIndex;
-                    } else {
-                        bone->m_secondarySequence.m_currentTime = self->m_bones->m_secondarySequence.m_currentTime;
-                        bone->m_secondarySequence.m_animIndex = self->m_bones->m_secondarySequence.m_animIndex;
-                    }
-                } else {
-                    M2ModelBone* parentBone = &self->m_bones[parentIndex];
-                    bone->m_secondarySequence.m_currentTime = parentBone->m_secondarySequence.m_currentTime;
-                    bone->m_secondarySequence.m_animIndex = parentBone->m_secondarySequence.m_animIndex;
-                }
-            } else {
-                if (self->m_lastAnimTime) {
-                    bone->m_secondarySequence.m_startTime += delta;
-                    bone->m_secondarySequence.m_endTime += delta;
-                }
-
-                M2Sequence* sequence = &M2Array_M2Sequence_operator(&(data->m_sequences), bone->m_secondarySequence.m_sequenceIndex);
-                uint32_t now = self->m_scene->m_time;
-                uint32_t time;
-
-                if ((sequence->m_flags & 0x80) && static_cast<int32_t>(bone->m_secondarySequence.m_endTime - now) <= 0) {
-                    int32_t elapsed = bone->m_secondarySequence.m_endTime - bone->m_secondarySequence.m_startTime;
-                    int32_t current = static_cast<int32_t>(elapsed * bone->m_secondarySequence.m_speed) + bone->m_secondarySequence.m_startOffset;
-
-                    if (current < 0) {
-                        time = 0;
-                    } else if (static_cast<uint32_t>(current) > sequence->m_duration) {
-                        time = sequence->m_duration;
-                    } else {
-                        time = current;
-                    }
-                } else {
-                    if ((sequence->m_flags & 0x80) && static_cast<int32_t>(bone->m_secondarySequence.m_startTime - now) > 0) {
-                        now = bone->m_secondarySequence.m_startTime;
-                    }
-
-                    uint32_t duration = sequence->m_duration;
-                    time = 0;
-
-                    if (duration) {
-                        int32_t elapsed = now - bone->m_secondarySequence.m_startTime;
-                        time = static_cast<uint32_t>(static_cast<int32_t>(elapsed * bone->m_secondarySequence.m_speed) + bone->m_secondarySequence.m_startOffset) % duration;
-                    }
-                }
-
-                bone->m_secondarySequence.m_currentTime = time;
-                bone->m_secondarySequence.m_animIndex = bone->m_secondarySequence.m_sequenceIndex;
-
-                if (static_cast<int32_t>(self->m_scene->m_time - bone->m_blendEndTime) >= 0) {
-                    bone->m_secondarySequence.m_sequenceIndex = 0xFFFF;
-                }
+            M2ModelBoneSeq& secondary = bone.m_secondarySequence;
+            if (secondary.m_sequenceIndex != kNone)
+            {
+                SequenceTime(secondary, data, kBoundedSecondary, now, freeze, frozen);
+                if (static_cast<int32_t>(now - bone.m_blendEndTime) >= 0)
+                    secondary.m_sequenceIndex = kNone; // the blend is over: its time stays
             }
-
-            if (bone->m_sequence.m_sequenceIndex == 0xFFFF && bone->m_secondarySequence.m_sequenceIndex == 0xFFFF) {
-                uint16_t parentIndex = boneData->m_parentIndex;
-
-                if (parentIndex < data->m_bones.m_count) {
-                    bone->m_blendFactor = self->m_bones[parentIndex].m_blendFactor;
-                } else if (i) {
-                    bone->m_blendFactor = self->m_bones->m_blendFactor;
-                } else {
-                    bone->m_blendFactor = 0.0f;
-                }
-            } else {
-                int32_t remaining = bone->m_blendEndTime - self->m_scene->m_time;
-
-                if (remaining <= 0 || (bone->m_sequence.m_currentTime == bone->m_secondarySequence.m_currentTime && bone->m_sequence.m_animIndex == bone->m_secondarySequence.m_animIndex)) {
-                    bone->m_blendFactor = 0.0f;
-                } else {
-                    float t = remaining * bone->m_invBlendDuration;
-
-                    if (t < 0.0f) {
-                        bone->m_blendFactor = 0.0f * bone->m_blendWeightMax;
-                    } else if (t <= 1.0f) {
-                        bone->m_blendFactor = t * ((3.0f - (t + t)) * t) * bone->m_blendWeightMax;
-                    } else {
-                        bone->m_blendFactor = 1.0f * bone->m_blendWeightMax;
-                    }
-                }
-            }
-
-            uint16_t parentIndex = boneData->m_parentIndex;
-            uint32_t boneFlags = boneData->m_flags | bone->m_flags;
-            physicsBones |= boneData->m_flags & 0x400;
-            const C44Matrix* parentMatrix;
-
-            if (parentIndex == 0xFFFF) {
-                parentMatrix = &self->m_matrixF4;
-            } else {
-                parentMatrix = &self->m_boneMatrices[parentIndex];
-
-                if (boneFlags & 7) {
-                    stock::C44Matrix_op_set(&(parentTransform), nullptr, self->m_boneMatrices[parentIndex]);
-                    parentMatrix = &parentTransform;
-                    C3Vector pivot = [&] { C3Vector wxl_r; stock::op_mul_004C21B0(&wxl_r, boneData->m_pivot, parentTransform); return wxl_r; }();
-                    C3Vector& rowA = *reinterpret_cast<C3Vector*>(&parentTransform.a0);
-                    C3Vector& rowB = *reinterpret_cast<C3Vector*>(&parentTransform.b0);
-                    C3Vector& rowC = *reinterpret_cast<C3Vector*>(&parentTransform.c0);
-                    const C44Matrix& world = self->m_matrixF4;
-
-                    switch (boneFlags & 6) {
-                        case 2: {
-                            stock::C3Vector_NormalizeSafe(&(rowA), nullptr);
-                            stock::C3Vector_NormalizeSafe(&(rowB), nullptr);
-                            stock::C3Vector_NormalizeSafe(&(rowC), nullptr);
-                            float lengthA = sqrtf(world.a2 * world.a2 + world.a1 * world.a1 + world.a0 * world.a0);
-                            parentTransform.a0 = parentTransform.a0 * lengthA;
-                            parentTransform.a1 = parentTransform.a1 * lengthA;
-                            parentTransform.a2 = lengthA * parentTransform.a2;
-                            float lengthB = sqrtf(world.b2 * world.b2 + world.b1 * world.b1 + world.b0 * world.b0);
-                            parentTransform.b0 = parentTransform.b0 * lengthB;
-                            parentTransform.b1 = parentTransform.b1 * lengthB;
-                            parentTransform.b2 = lengthB * parentTransform.b2;
-                            float lengthC = sqrtf(world.c2 * world.c2 + world.c1 * world.c1 + world.c0 * world.c0);
-                            parentTransform.c0 = parentTransform.c0 * lengthC;
-                            parentTransform.c1 = parentTransform.c1 * lengthC;
-                            parentTransform.c2 = lengthC * parentTransform.c2;
-                            break;
-                        }
-
-                        case 4: {
-                            float lengthA = world.a2 * world.a2 + world.a1 * world.a1 + world.a0 * world.a0;
-                            float scaleA = lengthA <= 0.0000099999997f ? 1.0f : sqrtf((parentTransform.a0 * parentTransform.a0 + parentTransform.a2 * parentTransform.a2 + parentTransform.a1 * parentTransform.a1) / lengthA);
-                            parentTransform.a0 = world.a0 * scaleA;
-                            parentTransform.a1 = world.a1 * scaleA;
-                            parentTransform.a2 = scaleA * world.a2;
-                            float lengthB = world.b2 * world.b2 + world.b1 * world.b1 + world.b0 * world.b0;
-                            float scaleB = lengthB <= 0.0000099999997f ? 1.0f : sqrtf((parentTransform.b2 * parentTransform.b2 + parentTransform.b1 * parentTransform.b1 + parentTransform.b0 * parentTransform.b0) / lengthB);
-                            parentTransform.b0 = world.b0 * scaleB;
-                            parentTransform.b1 = world.b1 * scaleB;
-                            parentTransform.b2 = scaleB * world.b2;
-                            float lengthC = world.c2 * world.c2 + world.c1 * world.c1 + world.c0 * world.c0;
-                            float scaleC = lengthC <= 0.0000099999997f ? 1.0f : sqrtf((parentTransform.c2 * parentTransform.c2 + parentTransform.c1 * parentTransform.c1 + parentTransform.c0 * parentTransform.c0) / lengthC);
-                            parentTransform.c0 = world.c0 * scaleC;
-                            parentTransform.c1 = world.c1 * scaleC;
-                            parentTransform.c2 = scaleC * world.c2;
-                            break;
-                        }
-
-                        case 6: {
-                            parentTransform.a0 = world.a0;
-                            parentTransform.a1 = world.a1;
-                            parentTransform.a2 = world.a2;
-                            parentTransform.b0 = world.b0;
-                            parentTransform.b1 = world.b1;
-                            parentTransform.b2 = world.b2;
-                            parentTransform.c0 = world.c0;
-                            parentTransform.c1 = world.c1;
-                            parentTransform.c2 = world.c2;
-                            break;
-                        }
-                    }
-
-                    if (boneFlags & 1) {
-                        parentTransform.d0 = world.d0;
-                        parentTransform.d1 = world.d1;
-                        parentTransform.d2 = world.d2;
-                    } else {
-                        const C3Vector& p = boneData->m_pivot;
-                        float y = p.y * parentTransform.b1 + p.x * parentTransform.a1 + p.z * parentTransform.c1;
-                        float z = p.y * parentTransform.b2 + p.x * parentTransform.a2 + p.z * parentTransform.c2;
-                        parentTransform.d0 = pivot.x - (p.y * parentTransform.b0 + p.z * parentTransform.c0 + parentTransform.a0 * p.x);
-                        parentTransform.d1 = pivot.y - y;
-                        parentTransform.d2 = pivot.z - z;
-                    }
-                }
-            }
-
-            int32_t animated = boneFlags & 0x280;
-            C44Matrix& boneMatrix = self->m_boneMatrices[i];
-
-            if (animated) {
-                if (boneData->m_rotationTrack.m_sequenceTimes.m_count) {
-                    uint32_t count = boneData->m_rotationTrack.m_sequenceTimes.m_count;
-
-                    if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(boneData->m_rotationTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                        C4Quaternion rotation;
-                        rotation.x = 0.0f;
-                        rotation.y = 0.0f;
-                        rotation.z = 0.0f;
-                        rotation.w = 1.0f;
-                        stock::M2AnimateTrack_00828680(self, bone, boneData->m_rotationTrack, bone->m_rotation, rotation);
-                    }
-
-                    C44Matrix_op_set(&(local), [&] { C44Matrix wxl_t; stock::C44Matrix_ctor(&wxl_t, nullptr, bone->m_rotation.m_currentValue); return wxl_t; }());
-                } else {
-                    local.d3 = 1.0f;
-                    local.c2 = 1.0f;
-                    local.b1 = 1.0f;
-                    local.a0 = 1.0f;
-                    local.d2 = 0.0f;
-                    local.d1 = 0.0f;
-                    local.d0 = 0.0f;
-                    local.c3 = 0.0f;
-                    local.c1 = 0.0f;
-                    local.c0 = 0.0f;
-                    local.b3 = 0.0f;
-                    local.b2 = 0.0f;
-                    local.b0 = 0.0f;
-                    local.a3 = 0.0f;
-                    local.a2 = 0.0f;
-                    local.a1 = 0.0f;
-                }
-
-                if (boneData->m_scaleTrack.m_sequenceTimes.m_count) {
-                    uint32_t count = boneData->m_scaleTrack.m_sequenceTimes.m_count;
-
-                    if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(boneData->m_scaleTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                        C3Vector one = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, 1.0f, 1.0f, 1.0f); return wxl_t; }();
-                        stock::M2AnimateTrack_0082B0A0(self, bone, boneData->m_scaleTrack, bone->m_scale, one);
-                    }
-
-                    stock::C44Matrix_Scale(&(local), nullptr, bone->m_scale.m_currentValue);
-                }
-
-                if ((boneFlags & 0x80) && bone->m_proceduralTransform) {
-                    stock::C44Matrix_op_mul_set(&(local), nullptr, *bone->m_proceduralTransform);
-                    ++proceduralProducts;
-                }
-
-                C3Vector offset = boneData->m_pivot;
-
-                if (boneData->m_translationTrack.m_sequenceTimes.m_count) {
-                    uint32_t count = boneData->m_translationTrack.m_sequenceTimes.m_count;
-
-                    if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(boneData->m_translationTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                        C3Vector zero = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, 0.0f, 0.0f, 0.0f); return wxl_t; }();
-                        stock::M2AnimateTrack_0082B0A0(self, bone, boneData->m_translationTrack, bone->m_translation, zero);
-                    }
-
-                    offset.x = offset.x + bone->m_translation.m_currentValue.x;
-                    offset.y = bone->m_translation.m_currentValue.y + offset.y;
-                    offset.z = bone->m_translation.m_currentValue.z + offset.z;
-                }
-
-                local.d0 = offset.x + local.d0;
-                local.d1 = offset.y + local.d1;
-                local.d2 = offset.z + local.d2;
-                stock::C44Matrix_Translate(&(local), nullptr, C3Vector(-boneData->m_pivot.x, -boneData->m_pivot.y, -boneData->m_pivot.z));
-                stock::C44Matrix_op_set(&(boneMatrix), nullptr, [&] { C44Matrix wxl_r; stock::op_mul_004C1F00(&wxl_r, local, *parentMatrix); return wxl_r; }());
-            } else {
-                stock::C44Matrix_op_set(&(boneMatrix), nullptr, *parentMatrix);
-            }
-
-            uint32_t billboard = boneFlags & 0x78;
-
-            if (billboard) {
-                C3Vector& rowA = *reinterpret_cast<C3Vector*>(&boneMatrix.a0);
-                C3Vector& rowB = *reinterpret_cast<C3Vector*>(&boneMatrix.b0);
-                C3Vector& rowC = *reinterpret_cast<C3Vector*>(&boneMatrix.c0);
-                scale.x = sqrtf(boneMatrix.a0 * boneMatrix.a0 + boneMatrix.a1 * boneMatrix.a1 + boneMatrix.a2 * boneMatrix.a2);
-                scale.y = sqrtf(boneMatrix.b2 * boneMatrix.b2 + boneMatrix.b1 * boneMatrix.b1 + boneMatrix.b0 * boneMatrix.b0);
-                scale.z = sqrtf(boneMatrix.c2 * boneMatrix.c2 + boneMatrix.c1 * boneMatrix.c1 + boneMatrix.c0 * boneMatrix.c0);
-                const C3Vector& p = boneData->m_pivot;
-                C3Vector pivot = [&] { C3Vector wxl_r; stock::op_mul_004C21B0(&wxl_r, p, boneMatrix); return wxl_r; }();
-
-                switch (billboard) {
-                    case 8: {
-                        if (animated) {
-                            rowA.x = local.a1;
-                            rowA.y = local.a2;
-                            rowA.z = -local.a0;
-                            stock::C3Vector_NormalizeSafe(&(rowA), nullptr);
-                            rowB.x = local.b1;
-                            rowB.y = local.b2;
-                            rowB.z = -local.b0;
-                            stock::C3Vector_NormalizeSafe(&(rowB), nullptr);
-                            rowC.x = local.c1;
-                            rowC.y = local.c2;
-                            rowC.z = -local.c0;
-                            stock::C3Vector_NormalizeSafe(&(rowC), nullptr);
-                        } else {
-                            rowA.x = 0.0f;
-                            rowA.y = 0.0f;
-                            rowA.z = -1.0f;
-                            rowB.x = 1.0f;
-                            rowB.y = 0.0f;
-                            rowB.z = 0.0f;
-                            rowC.x = 0.0f;
-                            rowC.y = 1.0f;
-                            rowC.z = 0.0f;
-                        }
-
-                        break;
-                    }
-
-                    case 16: {
-                        stock::C3Vector_NormalizeSafe(&(rowA), nullptr);
-                        float x = rowA.x;
-                        rowB.x = rowA.y;
-                        rowB.y = -x;
-                        rowB.z = 0.0f;
-                        stock::C3Vector_NormalizeSafe(&(rowB), nullptr);
-                        float cx = rowA.z * rowB.y - rowB.z * rowA.y;
-                        float cy = rowA.x * rowB.z - rowB.x * rowA.z;
-                        rowC.x = cx;
-                        rowC.y = cy;
-                        rowC.z = rowB.x * rowA.y - rowA.x * rowB.y;
-                        break;
-                    }
-
-                    case 32: {
-                        stock::C3Vector_NormalizeSafe(&(rowB), nullptr);
-                        float x = rowB.x;
-                        rowA.x = -rowB.y;
-                        rowA.y = x;
-                        rowA.z = 0.0f;
-                        stock::C3Vector_NormalizeSafe(&(rowA), nullptr);
-                        float cx = rowA.z * rowB.y - rowB.z * rowA.y;
-                        float cy = rowA.x * rowB.z - rowB.x * rowA.z;
-                        rowC.x = cx;
-                        rowC.y = cy;
-                        rowC.z = rowB.x * rowA.y - rowA.x * rowB.y;
-                        break;
-                    }
-
-                    case 64: {
-                        stock::C3Vector_NormalizeSafe(&(rowC), nullptr);
-                        float x = rowC.x;
-                        rowB.x = rowC.y;
-                        rowB.y = -x;
-                        rowB.z = 0.0f;
-                        stock::C3Vector_NormalizeSafe(&(rowB), nullptr);
-                        float ax = rowC.y * rowB.z - rowC.z * rowB.y;
-                        float ay = rowB.x * rowC.z - rowB.z * rowC.x;
-                        rowA.x = ax;
-                        rowA.y = ay;
-                        rowA.z = rowB.y * rowC.x - rowB.x * rowC.y;
-                        break;
-                    }
-                }
-
-                stock::C44Matrix_Scale(&(boneMatrix), nullptr, scale);
-                float y = boneMatrix.c1 * p.z + boneMatrix.b1 * p.y + boneMatrix.a1 * p.x;
-                float z = boneMatrix.c2 * p.z + boneMatrix.b2 * p.y + boneMatrix.a2 * p.x;
-                boneMatrix.d0 = pivot.x - (boneMatrix.a0 * p.x + boneMatrix.c0 * p.z + p.y * boneMatrix.b0);
-                boneMatrix.d1 = pivot.y - y;
-                boneMatrix.d2 = pivot.z - z;
-                boneMatrix.a3 = 0.0f;
-                boneMatrix.b3 = 0.0f;
-                boneMatrix.c3 = 0.0f;
-                boneMatrix.d3 = 1.0f;
+            else
+            {
+                const M2ModelBoneSeq& from = parent ? parent->m_secondarySequence : i ? first.m_secondarySequence : bone.m_sequence;
+                secondary.m_currentTime = from.m_currentTime;
+                secondary.m_animIndex = from.m_animIndex;
             }
         }
+
+        /// Bone i's blend factor, its sequences done.
+        float BlendFactor(const CM2Model* model, uint32_t i, const M2ModelBone& bone, const M2ModelBone* parent, uint32_t now)
+        {
+            const M2ModelBoneSeq& primary = bone.m_sequence;
+            const M2ModelBoneSeq& secondary = bone.m_secondarySequence;
+            if (primary.m_sequenceIndex == kNone && secondary.m_sequenceIndex == kNone)
+                return parent ? parent->m_blendFactor : i ? model->m_bones[0].m_blendFactor : 0.0f;
+            const int32_t left = static_cast<int32_t>(bone.m_blendEndTime - now);
+            if (left <= 0 || (primary.m_currentTime == secondary.m_currentTime && primary.m_animIndex == secondary.m_animIndex))
+                return 0.0f;
+            const double t = static_cast<double>(left) * static_cast<double>(bone.m_invBlendDuration);
+            const double w = bone.m_blendWeightMax;
+            // Before the blend: w x 0 (-0 for a negative weight, NaN for an infinite one); past its end: w; within it,
+            // and for a t that is not a number (which the client sends down the curve): (3 - 2t) t t w.
+            double factor;
+            if (t < 0.0)
+                factor = w * 0.0;
+            else if (t > 1.0)
+                factor = w;
+            else
+                factor = (3.0 - (t + t)) * t * t * w;
+            return static_cast<float>(factor);
+        }
+
+        // ---- matrices ----
+
+        /// The fields of a matrix's axes a, b and c.
+        struct AxisFields
+        {
+            float C44Matrix::*x;
+            float C44Matrix::*y;
+            float C44Matrix::*z;
+        };
+        constexpr AxisFields kAxes[3] = {
+            {&C44Matrix::a0, &C44Matrix::a1, &C44Matrix::a2},
+            {&C44Matrix::b0, &C44Matrix::b1, &C44Matrix::b2},
+            {&C44Matrix::c0, &C44Matrix::c1, &C44Matrix::c2},
+        };
+
+        C3Vector AxisOf(const C44Matrix& m, int k) { return {m.*kAxes[k].x, m.*kAxes[k].y, m.*kAxes[k].z}; }
+        void SetAxis(C44Matrix& m, int k, const C3Vector& v)
+        {
+            m.*kAxes[k].x = v.x;
+            m.*kAxes[k].y = v.y;
+            m.*kAxes[k].z = v.z;
+        }
+
+        /// (first^2 + second^2) + third^2, in double.
+        double Squares(float first, float second, float third)
+        {
+            const double f = first, s = second, t = third;
+            return (f * f + s * s) + t * t;
+        }
+        /// An axis's squared length in its own order: (x^2 + y^2) + z^2.
+        double SquaredLength(const C3Vector& v) { return Squares(v.x, v.y, v.z); }
+
+        /// u x v, each component computed in double and rounded once.
+        C3Vector Cross(const C3Vector& u, const C3Vector& v)
+        {
+            const double ux = u.x, uy = u.y, uz = u.z, vx = v.x, vy = v.y, vz = v.z;
+            return {static_cast<float>(uy * vz - uz * vy), static_cast<float>(uz * vx - ux * vz), static_cast<float>(ux * vy - uy * vx)};
+        }
+
+        /// Bone matrix `index` of the model, its address formed only (an index past the array reads past it).
+        C44Matrix* MatrixAt(const CM2Model* model, uint32_t index)
+        {
+            return reinterpret_cast<C44Matrix*>(reinterpret_cast<uintptr_t>(model->m_boneMatrices) + sizeof(C44Matrix) * index);
+        }
+
+        /// A copy of the parent's matrix without its translation, scale or rotation (`flags`), those of the model-view
+        /// matrix `view` taken instead; the bone's pivot kept where the parent placed it unless the translation is dropped.
+        void DropParentParts(C44Matrix& c, const C44Matrix& view, const C3Vector& p, uint32_t flags)
+        {
+            const C3Vector q = Transform(p, c);
+            switch (flags & kParentAxes)
+            {
+            case kNoParentScale: // each axis its direction, the view's length
+                for (int k = 0; k < 3; ++k)
+                {
+                    C3Vector axis = AxisOf(c, k);
+                    NormalizeSafe(axis);
+                    const double length = std::sqrt(SquaredLength(AxisOf(view, k)));
+                    SetAxis(c, k, {static_cast<float>(axis.x * length), static_cast<float>(axis.y * length), static_cast<float>(axis.z * length)});
+                }
+                break;
+            case kNoParentRotation: // each axis the view's direction, its own length
+                for (int k = 0; k < 3; ++k)
+                {
+                    const C3Vector own = AxisOf(c, k), axis = AxisOf(view, k);
+                    // The copy's squared length summed as the client sums it: a as (x^2 + z^2) + y^2, b and c as
+                    // (z^2 + y^2) + x^2; k kept at full precision up to the products, each rounded once.
+                    const double ownSq = k == 0 ? Squares(own.x, own.z, own.y) : Squares(own.z, own.y, own.x);
+                    const double viewSq = SquaredLength(axis);
+                    const double ratio = !(viewSq > static_cast<double>(kAxisFloor)) ? 1.0 : std::sqrt(ownSq / viewSq);
+                    SetAxis(c, k, {static_cast<float>(axis.x * ratio), static_cast<float>(axis.y * ratio), static_cast<float>(axis.z * ratio)});
+                }
+                break;
+            case kParentAxes: // the view's axes
+                for (int k = 0; k < 3; ++k)
+                    SetAxis(c, k, AxisOf(view, k));
+                break;
+            default:
+                break;
+            }
+            if (flags & kNoParentTranslation)
+            {
+                c.d0 = view.d0;
+                c.d1 = view.d1;
+                c.d2 = view.d2;
+                return;
+            }
+            const double px = p.x, py = p.y, pz = p.z;
+            c.d0 = static_cast<float>(q.x - ((c.a0 * px + c.c0 * pz) + c.b0 * py));
+            c.d1 = static_cast<float>(q.y - ((c.c1 * pz + c.a1 * px) + c.b1 * py));
+            c.d2 = static_cast<float>(q.z - ((c.c2 * pz + c.a2 * px) + c.b2 * py));
+        }
+
+        /// The bone's local transform about its pivot from its tracks; `products` counts a procedural transform.
+        void LocalMatrix(C44Matrix& local, CM2Model* model, const M2CompBone& record, M2ModelBone& bone, uint32_t flags, uint32_t& products)
+        {
+            const uint32_t pass = model->m_uint90;
+            if (!record.m_rotationTrack.m_sequenceTimes.m_count)
+            {
+                std::memset(&local, 0, sizeof local);
+                local.a0 = local.b1 = local.c2 = local.d3 = 1.0f;
+            }
+            else
+            {
+                if (Evaluated(record.m_rotationTrack, pass))
+                    EvaluateTrack(off::M2AnimateTrack_M2CompQuat_C4Quaternion, model, &bone, record.m_rotationTrack, bone.m_rotation,
+                                  C4Quaternion{0.0f, 0.0f, 0.0f, 1.0f});
+                FromQuaternion(local, bone.m_rotation.m_currentValue);
+            }
+            if (record.m_scaleTrack.m_sequenceTimes.m_count)
+            {
+                if (Evaluated(record.m_scaleTrack, pass))
+                    EvaluateTrack(off::M2AnimateTrack_C3Vector_C3Vector, model, &bone, record.m_scaleTrack, bone.m_scale, C3Vector{1.0f, 1.0f, 1.0f});
+                Scale(local, bone.m_scale.m_currentValue);
+            }
+            if ((flags & kProcedural) && bone.m_proceduralTransform)
+            {
+                MultiplyBy(local, *bone.m_proceduralTransform);
+                ++products;
+            }
+            const C3Vector& p = record.m_pivot;
+            if (record.m_translationTrack.m_sequenceTimes.m_count)
+            {
+                if (Evaluated(record.m_translationTrack, pass))
+                    EvaluateTrack(off::M2AnimateTrack_C3Vector_C3Vector, model, &bone, record.m_translationTrack, bone.m_translation,
+                                  C3Vector{0.0f, 0.0f, 0.0f});
+                const C3Vector& t = bone.m_translation.m_currentValue;
+                local.d0 = static_cast<float>(local.d0 + (static_cast<double>(p.x) + t.x));
+                local.d1 = static_cast<float>(local.d1 + (static_cast<double>(p.y) + t.y));
+                local.d2 = static_cast<float>(local.d2 + (static_cast<double>(p.z) + t.z));
+            }
+            else
+            {
+                local.d0 = local.d0 + p.x;
+                local.d1 = local.d1 + p.y;
+                local.d2 = local.d2 + p.z;
+            }
+            Translate(local, C3Vector{-p.x, -p.y, -p.z});
+        }
+
+        /// A billboard bone's matrix turned in place: its axes chosen by its kind, its lengths and pivot kept.
+        void Billboard(C44Matrix& m, const C3Vector& p, uint32_t flags, const C44Matrix* local)
+        {
+            const C3Vector lengths = {static_cast<float>(std::sqrt(Squares(m.a2, m.a1, m.a0))),
+                                      static_cast<float>(std::sqrt(Squares(m.b0, m.b1, m.b2))),
+                                      static_cast<float>(std::sqrt(Squares(m.c0, m.c1, m.c2)))};
+            const C3Vector q = Transform(p, m);
+            switch (flags & kBillboards)
+            {
+            case kSpherical:
+                if (local)
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        const C3Vector own = AxisOf(*local, k);
+                        C3Vector axis = {own.y, own.z, -own.x};
+                        NormalizeSafe(axis);
+                        SetAxis(m, k, axis);
+                    }
+                else
+                {
+                    SetAxis(m, 0, {0.0f, 0.0f, -1.0f});
+                    SetAxis(m, 1, {1.0f, 0.0f, 0.0f});
+                    SetAxis(m, 2, {0.0f, 1.0f, 0.0f});
+                }
+                break;
+            case kAboutX:
+            {
+                C3Vector a = AxisOf(m, 0);
+                NormalizeSafe(a);
+                C3Vector b = {a.y, -a.x, 0.0f};
+                NormalizeSafe(b);
+                SetAxis(m, 0, a);
+                SetAxis(m, 1, b);
+                SetAxis(m, 2, Cross(b, a));
+                break;
+            }
+            case kAboutY:
+            {
+                C3Vector b = AxisOf(m, 1);
+                NormalizeSafe(b);
+                C3Vector a = {-b.y, b.x, 0.0f};
+                NormalizeSafe(a);
+                SetAxis(m, 0, a);
+                SetAxis(m, 1, b);
+                SetAxis(m, 2, Cross(b, a));
+                break;
+            }
+            case kAboutZ:
+            {
+                C3Vector c = AxisOf(m, 2);
+                NormalizeSafe(c);
+                C3Vector b = {c.y, -c.x, 0.0f};
+                NormalizeSafe(b);
+                SetAxis(m, 0, Cross(c, b));
+                SetAxis(m, 1, b);
+                SetAxis(m, 2, c);
+                break;
+            }
+            default: // several kinds at once: the axes kept (scaled again below)
+                break;
+            }
+            Scale(m, lengths);
+            const double px = p.x, py = p.y, pz = p.z;
+            m.d0 = static_cast<float>(q.x - ((m.b0 * py + m.c0 * pz) + m.a0 * px));
+            m.d1 = static_cast<float>(q.y - ((m.a1 * px + m.b1 * py) + m.c1 * pz));
+            m.d2 = static_cast<float>(q.z - ((m.a2 * px + m.b2 * py) + m.c2 * pz));
+            m.a3 = m.b3 = m.c3 = 0.0f;
+            m.d3 = 1.0f;
+        }
+
+        /// Bone i's matrix (and billboard) from its parent's; `products` counts a procedural transform.
+        void BoneMatrix(CM2Model* model, uint32_t i, const M2CompBone& record, M2ModelBone& bone, uint32_t& products)
+        {
+            const uint32_t flags = record.m_flags | bone.m_flags;
+            const C44Matrix* parent = &model->m_matrixF4;
+            C44Matrix dropped;
+            if (record.m_parentIndex != kNone)
+            {
+                parent = MatrixAt(model, record.m_parentIndex);
+                if (flags & kParentParts)
+                {
+                    std::memcpy(&dropped, parent, sizeof dropped);
+                    DropParentParts(dropped, model->m_matrixF4, record.m_pivot, flags);
+                    parent = &dropped;
+                }
+            }
+
+            C44Matrix& out = model->m_boneMatrices[i];
+            C44Matrix local;
+            const bool animated = (flags & (kTransformed | kProcedural)) != 0;
+            if (animated)
+            {
+                LocalMatrix(local, model, record, bone, flags, products);
+                C44Matrix product; // the parent may be this very bone's matrix
+                Multiply(product, local, *parent);
+                out = product;
+            }
+            else
+                std::memmove(&out, parent, sizeof out);
+
+            if (flags & kBillboards)
+                Billboard(out, record.m_pivot, flags, animated ? &local : nullptr);
+        }
+    }
+
+    BonePass AnimateBones(CM2Model* model, M2Data* data, uint32_t freeze)
+    {
+        BonePass pass;
+        const uint32_t count = data->m_bones.m_count;
+        const uint32_t now = model->m_scene->m_time;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const M2CompBone& record = RecordAt<const M2CompBone>(data->m_bones, i);
+            M2ModelBone& bone = model->m_bones[i];
+            const M2ModelBone* parent = record.m_parentIndex < count ? &model->m_bones[record.m_parentIndex] : nullptr;
+            pass.physicsBone = pass.physicsBone || (record.m_flags & kPhysics) != 0;
+            Sequences(model, data, i, bone, parent, now, freeze);
+            bone.m_blendFactor = BlendFactor(model, i, bone, parent, now);
+            BoneMatrix(model, i, record, bone, pass.products);
+        }
+        return pass;
     }
 }

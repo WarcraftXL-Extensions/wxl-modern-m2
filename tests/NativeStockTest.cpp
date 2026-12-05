@@ -6,6 +6,7 @@
 // relocate only pointer fields, keep their memory budget, and set up their skins.
 
 #include "StockImage.hpp"
+#include "Check.hpp"
 #include "client/Types.hpp"
 
 #include "bind/FileNames.hpp"
@@ -17,9 +18,13 @@
 #include "native/Natives.hpp"
 #include "format/Records.hpp"
 #include "bind/Records.hpp"
+#include "character/items/ItemCollections.hpp"
 #include "character/looks/CharacterGeosets.hpp"
+#include "character/looks/SkinnedModels.hpp"
 #include "character/sheet/SheetCompose.hpp"
 #include "character/sheet/SkinSheet.hpp"
+#include "character/sheet/SpawnFade.hpp"
+#include "diagnostics/RibbonTrace.hpp"
 #include "native/Skeletons.hpp"
 #include "physics/Physics.hpp"
 #include "bind/Newer.hpp"
@@ -27,6 +32,7 @@
 #include "lod/Config.hpp"
 #include "lod/LodSettings.hpp"
 #include "render/InstanceLights.hpp"
+#include "render/LightAttenuation.hpp"
 #include "render/Programs.hpp"
 #include "SplitCheck.hpp"
 #include "wxl/abi/Fdid.h"
@@ -35,6 +41,7 @@
 #include "wxl/offsets/CCharacterComponent.hpp"
 #include "wxl/offsets/CGxDevice.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
+#include "wxl/offsets/CM2Light.hpp"
 #include "wxl/offsets/CM2Model.hpp"
 #include "wxl/offsets/CM2Scene.hpp"
 #include "wxl/offsets/CM2Shared.hpp"
@@ -60,11 +67,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <float.h>
+#include <limits>
 #include <map>
 #include <set>
 #include <memory>
 #include <new>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -89,6 +99,10 @@ namespace
 #include "NativeStockParticles.inl"
 #include "NativeStockParticleReplace.inl"
 #include "NativeStockParticleAnimate.inl"
+#include "NativeStockAnimateMT.inl"
+#include "NativeStockAnimateMTCases.inl"
+#include "NativeStockNewerCameras.inl"
+#include "NativeStockAnimateST.inl"
 #include "NativeStockBoneSequence.inl"
 #include "NativeStockLoad.inl"
 #include "NativeStockBatchReaders.inl"
@@ -137,6 +151,9 @@ int main(int argc, char** argv)
     FileNames();
     MadeUpModels(cache);
     ParticleReaders();
+    ModelAnimateTests();
+    NewerCameraTests();
+    ModelAnimateSTTests();
     LoadEdges(cache);
     SkinProfiles(cache);
     ClientSequenceKeys(cache);

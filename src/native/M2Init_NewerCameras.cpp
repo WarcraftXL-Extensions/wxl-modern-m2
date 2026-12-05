@@ -1,302 +1,154 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// M2Init<M2Camera> for newer cameras: 0x74 records and their tracks.
+// M2Init_NewerCameras: the camera records of a newer MD20 block (0x74 bytes each, format::kCameraStride), whose four
+// tracks are positions (0x0C), target (0x2C), roll (0x4C) and field of view (0x60, format::kCameraFovTrack).
+//
+// In a model's full parse (s_sequenceIndex 0xFFFFFFFF) the array is first checked to lie within the block, counted in
+// whole records so that no sum or product can wrap, and its offset made a pointer (0 when empty). Then, record after
+// record and in each the tracks in that order, every track's arrays are made pointers, the first failure ending the
+// read (what was made a pointer before stays so):
+// - a track of the model's sequences (loop index 0xFFFF) is relocated here: its outer times and keys arrays always,
+//   then, for each j below its count of times arrays, inner times array j and inner keys array j when the model's
+//   sequence j has its keys in the file (flag 0x20), every times array before the keys; a j past the block's sequences
+//   has no flags (left as an offset), and a track without keys arrays has no inner keys array written;
+// - a track of a global sequence goes to the client's readers of arrays of arrays (times, then spline keys).
+// While a streamed sequence k is parsed, the camera array is neither checked nor written: each track's inner times and
+// keys arrays k (when it has them) are pointed into that sequence's data (s_sequenceData), and no reader is called.
+// Nothing else is written: not the records' other bytes, not the header.
 
-
-#include "format/Newer.hpp"
-#include "client/Types.hpp"
 #include "native/Natives.hpp"
 
-#include <new>
-#include <typeinfo>
+#include "client/Types.hpp"
+#include "format/Newer.hpp"
+
 #include "wxl/offsets/free/M.hpp"
 #include "wxl/offsets/free/S.hpp"
 
+#include <cstdint>
+
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::client;
-
     namespace
     {
-        namespace stock
+        using namespace client;
+        namespace off = ::wxl::offsets;
+
+        constexpr uint32_t kFullParse = 0xFFFFFFFF; ///< s_sequenceIndex outside a streamed sequence's parse
+        constexpr uint16_t kModelLoop = 0xFFFF;     ///< a track's loop index when it follows the model's sequences
+        constexpr uint32_t kKeysInFile = 0x20;      ///< M2Sequence::m_flags: the sequence's keys lie in the model's file
+
+        /// One of the client's array readers: the block, its size, its header and the array; non-zero once read.
+        using ReaderFn = int32_t(__cdecl*)(uint8_t* base, uint32_t size, const M2Data& data, void* array);
+
+        uint32_t AddressOf(const void* p) { return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p)); }
+
+        /// An array's offset made an address on `base` (0 for an empty array); its count kept.
+        template <class Array>
+        void Relocate(Array& array, uint32_t base)
         {
-            inline const auto M2Init_00836AD0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Array_unsignedint &)>(::wxl::offsets::M2Init_836AD0);
-            inline const auto M2Init_00837130 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Array_M2SplineKey_C3Vector &)>(::wxl::offsets::M2Init_837130);
-            inline auto& s_sequenceIndex = *reinterpret_cast<uint32_t*>(::wxl::offsets::s_sequenceIndex);
-            inline auto& s_sequenceData = *reinterpret_cast<uint8_t **>(::wxl::offsets::s_sequenceData);
-            inline const auto M2Init_008371C0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Array_M2SplineKey_float &)>(::wxl::offsets::M2Init_8371C0);
+            array.m_offset = array.m_count ? base + array.m_offset : 0;
         }
-    }
 
-    // M2Array<M2Camera>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Camera_Set(M2Array_M2Camera* self, const M2Camera * data)
-    {
-        using T [[maybe_unused]] = M2Camera;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
+        /// Inner array j of an array of arrays whose offset is already an address (counted from it, unchecked).
+        template <class Outer>
+        M2Array_unsignedint& InnerAt(const Outer& outer, uint32_t j)
+        {
+            return *reinterpret_cast<M2Array_unsignedint*>(static_cast<uintptr_t>(outer.m_offset) + sizeof(M2Array_unsignedint) * j);
+        }
 
-    // M2Array<M2Camera>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Camera_Relocate(M2Array_M2Camera* self, const void * base)
-    {
-        using T [[maybe_unused]] = M2Camera;
-        M2Array_M2Camera_Set(self, self->m_count ? reinterpret_cast<const T*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
+        /// The flags of the block's sequence j (its array already an address); none past the block's sequences.
+        uint32_t SequenceFlags(const M2Data& data, uint32_t j)
+        {
+            if (j >= data.m_sequences.m_count)
+                return 0;
+            return reinterpret_cast<const M2Sequence*>(static_cast<uintptr_t>(data.m_sequences.m_offset) + sizeof(M2Sequence) * j)->m_flags;
+        }
 
-    // M2Array<M2Array<unsigned int>>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Set(M2Array_M2Array_unsignedint* self, const M2Array_unsignedint * data)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
+        /// A camera record's track at `at` bytes from the record's start.
+        template <class Track>
+        Track& TrackAt(uint8_t* record, uint32_t at)
+        {
+            return *reinterpret_cast<Track*>(record + at);
+        }
 
-    // M2Array<M2Array<unsigned int>>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Relocate(M2Array_M2Array_unsignedint* self, const void * base)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        M2Array_M2Array_Set(self, self->m_count ? reinterpret_cast<const M2Array_unsignedint*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
+        /// Whether `count` records of `stride` bytes fit in the block from `offset` on (no sum or product can wrap).
+        bool Fits(uint32_t offset, uint32_t count, uint32_t stride, uint32_t size)
+        {
+            return offset <= size && static_cast<uint64_t>(count) * stride <= size - offset;
+        }
 
-    // M2Array<unsigned int>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_unsigned_int_Set(M2Array_unsignedint* self, const unsigned int * data)
-    {
-        using T [[maybe_unused]] = unsigned int;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
+        /// What every track of one call shares.
+        struct Parse
+        {
+            uint8_t* base;
+            uint32_t size;
+            const M2Data& data;
+            uint32_t sequence;     ///< s_sequenceIndex
+            uint32_t sequenceData; ///< s_sequenceData's address, while a streamed sequence is parsed
 
-    // M2Array<unsigned int>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_unsigned_int_Relocate(M2Array_unsignedint* self, const void * base)
-    {
-        using T [[maybe_unused]] = unsigned int;
-        M2Array_unsigned_int_Set(self, self->m_count ? reinterpret_cast<const T*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
+            bool Read(uintptr_t reader, void* array) const { return reinterpret_cast<ReaderFn>(reader)(base, size, data, array) != 0; }
 
-    // M2Array<M2Array<M2SplineKey<C3Vector>>>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Set(M2Array_M2Array_M2SplineKey_C3Vector* self, const M2Array_M2SplineKey_C3Vector * data)
-    {
-        using T [[maybe_unused]] = M2Array_M2SplineKey_C3Vector;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<M2Array<M2SplineKey<C3Vector>>>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Relocate(M2Array_M2Array_M2SplineKey_C3Vector* self, const void * base)
-    {
-        using T [[maybe_unused]] = M2Array_M2SplineKey_C3Vector;
-        M2Array_M2Array_Set(self, self->m_count ? reinterpret_cast<const M2Array_M2SplineKey_C3Vector*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<M2SplineKey<C3Vector>>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2SplineKey_Set(M2Array_M2SplineKey_C3Vector* self, const M2SplineKey_C3Vector * data)
-    {
-        using T [[maybe_unused]] = M2SplineKey_C3Vector;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<M2SplineKey<C3Vector>>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2SplineKey_Relocate(M2Array_M2SplineKey_C3Vector* self, const void * base)
-    {
-        using T [[maybe_unused]] = M2SplineKey_C3Vector;
-        M2Array_M2SplineKey_Set(self, self->m_count ? reinterpret_cast<const M2SplineKey_C3Vector*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<M2Sequence>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Sequence * __cdecl M2Array_M2Sequence_Data(M2Array_M2Sequence* self)
-    {
-        using T [[maybe_unused]] = M2Sequence;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Sequence>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Sequence & __cdecl M2Array_M2Sequence_operator(M2Array_M2Sequence* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Sequence;
-        return M2Array_M2Sequence_Data(const_cast<M2Array_M2Sequence*>(self))[index];
-    }
-
-    // M2Array<M2Array<unsigned int>>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Array_unsignedint * __cdecl M2Array_M2Array_Data(M2Array_M2Array_unsignedint* self)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Array<unsigned int>>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Array_unsignedint & __cdecl M2Array_M2Array_operator(M2Array_M2Array_unsignedint* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        return M2Array_M2Array_Data(const_cast<M2Array_M2Array_unsignedint*>(self))[index];
-    }
-
-    // M2Array<M2Array<M2SplineKey<C3Vector>>>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Array_M2SplineKey_C3Vector * __cdecl M2Array_M2Array_Data(M2Array_M2Array_M2SplineKey_C3Vector* self)
-    {
-        using T [[maybe_unused]] = M2Array_M2SplineKey_C3Vector;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Array<M2SplineKey<C3Vector>>>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Array_M2SplineKey_C3Vector & __cdecl M2Array_M2Array_operator(M2Array_M2Array_M2SplineKey_C3Vector* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Array_M2SplineKey_C3Vector;
-        return M2Array_M2Array_Data(const_cast<M2Array_M2Array_M2SplineKey_C3Vector*>(self))[index];
-    }
-
-    // M2Init, inlined in Wow.exe: a function of its own here.
-    static int32_t __cdecl M2Init(uint8_t * base, uint32_t size, const M2Data & data, M2Track_M2SplineKey_C3Vector & track)
-    {
-        if (stock::s_sequenceIndex == 0xFFFFFFFF) {
-            if (track.m_loopIndex == 0xFFFF) {
-                M2Array_M2Array_Relocate(&(track.m_sequenceTimes), base);
-
-                for (uint32_t i = 0; i < track.m_sequenceTimes.m_count; i++) {
-                    if (M2Array_M2Sequence_operator(const_cast<M2Array_M2Sequence*>(&(data.m_sequences)), i).m_flags & 0x20) {
-                        M2Array_unsigned_int_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceTimes), i)), base);
-                    }
+            /// One track: times, then keys (`keysReader` reads a global sequence's keys in a full parse).
+            template <class Track>
+            bool Animated(Track& track, uintptr_t keysReader) const
+            {
+                if (sequence != kFullParse)
+                {
+                    if (sequence < track.m_sequenceTimes.m_count)
+                        Relocate(InnerAt(track.m_sequenceTimes, sequence), sequenceData);
+                    if (sequence < track.m_sequenceKeys.m_count)
+                        Relocate(InnerAt(track.m_sequenceKeys, sequence), sequenceData);
+                    return true;
                 }
-            } else if (!stock::M2Init_00836AD0(base, size, data, track.m_sequenceTimes)) {
+                if (track.m_loopIndex != kModelLoop)
+                    return Read(off::M2Init_836AD0, &track.m_sequenceTimes) && Read(keysReader, &track.m_sequenceKeys);
+                const uint32_t at = AddressOf(base);
+                const uint32_t sequences = track.m_sequenceTimes.m_count; // the bound of both the times and the keys
+                Relocate(track.m_sequenceTimes, at);
+                Relocate(track.m_sequenceKeys, at);
+                for (uint32_t j = 0; j < sequences; ++j)
+                    if (SequenceFlags(data, j) & kKeysInFile)
+                        Relocate(InnerAt(track.m_sequenceTimes, j), at);
+                // Past the count of keys arrays the inner arrays are rewritten all the same (no bound but the times'),
+                // unless there are none: an empty keys array has no address to count from.
+                if (track.m_sequenceKeys.m_count)
+                    for (uint32_t j = 0; j < sequences; ++j)
+                        if (SequenceFlags(data, j) & kKeysInFile)
+                            Relocate(InnerAt(track.m_sequenceKeys, j), at);
+                return true;
+            }
+
+            /// Every track of one record, in field order; false at the first failure.
+            bool Record(uint8_t* record) const
+            {
+                using Vectors = M2Track_M2SplineKey_C3Vector;
+                using Floats = M2Track_M2SplineKey_float;
+                return Animated(TrackAt<Vectors>(record, format::kCameraTracks[0]), off::M2Init_837130) &&
+                       Animated(TrackAt<Vectors>(record, format::kCameraTracks[1]), off::M2Init_837130) &&
+                       Animated(TrackAt<Floats>(record, format::kCameraTracks[2]), off::M2Init_8371C0) &&
+                       Animated(TrackAt<Floats>(record, format::kCameraFovTrack), off::M2Init_8371C0);
+            }
+        };
+    }
+
+    int32_t __cdecl M2Init_NewerCameras(uint8_t* base, uint32_t size, const M2Data& data, M2Array_M2Camera& array)
+    {
+        const uint32_t sequence = *reinterpret_cast<const uint32_t*>(off::s_sequenceIndex);
+        const uint32_t sequenceData =
+            sequence == kFullParse ? 0 : AddressOf(*reinterpret_cast<uint8_t* const*>(off::s_sequenceData));
+        if (sequence == kFullParse)
+        {
+            if (!Fits(array.m_offset, array.m_count, format::kCameraStride, size))
                 return 0;
-            }
-
-            if (track.m_loopIndex == 0xFFFF) {
-                M2Array_M2Array_Relocate(&(track.m_sequenceKeys), base);
-
-                for (uint32_t i = 0; i < track.m_sequenceTimes.m_count; i++) {
-                    if (M2Array_M2Sequence_operator(const_cast<M2Array_M2Sequence*>(&(data.m_sequences)), i).m_flags & 0x20) {
-                        M2Array_M2SplineKey_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceKeys), i)), base);
-                    }
-                }
-            } else if (!stock::M2Init_00837130(base, size, data, track.m_sequenceKeys)) {
-                return 0;
-            }
-        } else {
-            if (stock::s_sequenceIndex < track.m_sequenceTimes.m_count) {
-                M2Array_unsigned_int_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceTimes), stock::s_sequenceIndex)), stock::s_sequenceData);
-            }
-
-            if (stock::s_sequenceIndex < track.m_sequenceKeys.m_count) {
-                M2Array_M2SplineKey_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceKeys), stock::s_sequenceIndex)), stock::s_sequenceData);
-            }
+            Relocate(array, AddressOf(base));
         }
-
-        return 1;
-    }
-
-    // M2Array<M2Array<M2SplineKey<float>>>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Set(M2Array_M2Array_M2SplineKey_float* self, const M2Array_M2SplineKey_float * data)
-    {
-        using T [[maybe_unused]] = M2Array_M2SplineKey_float;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<M2Array<M2SplineKey<float>>>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Relocate(M2Array_M2Array_M2SplineKey_float* self, const void * base)
-    {
-        using T [[maybe_unused]] = M2Array_M2SplineKey_float;
-        M2Array_M2Array_Set(self, self->m_count ? reinterpret_cast<const M2Array_M2SplineKey_float*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<M2SplineKey<float>>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2SplineKey_Set(M2Array_M2SplineKey_float* self, const M2SplineKey_float * data)
-    {
-        using T [[maybe_unused]] = M2SplineKey_float;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<M2SplineKey<float>>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2SplineKey_Relocate(M2Array_M2SplineKey_float* self, const void * base)
-    {
-        using T [[maybe_unused]] = M2SplineKey_float;
-        M2Array_M2SplineKey_Set(self, self->m_count ? reinterpret_cast<const M2SplineKey_float*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<M2Array<M2SplineKey<float>>>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Array_M2SplineKey_float * __cdecl M2Array_M2Array_Data(M2Array_M2Array_M2SplineKey_float* self)
-    {
-        using T [[maybe_unused]] = M2Array_M2SplineKey_float;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Array<M2SplineKey<float>>>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Array_M2SplineKey_float & __cdecl M2Array_M2Array_operator(M2Array_M2Array_M2SplineKey_float* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Array_M2SplineKey_float;
-        return M2Array_M2Array_Data(const_cast<M2Array_M2Array_M2SplineKey_float*>(self))[index];
-    }
-
-    // M2Init, inlined in Wow.exe: a function of its own here.
-    static int32_t __cdecl M2Init(uint8_t * base, uint32_t size, const M2Data & data, M2Track_M2SplineKey_float & track)
-    {
-        if (stock::s_sequenceIndex == 0xFFFFFFFF) {
-            if (track.m_loopIndex == 0xFFFF) {
-                M2Array_M2Array_Relocate(&(track.m_sequenceTimes), base);
-
-                for (uint32_t i = 0; i < track.m_sequenceTimes.m_count; i++) {
-                    if (M2Array_M2Sequence_operator(const_cast<M2Array_M2Sequence*>(&(data.m_sequences)), i).m_flags & 0x20) {
-                        M2Array_unsigned_int_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceTimes), i)), base);
-                    }
-                }
-            } else if (!stock::M2Init_00836AD0(base, size, data, track.m_sequenceTimes)) {
+        const Parse parse{base, size, data, sequence, sequenceData};
+        for (uint32_t i = 0; i < array.m_count; ++i)
+        {
+            uint8_t* record = reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(array.m_offset) +
+                                                         static_cast<uintptr_t>(format::kCameraStride) * i);
+            if (!parse.Record(record))
                 return 0;
-            }
-
-            if (track.m_loopIndex == 0xFFFF) {
-                M2Array_M2Array_Relocate(&(track.m_sequenceKeys), base);
-
-                for (uint32_t i = 0; i < track.m_sequenceTimes.m_count; i++) {
-                    if (M2Array_M2Sequence_operator(const_cast<M2Array_M2Sequence*>(&(data.m_sequences)), i).m_flags & 0x20) {
-                        M2Array_M2SplineKey_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceKeys), i)), base);
-                    }
-                }
-            } else if (!stock::M2Init_008371C0(base, size, data, track.m_sequenceKeys)) {
-                return 0;
-            }
-        } else {
-            if (stock::s_sequenceIndex < track.m_sequenceTimes.m_count) {
-                M2Array_unsigned_int_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceTimes), stock::s_sequenceIndex)), stock::s_sequenceData);
-            }
-
-            if (stock::s_sequenceIndex < track.m_sequenceKeys.m_count) {
-                M2Array_M2SplineKey_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceKeys), stock::s_sequenceIndex)), stock::s_sequenceData);
-            }
         }
-
-        return 1;
-    }
-
-    // M2Array<M2Camera>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Camera * __cdecl M2Array_M2Camera_Data(M2Array_M2Camera* self)
-    {
-        using T [[maybe_unused]] = M2Camera;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Camera>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Camera & __cdecl M2Array_M2Camera_operator(M2Array_M2Camera* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Camera;
-        return M2Array_M2Camera_Data(const_cast<M2Array_M2Camera*>(self))[index];
-    }
-
-    // M2Init<M2Camera>, Wow.exe 0x00839EF0 (cdecl).
-    int32_t __cdecl M2Init_NewerCameras(uint8_t * base, uint32_t size, const M2Data & data, M2Array_M2Camera & array)
-    {
-        if (stock::s_sequenceIndex == 0xFFFFFFFF) {
-            if (array.m_offset > size || (size - array.m_offset) / format::kCameraStride < array.m_count) {
-                return 0;
-            }
-
-            M2Array_M2Camera_Relocate(&(array), base);
-        }
-
-        for (uint32_t i = 0; i < array.m_count; i++) {
-            uint8_t* camera = reinterpret_cast<uint8_t*>(M2Array_M2Camera_Data(&(array))) + format::kCameraStride * i;
-            auto track = [&](uint32_t at) -> M2Track_M2SplineKey_C3Vector& { return *reinterpret_cast<M2Track_M2SplineKey_C3Vector*>(camera + at); };
-            auto scalar = [&](uint32_t at) -> M2Track_M2SplineKey_float& { return *reinterpret_cast<M2Track_M2SplineKey_float*>(camera + at); };
-
-            if (!M2Init(base, size, data, track(format::kCameraTracks[0])) || !M2Init(base, size, data, track(format::kCameraTracks[1])) ||
-                !M2Init(base, size, data, scalar(format::kCameraTracks[2])) || !M2Init(base, size, data, scalar(format::kCameraFovTrack))) {
-                return 0;
-            }
-        }
-
         return 1;
     }
 }

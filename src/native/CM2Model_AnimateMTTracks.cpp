@@ -1,194 +1,171 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Model::AnimateMT: the colour, texture weight, light, camera and ribbon tracks.
+// The track pass of CM2Model_AnimateMT, once the bones are animated: which of a model's colour, texture weight, light,
+// camera and ribbon tracks the client's evaluators animate this frame, with which bone and default value, in record
+// order; its texture transforms (the client's own pass); and its lights' colours, each the light's animated colour
+// times its intensity and the model's effective alpha.
+//
+// A track is animated when it has more than one sequence, or one whose keys outnumber the model's first-pass mark
+// (m_uint90). Once the model has been animated whole, a light disabled or invisible is left as it is.
+//
+// Beside that, a newer model's cameras are read from their own layout (bind::CameraAt), and a newer model's point
+// lights reach as far as their attenuation tracks say (render::FileAttenuation, NewerLightAttenuation).
 
 #include "native/CM2Model_AnimateMT.hpp"
+
 #include "bind/Newer.hpp"
-#include "format/Newer.hpp"
 #include "bind/Records.hpp"
+#include "format/Newer.hpp"
 #include "render/LightAttenuation.hpp"
+
+#include <cstdint>
 
 namespace wxl_modern_m2::native::detail::model_animate
 {
-    void AnimateTracks(CM2Model* self, M2Data* data)
+    namespace
     {
-        for (uint32_t i = 0; i < data->m_colors.m_count; i++) {
-            M2Color* colorData = &M2Array_M2Color_operator(&(data->m_colors), i);
-            M2ModelColor* color = &self->m_colors[i];
-            uint32_t count = colorData->m_color.m_sequenceTimes.m_count;
+        using namespace client;
+        namespace off = ::wxl::offsets;
 
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(colorData->m_color.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                C3Vector zero = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, 0.0f, 0.0f, 0.0f); return wxl_t; }();
-                stock::M2AnimateTrack_0082B0A0(self, self->m_bones, colorData->m_color, color->m_colorTrack, zero);
-            }
+        constexpr C3Vector kBlack = {0.0f, 0.0f, 0.0f};
+        constexpr float kWhole = 1.0f;
+        constexpr float kNothing = 0.0f;
+        constexpr uint8_t kShown = 1;
+        constexpr uint16_t kFirstSlot = 0;
+        constexpr uint16_t kPointLight = 1; ///< M2Light::m_type
 
-            count = colorData->m_alpha.m_sequenceTimes.m_count;
+        void Vector(CM2Model* model, M2ModelBone* bone, const M2Track_C3Vector& track, M2ModelTrack_C3Vector& state, C3Vector fallback)
+        {
+            if (Evaluated(track, model->m_uint90))
+                EvaluateTrack(off::M2AnimateTrack_C3Vector_C3Vector, model, bone, track, state, fallback);
+        }
+        void Fixed16(CM2Model* model, M2ModelBone* bone, const M2Track_fixed16& track, M2ModelTrack_float& state, float fallback)
+        {
+            if (Evaluated(track, model->m_uint90))
+                EvaluateTrack(off::M2AnimateTrack_fixed16_float, model, bone, track, state, fallback);
+        }
+        void Float(CM2Model* model, M2ModelBone* bone, const M2Track_float& track, M2ModelTrack_float& state, float fallback)
+        {
+            if (Evaluated(track, model->m_uint90))
+                EvaluateTrack(off::M2AnimateTrack_float_float, model, bone, track, state, fallback);
+        }
+        void Byte(CM2Model* model, M2ModelBone* bone, const M2Track_unsignedchar& track, M2ModelTrack_unsignedchar& state, uint8_t fallback)
+        {
+            EvaluateTrack(off::M2AnimateTrack_uint8_t_uint8_t, model, bone, track, state, fallback);
+        }
 
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(colorData->m_alpha.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float one = 1.0f;
-                stock::M2AnimateTrack_0082AF40(self, self->m_bones, colorData->m_alpha, color->m_alphaTrack, one);
+        void Colors(CM2Model* model, const M2Data* data)
+        {
+            M2ModelBone* bone = model->m_bones;
+            for (uint32_t i = 0; i < data->m_colors.m_count; ++i)
+            {
+                const M2Color& record = RecordAt<const M2Color>(data->m_colors, i);
+                M2ModelColor& state = model->m_colors[i];
+                Vector(model, bone, record.m_color, state.m_colorTrack, kBlack);
+                Fixed16(model, bone, record.m_alpha, state.m_alphaTrack, kWhole);
             }
         }
 
-        for (uint32_t i = 0; i < data->m_textureWeights.m_count; i++) {
-            M2TextureWeight* weight = &M2Array_M2TextureWeight_operator(&(data->m_textureWeights), i);
-            uint32_t count = weight->m_weight.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(weight->m_weight.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float one = 1.0f;
-                stock::M2AnimateTrack_0082AF40(self, self->m_bones, weight->m_weight, self->m_textureWeights[i], one);
-            }
+        void TextureWeights(CM2Model* model, const M2Data* data)
+        {
+            M2ModelBone* bone = model->m_bones;
+            for (uint32_t i = 0; i < data->m_textureWeights.m_count; ++i)
+                Fixed16(model, bone, RecordAt<const M2TextureWeight>(data->m_textureWeights, i).m_weight, model->m_textureWeights[i], kWhole);
         }
 
-        if (data->m_textureTransforms.m_count) {
-            stock::CM2Model_AnimateTextureTransformsMT(self, nullptr);
+        /// `out` = the animated colour times its intensity and the model's effective alpha, when the colour was animated.
+        void LightColor(CM2Model* model, M2ModelBone* bone, const M2Track_C3Vector& track, M2ModelTrack_C3Vector& color,
+                        const M2ModelTrack_float& intensity, C3Vector& out)
+        {
+            if (!Evaluated(track, model->m_uint90))
+                return;
+            EvaluateTrack(off::M2AnimateTrack_C3Vector_C3Vector, model, bone, track, color, kBlack);
+            const float k = intensity.m_currentValue * model->m_effectiveAlpha;
+            const C3Vector& c = color.m_currentValue;
+            out = {c.x * k, c.y * k, c.z * k};
         }
 
-        for (uint32_t i = 0; i < data->m_lights.m_count; i++) {
-            M2ModelLight* light = &self->m_lights[i];
-            M2Light* lightData = &M2Array_M2Light_operator(&(data->m_lights), i);
+        void Lights(CM2Model* model, const M2Data* data)
+        {
+            const bool newer = data->m_version >= format::kFirstNewer;
+            for (uint32_t i = 0; i < data->m_lights.m_count; ++i)
+            {
+                const M2Light& record = RecordAt<const M2Light>(data->m_lights, i);
+                M2ModelLight& state = model->m_lights[i];
+                M2ModelBone* bone = BoneAt(model, record.m_bone);
+                if (state.m_enabled && record.m_visibility.m_sequenceTimes.m_count)
+                    Byte(model, bone, record.m_visibility, state.m_visibilityTrack, kShown);
+                if (model->m_uint90 && (!state.m_enabled || !state.m_visibilityTrack.m_currentValue))
+                    continue;
 
-            if (light->m_enabled) {
-                if (lightData->m_visibility.m_sequenceTimes.m_count) {
-                    uint8_t visible = 1;
-                    stock::M2AnimateTrack_0082B270(self, &self->m_bones[lightData->m_bone], lightData->m_visibility, light->m_visibilityTrack, visible);
-                }
-            }
+                Float(model, bone, record.m_ambientIntensity, state.m_ambientIntensityTrack, kNothing);
+                LightColor(model, bone, record.m_ambientColor, state.m_ambientColorTrack, state.m_ambientIntensityTrack, state.m_light.m_ambColor);
+                Float(model, bone, record.m_diffuseIntensity, state.m_diffuseIntensityTrack, kNothing);
+                LightColor(model, bone, record.m_diffuseColor, state.m_diffuseColorTrack, state.m_diffuseIntensityTrack, state.m_light.m_dirColor);
 
-            if ((!light->m_enabled || !light->m_visibilityTrack.m_currentValue) && self->m_uint90) {
-                continue;
-            }
-
-            uint32_t count = lightData->m_ambientIntensity.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(lightData->m_ambientIntensity.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float zero = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[lightData->m_bone], lightData->m_ambientIntensity, light->m_ambientIntensityTrack, zero);
-            }
-
-            count = lightData->m_ambientColor.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(lightData->m_ambientColor.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                C3Vector zero = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, 0.0f, 0.0f, 0.0f); return wxl_t; }();
-                stock::M2AnimateTrack_0082B0A0(self, &self->m_bones[lightData->m_bone], lightData->m_ambientColor, light->m_ambientColorTrack, zero);
-                float intensity = light->m_ambientIntensityTrack.m_currentValue * self->m_effectiveAlpha;
-                light->m_light.m_ambColor.x = light->m_ambientColorTrack.m_currentValue.x * intensity;
-                light->m_light.m_ambColor.y = light->m_ambientColorTrack.m_currentValue.y * intensity;
-                light->m_light.m_ambColor.z = intensity * light->m_ambientColorTrack.m_currentValue.z;
-            }
-
-            count = lightData->m_diffuseIntensity.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(lightData->m_diffuseIntensity.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float zero = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[lightData->m_bone], lightData->m_diffuseIntensity, light->m_diffuseIntensityTrack, zero);
-            }
-
-            count = lightData->m_diffuseColor.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(lightData->m_diffuseColor.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                C3Vector zero = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, 0.0f, 0.0f, 0.0f); return wxl_t; }();
-                stock::M2AnimateTrack_0082B0A0(self, &self->m_bones[lightData->m_bone], lightData->m_diffuseColor, light->m_diffuseColorTrack, zero);
-                float intensity = light->m_diffuseIntensityTrack.m_currentValue * self->m_effectiveAlpha;
-                light->m_light.m_dirColor.x = intensity * light->m_diffuseColorTrack.m_currentValue.x;
-                light->m_light.m_dirColor.y = light->m_diffuseColorTrack.m_currentValue.y * intensity;
-                light->m_light.m_dirColor.z = intensity * light->m_diffuseColorTrack.m_currentValue.z;
-            }
-
-            // A newer model's point light reaches as far as its file says (render/LightAttenuation.hpp): the
-            // client keeps every model light at 0, 0.7, 0.03 and never reads these two tracks. Off, or a reach the file
-            // does not give: the client's terms.
-            if (lightData->m_type == 1 && data->m_version >= format::kFirstNewer) {
+                if (record.m_type != kPointLight || !newer)
+                    continue;
+                // A newer point light: the terms its file's reach gives, else the client's.
                 render::Attenuation terms;
-                if (bind::g_switches.newerLightAttenuation) {
-                    count = lightData->m_attenuationStart.m_sequenceTimes.m_count;
-                    if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(lightData->m_attenuationStart.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                        float zero = 0.0f;
-                        stock::M2AnimateTrack_0082B340(self, &self->m_bones[lightData->m_bone], lightData->m_attenuationStart, light->m_attenuationStartTrack, zero);
-                    }
-                    count = lightData->m_attenuationEnd.m_sequenceTimes.m_count;
-                    if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(lightData->m_attenuationEnd.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                        float zero = 0.0f;
-                        stock::M2AnimateTrack_0082B340(self, &self->m_bones[lightData->m_bone], lightData->m_attenuationEnd, light->m_attenuationEndTrack, zero);
-                    }
-                    render::FileAttenuation(light->m_attenuationStartTrack.m_currentValue,
-                                            light->m_attenuationEndTrack.m_currentValue, terms);
+                if (bind::g_switches.newerLightAttenuation)
+                {
+                    Float(model, bone, record.m_attenuationStart, state.m_attenuationStartTrack, kNothing);
+                    Float(model, bone, record.m_attenuationEnd, state.m_attenuationEndTrack, kNothing);
+                    render::FileAttenuation(state.m_attenuationStartTrack.m_currentValue, state.m_attenuationEndTrack.m_currentValue, terms);
                 }
-                light->m_light.m_constantAttenuation = terms.constant;
-                light->m_light.m_linearAttenuation = terms.linear;
-                light->m_light.m_quadraticAttenuation = terms.quadratic;
+                state.m_light.m_constantAttenuation = terms.constant;
+                state.m_light.m_linearAttenuation = terms.linear;
+                state.m_light.m_quadraticAttenuation = terms.quadratic;
             }
         }
 
-        for (uint32_t i = 0; i < data->m_cameras.m_count; i++) {
-            M2Camera cameraLocal{};
-            M2Camera* cameraData = bind::CameraAt(self->m_shared, data, i, cameraLocal); // the client's layout
-            M2ModelCamera* camera = &self->m_cameras[i];
-            uint32_t count = cameraData->m_positions.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(cameraData->m_positions.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                C3Vector zero = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, 0.0f, 0.0f, 0.0f); return wxl_t; }();
-                stock::M2AnimateSplineTrack_0082B460(self, self->m_bones, cameraData->m_positions, camera->m_positionTrack, zero);
-            }
-
-            count = cameraData->m_targetPositions.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(cameraData->m_targetPositions.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                C3Vector zero = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, 0.0f, 0.0f, 0.0f); return wxl_t; }();
-                stock::M2AnimateSplineTrack_0082B460(self, self->m_bones, cameraData->m_targetPositions, camera->m_targetTrack, zero);
-            }
-
-            count = cameraData->m_roll.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(cameraData->m_roll.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float zero = 0.0f;
-                stock::M2AnimateSplineTrack_0082B8A0(self, self->m_bones, cameraData->m_roll, camera->m_rollTrack, zero);
+        void Cameras(CM2Model* model, M2Data* data)
+        {
+            M2ModelBone* bone = model->m_bones;
+            const uint32_t pass = model->m_uint90;
+            for (uint32_t i = 0; i < data->m_cameras.m_count; ++i)
+            {
+                M2Camera local{};
+                const M2Camera* record = bind::CameraAt(model->m_shared, data, i, local);
+                M2ModelCamera& state = model->m_cameras[i];
+                if (Evaluated(record->m_positions, pass))
+                    EvaluateTrack(off::M2AnimateSplineTrack_M2SplineKey_C3Vector_C3Vector, model, bone, record->m_positions, state.m_positionTrack,
+                                  kBlack);
+                if (Evaluated(record->m_targetPositions, pass))
+                    EvaluateTrack(off::M2AnimateSplineTrack_M2SplineKey_C3Vector_C3Vector, model, bone, record->m_targetPositions,
+                                  state.m_targetTrack, kBlack);
+                if (Evaluated(record->m_roll, pass))
+                    EvaluateTrack(off::M2AnimateSplineTrack_M2SplineKey_float_float, model, bone, record->m_roll, state.m_rollTrack, kNothing);
             }
         }
 
-        for (uint32_t i = 0; i < data->m_ribbons.m_count; i++) {
-            M2Ribbon* ribbonData = &M2Array_M2Ribbon_operator(&(data->m_ribbons), i);
-            M2ModelRibbon* ribbon = &self->m_ribbons[i];
-            uint32_t count = ribbonData->m_visibilityTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(ribbonData->m_visibilityTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                uint8_t visible = 1;
-                stock::M2AnimateTrack_0082B270(self, &self->m_bones[ribbonData->m_boneIndex], ribbonData->m_visibilityTrack, ribbon->m_visibilityTrack, visible);
-            }
-
-            count = ribbonData->m_colorTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(ribbonData->m_colorTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                C3Vector zero = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, 0.0f, 0.0f, 0.0f); return wxl_t; }();
-                stock::M2AnimateTrack_0082B0A0(self, &self->m_bones[ribbonData->m_boneIndex], ribbonData->m_colorTrack, ribbon->m_colorTrack, zero);
-            }
-
-            count = ribbonData->m_alphaTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(ribbonData->m_alphaTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float one = 1.0f;
-                stock::M2AnimateTrack_0082AF40(self, &self->m_bones[ribbonData->m_boneIndex], ribbonData->m_alphaTrack, ribbon->m_alphaTrack, one);
-            }
-
-            count = ribbonData->m_heightAboveTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(ribbonData->m_heightAboveTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float zero = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[ribbonData->m_boneIndex], ribbonData->m_heightAboveTrack, ribbon->m_heightAboveTrack, zero);
-            }
-
-            count = ribbonData->m_heightBelowTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(ribbonData->m_heightBelowTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float zero = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[ribbonData->m_boneIndex], ribbonData->m_heightBelowTrack, ribbon->m_heightBelowTrack, zero);
-            }
-
-            count = ribbonData->m_textureSlotTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(ribbonData->m_textureSlotTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                uint16_t zero = 0;
-                stock::M2AnimateTrack_0082BB50(self, &self->m_bones[ribbonData->m_boneIndex], ribbonData->m_textureSlotTrack, ribbon->m_textureSlotTrack, zero);
+        void Ribbons(CM2Model* model, const M2Data* data)
+        {
+            const uint32_t pass = model->m_uint90;
+            for (uint32_t i = 0; i < data->m_ribbons.m_count; ++i)
+            {
+                const M2Ribbon& record = RecordAt<const M2Ribbon>(data->m_ribbons, i);
+                M2ModelRibbon& state = model->m_ribbons[i];
+                M2ModelBone* bone = BoneAt(model, record.m_boneIndex);
+                if (Evaluated(record.m_visibilityTrack, pass))
+                    Byte(model, bone, record.m_visibilityTrack, state.m_visibilityTrack, kShown);
+                Vector(model, bone, record.m_colorTrack, state.m_colorTrack, kBlack);
+                Fixed16(model, bone, record.m_alphaTrack, state.m_alphaTrack, kWhole);
+                Float(model, bone, record.m_heightAboveTrack, state.m_heightAboveTrack, kNothing);
+                Float(model, bone, record.m_heightBelowTrack, state.m_heightBelowTrack, kNothing);
+                if (Evaluated(record.m_textureSlotTrack, pass))
+                    EvaluateTrack(off::M2AnimateTrack_uint16_t_uint16_t, model, bone, record.m_textureSlotTrack, state.m_textureSlotTrack, kFirstSlot);
             }
         }
+    }
+
+    void AnimateTracks(CM2Model* model, M2Data* data)
+    {
+        Colors(model, data);
+        TextureWeights(model, data);
+        if (data->m_textureTransforms.m_count)
+            ModelStep(off::CM2Model::AnimateTextureTransformsMT, model);
+        Lights(model, data);
+        Cameras(model, data);
+        Ribbons(model, data);
     }
 }
