@@ -1,7 +1,27 @@
+<div align="center">
+
+<img src="assets/banner.svg" alt="wxl-modern-m2" width="100%">
+
+[![License](https://img.shields.io/badge/license-GPLv3-d49a45?style=flat-square&labelColor=0a0a0a)](LICENSE)
+![Client](https://img.shields.io/badge/client-3.3.5a%20·%2012340-c9ccd1?style=flat-square&labelColor=0a0a0a)
+[![SDK](https://img.shields.io/badge/SDK-1.2-d49a45?style=flat-square&labelColor=0a0a0a)](https://github.com/WarcraftXL/wxl-sdk)
+
+</div>
+
 # wxl-modern-m2
 
-A [WarcraftXL](https://github.com/WarcraftXL/wxl-core) extension that loads models (M2) authored for newer versions of the game natively, without converting them: it reads the newer file and fills the client's own model runtime with it. Around that it carries per-tier level-of-detail skins for distant placements, wide submesh starts, retail character models and items, model physics and a wind field.
+A WarcraftXL client extension that reads the models (`.m2` files, with their `.skin`, `.anim`, `.bone`, `.skel` and `.phys` files) of newer clients natively, with levels of detail, retail characters and items, model physics, a wind field and its own shader programs.
 
-Build: `./build.sh --sdk <SDK prefix>` (add `--test` to run the tests under wine).
+```sh
+cmake -S . -B build -A Win32 -DCMAKE_PREFIX_PATH=<sdk prefix>
+cmake --build build --config Release
+ctest --test-dir build -C Release
+```
 
-Documentation: `wxl_docs/extensions/wxl-modern-m2/` in the WarcraftXL documentation.
+From Linux, with llvm-mingw and wine:
+
+```sh
+./build.sh --sdk <sdk prefix> --test
+```
+
+Documentation: `extensions/wxl-modern-m2/` in the WarcraftXL documentation.
