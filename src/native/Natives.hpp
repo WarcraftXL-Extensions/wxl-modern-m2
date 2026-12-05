@@ -17,8 +17,12 @@ namespace wxl_modern_m2::native
     void __fastcall CM2Shared_dtor(client::CM2Shared* self, void* edx);
     int32_t __fastcall CM2Shared_Initialize(client::CM2Shared* self, void* edx);
 
+    // The names of a model's skin and streamed sequence key files, each function called by one client function with
+    // its CM2Shared's m_fileName: a newer model's by the FileDataIDs its SFID and AFID give.
+    void __cdecl MakeSkinFileName(const char* modelName, uint32_t profile, char* out);
+    void __cdecl MakeAnimFileName(const char* modelName, uint32_t id, uint32_t variation, char* out);
+
     // Skins and their effects.
-    int32_t __fastcall CM2Shared_LoadSkinProfile(client::CM2Shared* self, void* edx, uint32_t profile);
     int32_t __fastcall CM2Shared_InitializeSkinProfile(client::CM2Shared* self, void* edx);
     void __fastcall CM2Shared_SubstituteSimpleShaders(client::CM2Shared* self, void* edx);
     client::CShaderEffect* __fastcall CM2Shared_GetEffect_00836C90(client::CM2Shared* self, void* edx, client::M2Batch* batch);
@@ -64,6 +68,8 @@ namespace wxl_modern_m2::native
         decltype(&CM2Shared_dtor) sharedDtor;
         decltype(&CM2Shared_Initialize) initialize;
         decltype(&CM2Shared_SubstituteSimpleShaders) substituteSimpleShaders;
+        decltype(&MakeSkinFileName) makeSkinFileName;
+        decltype(&MakeAnimFileName) makeAnimFileName;
         decltype(&CM2Model_SetPrimaryBoneSequence) setPrimaryBoneSequence;
         void(__cdecl* applyMonsterGeosets)(client::CM2Model* model, const void* displayRec);
     };

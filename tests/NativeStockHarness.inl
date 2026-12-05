@@ -98,15 +98,7 @@
         return 0; // the skin's name is what is held; its bytes come in through FinishLoadingSkinProfile
     }
     int32_t __stdcall CloseFile(SFileImpl*) { return 1; }
-    /// "<base>NN.skin", as the client names a skin (its own uses its C runtime, not set up in a laid image).
-    void __cdecl SkinName(const char* fileName, uint32_t profile, char* out)
-    {
-        std::string base = fileName;
-        const size_t dot = base.find_last_of('.');
-        if (dot != std::string::npos)
-            base.resize(dot);
-        std::snprintf(out, 260, "%s%02u.skin", base.c_str(), profile);
-    }
+    int32_t __stdcall FileThere(const char* name) { return g_files.count(name) != 0; }
     CAsyncObject* __cdecl AllocObject() { return static_cast<CAsyncObject*>(std::calloc(1, sizeof(CAsyncObject))); }
     void __cdecl DestroyObject(CAsyncObject* o) { std::free(o); }
     /// The read is made at once, from where the file stands.
@@ -198,7 +190,9 @@
         stock::Stub(off::SFile::SetFilePointer, reinterpret_cast<const void*>(&SetPointer));
         stock::Stub(off::SFile::OpenEx, reinterpret_cast<const void*>(&OpenEx));
         stock::Stub(off::SFileCloseFile, reinterpret_cast<const void*>(&CloseFile));
+        stock::Stub(off::SFile::FileExists, reinterpret_cast<const void*>(&FileThere));
         stock::Stub(off::MakeSkinFileName, reinterpret_cast<const void*>(&SkinName));
+        stock::Stub(off::MakeAnimFileName, reinterpret_cast<const void*>(&AnimName));
         stock::Stub(off::AsyncFileReadAllocObject, reinterpret_cast<const void*>(&AllocObject));
         stock::Stub(off::AsyncFileReadObject, reinterpret_cast<const void*>(&ReadObject));
         stock::Stub(off::AsyncFileReadDestroyObject, reinterpret_cast<const void*>(&DestroyObject));
@@ -219,11 +213,13 @@
     {
         uintptr_t at;
         const void* with;
+        const void* standIn = nullptr; ///< laid back when taken off, for a client function the laid image cannot run
     };
     const Native kLoadGroup[] = {
         {off::CM2Shared::Load, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_Load)},
         {off::CM2Shared::FinishLoading, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_FinishLoading)},
         {off::CM2Shared::CancelAllDeferredSequences::CM2Shared::dtor, reinterpret_cast<const void*>(&DtorRelay)},
+        {off::MakeSkinFileName, reinterpret_cast<const void*>(&SkinNameRelay), reinterpret_cast<const void*>(&SkinName)},
     };
     const Native kSkinGroup[] = {
         {off::CM2Shared::InitializeSkinProfile, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_InitializeSkinProfile)},
@@ -232,9 +228,11 @@
         {off::CM2Shared::GetEffect, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_GetEffect_00836600)},
     };
 
-    // A newer model's streamed sequences: Wow.exe's own loaded callback (0x0083D840) and FinishLoadingLowPrioritySequence
-    // (0x0083CA90) around the native that parses one sequence's keys.
+    // A newer model's streamed sequences: Wow.exe's own LoadLowPrioritySequence around the wrapper that names their key
+    // files, its loaded callback (0x0083D840) and FinishLoadingLowPrioritySequence (0x0083CA90) around the native that
+    // parses one sequence's keys.
     const Native kSequenceGroup[] = {
+        {off::MakeAnimFileName, reinterpret_cast<const void*>(&AnimNameRelay), reinterpret_cast<const void*>(&AnimName)},
         {off::CM2Shared::FinishLoadingLowPrioritySequence, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_FinishLoadingLowPrioritySequence)},
     };
 
@@ -242,7 +240,7 @@
     void Lay(const Native (&group)[N], bool on)
     {
         for (const Native& n : group)
-            on ? stock::Stub(n.at, n.with) : stock::Unstub(n.at);
+            on ? stock::Stub(n.at, n.with) : n.standIn ? stock::Stub(n.at, n.standIn) : stock::Unstub(n.at);
     }
 
     using LoadFn = int32_t(__fastcall*)(CM2Shared*, void*, SFileImpl*, int32_t, CAaBox*);

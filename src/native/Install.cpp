@@ -14,6 +14,7 @@
 #include "wxl/offsets/CM2Model.hpp"
 #include "wxl/offsets/CM2Scene.hpp"
 #include "wxl/offsets/CM2Shared.hpp"
+#include "wxl/offsets/free/M.hpp"
 
 #include <string>
 
@@ -50,7 +51,7 @@ namespace wxl_modern_m2::native
         wxl::Hook<decltype(&native::CM2Shared_FinishLoading)> g_finishLoading;
         wxl::Hook<decltype(&native::CM2Shared_dtor)> g_dtor;
         wxl::Hook<decltype(&native::CM2Shared_Initialize)> g_initialize;
-        wxl::Hook<decltype(&native::CM2Shared_LoadSkinProfile)> g_loadSkin;
+        wxl::Hook<decltype(&native::MakeSkinFileName)> g_skinName;
         wxl::Hook<decltype(&native::CM2Shared_InitializeSkinProfile)> g_initializeSkin;
         wxl::Hook<decltype(&native::CM2Shared_SubstituteSimpleShaders)> g_simpleShaders;
         wxl::Hook<decltype(&native::CM2Shared_GetEffect_00836C90)> g_batchEffect;
@@ -70,7 +71,7 @@ namespace wxl_modern_m2::native
         wxl::Hook<decltype(&native::CM2Model_GatherModelBatchesShadowMap)> g_shadowBatches;
         wxl::Hook<decltype(&native::CM2Model_RenderBatchShadowMap)> g_shadowBatchRender;
         wxl::Hook<decltype(&native::CM2Model_SetGeometryVisible)> g_geometryVisible;
-        wxl::Hook<decltype(&native::CM2Shared_LoadLowPrioritySequence)> g_loadSequence;
+        wxl::Hook<decltype(&native::MakeAnimFileName)> g_animName;
         wxl::Hook<decltype(&native::CM2Shared_FinishLoadingLowPrioritySequence)> g_finishSequence;
 
         /// The record group: every reader of particles and cameras (CM2Scene::Animate, which also reads the
@@ -110,7 +111,7 @@ namespace wxl_modern_m2::native
                  g_original.sharedDtor) &&
             Replace(g_finishLoading, "CM2Shared::FinishLoading", off::CM2Shared::FinishLoading, &native::CM2Shared_FinishLoading) &&
             Wrap(g_initialize, "CM2Shared::Initialize", off::CM2Shared::Initialize, &native::CM2Shared_Initialize, g_original.initialize) &&
-            Replace(g_loadSkin, "CM2Shared::LoadSkinProfile", off::CM2Shared::LoadSkinProfile, &native::CM2Shared_LoadSkinProfile) &&
+            Wrap(g_skinName, "MakeSkinFileName", off::MakeSkinFileName, &native::MakeSkinFileName, g_original.makeSkinFileName) &&
             Replace(g_initializeSkin, "CM2Shared::InitializeSkinProfile", off::CM2Shared::InitializeSkinProfile,
                     &native::CM2Shared_InitializeSkinProfile) &&
             Wrap(g_simpleShaders, "CM2Shared::SubstituteSimpleShaders", off::CM2Shared::SubstituteSimpleShaders,
@@ -128,13 +129,13 @@ namespace wxl_modern_m2::native
                     &native::CM2Model_GatherModelBatchesShadowMap) &&
             Replace(g_shadowBatchRender, "CM2Model::RenderBatchShadowMap", off::CM2Model::RenderBatchShadowMap,
                     &native::CM2Model_RenderBatchShadowMap);
-        // Skeleton files (SKID) read with their model; streamed sequences' key files (.anim) named by AFID and parsed
-        // from their chunks, through the natives of the client's two sequence functions (or none: such models refused).
+        // Skeleton files (SKID) read with their model; streamed sequences' key files (.anim) named by AFID through the
+        // wrapper of the client's name function and parsed from their chunks through the native of its sequence parse
+        // (or neither: such models refused).
         bind::g_switches.skeletons = true;
         bind::g_switches.streamedSequences =
             all &&
-            Replace(g_loadSequence, "CM2Shared::LoadLowPrioritySequence", off::CM2Shared::CancelAllDeferredSequences::CM2Shared::LoadLowPrioritySequence,
-                    &native::CM2Shared_LoadLowPrioritySequence) &&
+            Wrap(g_animName, "MakeAnimFileName", off::MakeAnimFileName, &native::MakeAnimFileName, g_original.makeAnimFileName) &&
             Replace(g_finishSequence, "CM2Shared::FinishLoadingLowPrioritySequence", off::CM2Shared::FinishLoadingLowPrioritySequence,
                     &native::CM2Shared_FinishLoadingLowPrioritySequence);
         bind::g_switches.skeletonParents = s.SkeletonParents;

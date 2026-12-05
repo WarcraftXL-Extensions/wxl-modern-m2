@@ -387,6 +387,8 @@
             if (past && std::getenv("WXL_STOCK_TRACE"))
                 std::printf("  %s: %llu sequences past 505, %llu found\n", m.shared->m_fileName, (unsigned long long)past, (unsigned long long)found);
         }
+        using LoadSequenceFn = CM2SequenceLoad*(__fastcall*)(CM2Shared*, void*, uint16_t);
+        const auto loadSequence = reinterpret_cast<LoadSequenceFn>(off::CM2Shared::CancelAllDeferredSequences::CM2Shared::LoadLowPrioritySequence);
         Lay(kSequenceGroup, true);
         for (uint32_t i = 0; i < data.m_sequences.m_count; ++i)
         {
@@ -395,7 +397,7 @@
             ++t.streamed;
             if (std::getenv("WXL_STOCK_TRACE"))
                 std::printf("  sequence %u\n", i);
-            CM2SequenceLoad* load = wxl_modern_m2::native::CM2Shared_LoadLowPrioritySequence(m.shared, nullptr, static_cast<uint16_t>(i));
+            CM2SequenceLoad* load = loadSequence(m.shared, nullptr, static_cast<uint16_t>(i));
             if (!load)
                 continue;
             ++t.streamedNamed;

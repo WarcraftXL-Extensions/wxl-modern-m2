@@ -113,11 +113,14 @@
                             g_textures.empty() ? "" : g_textures[0].c_str());
             t.texturesSame += texSame;
             same = same && texSame;
-            // The skin name: Wow.exe's and the native's asked of the file layer.
+            // The skin name: Wow.exe's LoadSkinProfile asks the file layer for it with the client's name function, then
+            // with its wrapper laid over it.
             ++t.names;
             g_opened.clear();
             reinterpret_cast<LoadSkinFn>(off::CM2Shared::LoadSkinProfile)(a.shared, nullptr, 0);
-            const int nb = wxl_modern_m2::native::CM2Shared_LoadSkinProfile(b.shared, nullptr, 0);
+            Lay(kLoadGroup, true);
+            const int nb = reinterpret_cast<LoadSkinFn>(off::CM2Shared::LoadSkinProfile)(b.shared, nullptr, 0);
+            Lay(kLoadGroup, false);
             if (verbose)
                 std::printf("  skin names %zu\n", g_opened.size());
             const bool nameSame = !nb && g_opened.size() == 2 && g_opened[0] == g_opened[1];

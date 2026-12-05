@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A newer model's skeleton files read with it (bind/Skeleton.hpp), and its streamed sequences' key files read when
-// played (native CM2Shared::LoadLowPrioritySequence and CM2Shared::FinishLoadingLowPrioritySequence).
+// A newer model's skeleton files read with it (bind/Skeleton.hpp), and its streamed sequences' key files parsed when
+// read (native CM2Shared::FinishLoadingLowPrioritySequence; their names in native/FileNames.cpp).
 
 #pragma once
 
@@ -31,9 +31,6 @@ namespace wxl_modern_m2::native
 
     /// The client's SIMD::FreeA16, for bind::FreeSkeleton.
     void __cdecl FreeA16(void* p);
-
-    // CM2Shared::LoadLowPrioritySequence (0x0083DA10): a newer model's sequence keys named by AFID.
-    client::CM2SequenceLoad* __fastcall CM2Shared_LoadLowPrioritySequence(client::CM2Shared* self, void* edx, uint16_t sequenceIndex);
 
     // CM2Shared::FinishLoadingLowPrioritySequence (0x0083C6E0): a newer model's sequence keys parsed from their chunks.
     int32_t __fastcall CM2Shared_FinishLoadingLowPrioritySequence(client::CM2Shared* self, void* edx, uint32_t sequenceIndex,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The native model functions beside Wow.exe's own, through Wow.exe's entry points (each native laid over its
-// function): load and parse, textures, skin names, skin set-up and effects, a bone's primary sequence. The client's
+// function): load and parse, textures, skin and key file names, skin set-up and effects, a bone's primary sequence. The client's
 // models must give Wow.exe's results byte for byte; newer models (WXL_NEWER_MODELS, folders separated by ';' or '|') must load,
 // relocate only pointer fields, keep their memory budget, and set up their skins.
 
@@ -65,6 +65,7 @@ namespace
 
 #include "NativeStockRelays.inl"
 #include "NativeStockHarness.inl"
+#include "NativeStockFileNames.inl"
 #include "NativeStockClientModel.inl"
 #include "NativeStockSkeleton.inl"
 #include "NativeStockLooks.inl"
@@ -113,6 +114,7 @@ int main(int argc, char** argv)
     g_cache = cache;
     cache->m_flags = 8; // shaders: effects, no vertex rebuild
 
+    FileNames();
     MadeUpModels(cache);
     PrimaryBoneSequences();
     SkinSheetUpload();

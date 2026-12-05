@@ -73,7 +73,7 @@
             side->bones = 64; // Initialize set it from the cache's flags; the test's cache has no device
         ++t.names;
         g_opened.clear();
-        wxl_modern_m2::native::CM2Shared_LoadSkinProfile(m.shared, nullptr, 0);
+        reinterpret_cast<LoadSkinFn>(off::CM2Shared::LoadSkinProfile)(m.shared, nullptr, 0); // its name's wrapper laid
         uint32_t sfid0 = 0;
         {
             wxl::formats::Chunk c;
@@ -392,7 +392,7 @@
             Check(g_textures.size() == 2 && g_textures[0] == "byid\\123456.blp" && g_textures[1] == "<solid 4294967295>",
                   "its textures named by TXID, an id 0 white");
             g_opened.clear();
-            wxl_modern_m2::native::CM2Shared_LoadSkinProfile(m.shared, nullptr, 0);
+            reinterpret_cast<LoadSkinFn>(off::CM2Shared::LoadSkinProfile)(m.shared, nullptr, 0); // its name's wrapper laid
             Check(g_opened.size() == 1 && g_opened[0] == "byid\\12345.skin", "its skin named by SFID");
             wxl_modern_m2::bind::FindModel(m.shared)->bones = 64;
             Lay(kSkinGroup, true);
