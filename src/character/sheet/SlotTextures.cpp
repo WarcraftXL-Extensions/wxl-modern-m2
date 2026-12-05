@@ -7,6 +7,7 @@
 #include "character/sheet/SheetCompose.hpp"
 #include "character/sheet/SheetRecipe.hpp"
 #include "client/Types.hpp"
+#include "render/Configuration.hpp"
 
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
@@ -121,7 +122,7 @@ namespace wxl_modern_m2::character::slots
                 if (m && !m->hostRecipe.empty())
                 {
                     texels = m->hostRecipe.data();
-                    texelStrideInBytes = sheet::kRecipePitchMask | static_cast<uint32_t>(m->hostRecipe.size() & 0x00FFFFFFu);
+                    texelStrideInBytes = ::wxl::m2::skinsheet::kRecipePitchMask | static_cast<uint32_t>(m->hostRecipe.size() & 0x00FFFFFFu);
                 }
                 return;
             }
@@ -180,7 +181,7 @@ namespace wxl_modern_m2::character::slots
 
         LARGE_INTEGER start, read, end;
         QueryPerformanceCounter(&start);
-        const bool hostCompose = sheet::HostCompositorActive();
+        const bool hostCompose = render::configuration::NativeRenderer();
         std::string names;
         size_t bytes = 0;
 

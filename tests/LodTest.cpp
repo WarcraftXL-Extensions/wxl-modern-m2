@@ -27,6 +27,8 @@ namespace
     using namespace wxl_modern_m2::lod;
     using namespace wxl_modern_m2::render::combiner;
     using namespace wxl_modern_m2::render::drawtag;
+    using ::wxl::m2::drawtag::LevelIndex;
+    using ::wxl::m2::drawtag::LevelOfIndex;
     using namespace wxl_modern_m2::render::fadetwin;
 
     void Starts()

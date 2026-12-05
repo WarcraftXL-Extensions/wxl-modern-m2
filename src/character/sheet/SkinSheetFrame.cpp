@@ -8,12 +8,12 @@
 #include "character/looks/Looks.hpp"
 #include "character/sheet/SheetCache.hpp"
 #include "character/sheet/SheetCompose.hpp"
-#include "character/sheet/SheetRecipe.hpp"
 #include "character/sheet/SkinSheetInternal.hpp"
 #include "character/sheet/SpawnFade.hpp"
 #include "client/Types.hpp"
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
+#include "render/Configuration.hpp"
 
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CCharacterComponent.hpp"
@@ -235,7 +235,7 @@ namespace wxl_modern_m2::character::skin
             }
         }
         Unhide(c, *s); // the first sheet and the recipe's geosets on it: shown
-        if (s->composed == 1 && sheet::HostCompositorActive() && stock::ActivePlayer() && !Active(c) && c.Model())
+        if (s->composed == 1 && render::configuration::NativeRenderer() && stock::ActivePlayer() && !Active(c) && c.Model())
             spawnfade::Start(c.Model());
         // The look of that revision is whole on the model (wxl.character-look: ready, the listeners).
         if (s->askSubject)

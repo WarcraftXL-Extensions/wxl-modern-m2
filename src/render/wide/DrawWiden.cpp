@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The draw path: a submesh's wide triangle start and its vertex window restored on the way to the device.
 
+#include "DeviceDraw.hpp"
 #include "Wide.hpp"
 
 #include "bind/Newer.hpp"
@@ -43,6 +44,8 @@ namespace wxl_modern_m2::wide
         using DrawBatchFn = void(__fastcall*)(void* ctx, void* edx);
         Hook<DrawBatchFn>                 g_origDrawBatch;
         Hook<off::CGxDeviceD3d::DrawFn>   g_origDeviceDraw;
+
+        void FollowDevice();
 
         // The submesh and skin of the batch between a draw-batch entry and its device draw; null outside
         // one, which is every draw that is not an M2's.
@@ -104,6 +107,7 @@ namespace wxl_modern_m2::wide
         {
             const M2SkinSection* prevSection = g_drawSection;
             const M2SkinProfile* prevSkin    = g_drawSkin;
+            FollowDevice();
 
             auto* context = static_cast<DrawBatchContext*>(ctx);
             void* element = context ? context->element : nullptr;
@@ -163,19 +167,54 @@ namespace wxl_modern_m2::wide
             return nullptr;
         }
 
+        bool g_inDeviceDraw = false; // one widening per draw, whichever route reached the device
+
         // The stream offset is shared by everything drawn after: it is restored once the call returns.
-        void __fastcall hkDeviceDraw(void* device, void* edx, void* batchArg, int32_t indexed)
+        void DrawWidened(DeviceDrawFn original, void* device, void* edx, void* batchArg, int32_t indexed)
         {
             auto* batch = static_cast<uint32_t*>(batchArg);
-            const bool m2Draw = indexed && g_drawSection && g_drawSkin;
+            const bool m2Draw = !g_inDeviceDraw && indexed && g_drawSection && g_drawSkin;
             if (m2Draw && batch && g_drawSection->level) WidenTriangleStart(batch);
 
             uint32_t  savedOffset  = 0;
             uint32_t* streamOffset = (m2Draw && NeedsWideVertices(g_drawSkin)) ? SetVertexWindow(device, savedOffset)
                                                                                : nullptr;
-            g_origDeviceDraw(device, edx, batch, indexed);
+            const bool outer = !g_inDeviceDraw;
+            g_inDeviceDraw   = true;
+            original(device, edx, batch, indexed);
+            if (outer) g_inDeviceDraw = false;
 
             if (streamOffset) *streamOffset = savedOffset;
+        }
+
+        void __fastcall hkDeviceDraw(void* device, void* edx, void* batch, int32_t indexed)
+        {
+            DrawWidened(g_origDeviceDraw.Original(), device, edx, batch, indexed);
+        }
+
+        // A device whose vtable does not lead to the D3D9 device's Draw (D3D9Ex's, another renderer's).
+        void __fastcall hkRoutedDraw(void* device, void* edx, void* batch, int32_t indexed)
+        {
+            if (const DeviceDrawFn original = RoutedOriginal(device)) DrawWidened(original, device, edx, batch, indexed);
+        }
+
+        // Before each model batch: the live device's Draw routed through the hook when it is not the D3D9 one.
+        void FollowDevice()
+        {
+            void* const device = *reinterpret_cast<void**>(off::g_theGxDevicePtr);
+            const Routed routed = RouteDeviceDraw(device, off::CGxDeviceD3d::vftable_slot::Draw, off::CGxDeviceD3d::Draw, &hkRoutedDraw);
+            if (routed == Routed::Now)
+                Log::Info("m2native-indices: the device's Draw is not the D3D9 device's (its vtable at {}): wide submeshes "
+                          "drawn through that vtable",
+                          static_cast<void*>(*static_cast<void**>(device)));
+            static bool warned = false;
+            if (routed == Routed::Failed && !warned)
+            {
+                warned = true;
+                Log::Warn("m2native-indices: the device's Draw could not be routed (its vtable at {}): submeshes past a "
+                          "16-bit start draw from the front on this device",
+                          static_cast<void*>(*static_cast<void**>(device)));
+            }
         }
     }
 
@@ -191,6 +230,8 @@ namespace wxl_modern_m2::wide
         g_drawSection = static_cast<const M2SkinSection*>(prevSection);
         g_drawSkin    = static_cast<const M2SkinProfile*>(prevSkin);
     }
+
+    void DetachRoutedDraws() { UnrouteDeviceDraws(off::CGxDeviceD3d::vftable_slot::Draw, &hkRoutedDraw); }
 
     bool AttachDrawHooks()
     {

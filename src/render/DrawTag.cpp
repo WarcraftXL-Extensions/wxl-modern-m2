@@ -3,31 +3,28 @@
 
 #include "render/DrawTag.hpp"
 
-#include <algorithm>
-#include <cmath>
-
 namespace wxl_modern_m2::render::drawtag
 {
+    namespace tag = ::wxl::m2::drawtag;
+
     uint32_t Tag(uint32_t level, Role role, float mix, bool mirrored, float alpha)
     {
         if (!level && role == Role::kNone)
             return 0;
-        const uint32_t share = static_cast<uint32_t>(std::lround(std::clamp(mix, 0.0f, 1.0f) * 4095.0f));
-        const uint32_t gone = static_cast<uint32_t>(std::lround((1.0f - std::clamp(alpha, 0.0f, 1.0f)) * 63.0f));
-        return kTagMark | share << 12 | (mirrored ? 1u : 0u) << 10 | static_cast<uint32_t>(role) << 8 | gone << 2 | (level & 3);
+        return tag::Pack(level, static_cast<uint32_t>(role), tag::MixSteps(mix), mirrored, tag::GoneSteps(alpha));
     }
 
-    Tagged Untag(uint32_t tag)
+    Tagged Untag(uint32_t key)
     {
         Tagged t;
-        if ((tag & kTagMask) != kTagMark)
+        if (!tag::IsTag(key))
             return t;
         t.lod = true;
-        t.level = tag & 3;
-        t.alpha = 1.0f - static_cast<float>(tag >> 2 & 63) / 63.0f;
-        t.role = static_cast<Role>(tag >> 8 & 3);
-        t.mirrored = (tag >> 10 & 1) != 0;
-        t.mix = static_cast<float>(tag >> 12 & 0xFFF) / 4095.0f;
+        t.level = tag::Level(key);
+        t.alpha = tag::Alpha(key);
+        t.role = static_cast<Role>(tag::Role(key));
+        t.mirrored = tag::Mirrored(key);
+        t.mix = tag::MixShare(key);
         return t;
     }
 }

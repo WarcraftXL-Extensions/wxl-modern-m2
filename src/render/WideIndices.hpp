@@ -7,4 +7,7 @@ namespace wxl_modern_m2
 {
     /// Attaches the index and vertex fills, the draws and the picking hook; false when one is not in.
     bool InstallWideIndices();
+
+    /// Gives a device's vtable routed through the draw hook its Draw back (the extension's stop).
+    void StopWideIndices();
 }

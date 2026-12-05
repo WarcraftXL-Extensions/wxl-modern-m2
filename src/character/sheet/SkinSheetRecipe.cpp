@@ -145,7 +145,7 @@ namespace wxl_modern_m2::character::skin
             if (m && !m->hostRecipe.empty())
             {
                 texels = m->hostRecipe.data();
-                texelStrideInBytes = sheet::kRecipePitchMask | static_cast<uint32_t>(m->hostRecipe.size() & 0x00FFFFFFu);
+                texelStrideInBytes = ::wxl::m2::skinsheet::kRecipePitchMask | static_cast<uint32_t>(m->hostRecipe.size() & 0x00FFFFFFu);
             }
             break;
         }
@@ -184,7 +184,7 @@ namespace wxl_modern_m2::character::skin
             if (m && !m->hostRecipe.empty())
             {
                 texels = m->hostRecipe.data();
-                texelStrideInBytes = sheet::kRecipePitchMask | static_cast<uint32_t>(m->hostRecipe.size() & 0x00FFFFFFu);
+                texelStrideInBytes = ::wxl::m2::skinsheet::kRecipePitchMask | static_cast<uint32_t>(m->hostRecipe.size() & 0x00FFFFFFu);
             }
             break;
         }

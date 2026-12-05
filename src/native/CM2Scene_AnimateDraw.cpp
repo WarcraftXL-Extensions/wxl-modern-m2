@@ -335,7 +335,7 @@ namespace wxl_modern_m2::native::scene
             e->m_flags = (c.transparent && l.side.above && l.side.below && !c.projected ? kElementBothSides : 0u) |
                          (l.source.optimized ? kElementOptimized : 0u);
             e->m_alpha = c.alpha;
-            e->m_index = static_cast<int32_t>(c.projected ? c.index : render::drawtag::LevelIndex(c.index, c.level));
+            e->m_index = static_cast<int32_t>(c.projected ? c.index : wxl::m2::drawtag::LevelIndex(c.index, c.level));
             e->m_priorityPlane = c.batch->m_priorityPlane;
             e->m_batch = c.batch;
             e->m_skinSection = c.section;

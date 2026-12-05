@@ -5,16 +5,16 @@
 // and no per-batch blend, so it cannot draw a model. This program replaces the box draw alone, over a full-screen
 // triangle, when the renderer draws the client's GX stream itself.
 //
-// Compiled by DXC to SPIR-V (SM 6.6, Vulkan 1.3) into a file beside the DLL (shaders/groundconform.spv), never inside
-// it; no build step here produces it at present.
+// Compiled by DXC to SPIR-V (SM 6.6, Vulkan 1.3) when the extension is built (wxl_add_native_programs in CMakeLists.txt)
+// into a file beside the DLL (shaders/groundconform.spv), never inside it.
 //
 // The runner's push constant (64 bytes, abi 1 of WXL_GxNativeFrame::abi) is redeclared here, as in wxl-modern-adt's
 // native programs; no private header is included.
 //   params   device address of GroundConformParams below
-//   scene    a copy of the target made just before the pass (WXL_GXNATIVE_READS_SCENE), sampled at the same pixel
-//   depth    the window's depth (WXL_GXNATIVE_READS_DEPTH): 0 near, 1 far, 1 where nothing was drawn
+//   scene    a copy of the target made just before the pass (WXL_GX_NATIVE_READS_SCENE), sampled at the same pixel
+//   depth    the window's depth (WXL_GX_NATIVE_READS_DEPTH): 0 near, 1 far, 1 where nothing was drawn
 //   inputs0  the target the batch was drawn into from above (a CGxTex, linear clamp)
-// SV_Position is in pixels of the whole target. The pass does NOT ask for WXL_GXNATIVE_BLEND: the runner's fixed
+// SV_Position is in pixels of the whole target. The pass does NOT ask for WXL_GX_NATIVE_BLEND: the runner's fixed
 // SRC_ALPHA/ONE_MINUS_SRC_ALPHA cannot make the Direct3D 9 pass's One,One (added) blend. The two blends are written in
 // the program from the scene copy instead: added = scene + c.rgb * weight; over = scene * (1 - c.a * weight) + c.rgb *
 // weight (the Direct3D 9 pass multiplies its output by the weight before One,InvSrcAlpha). The target's alpha is kept.

@@ -344,7 +344,7 @@ namespace wxl_modern_m2::lod
             return;
         // The client's own key (HashDoodadElement: the shared model, the element's index, the lighting, the colours): the
         // level rides in the index; the profile's batch keyed with its own index.
-        const uint32_t level = render::drawtag::LevelOfIndex(static_cast<uint32_t>(element.m_index));
+        const uint32_t level = wxl::m2::drawtag::LevelOfIndex(static_cast<uint32_t>(element.m_index));
         g_with.Add(static_cast<uint64_t>(HashDoodadElement(&element)) | static_cast<uint64_t>(level) << 32, maxInstances, combinable);
         if (!profileBatch)
             return;
@@ -362,7 +362,7 @@ namespace wxl_modern_m2::lod
             const M2Element& head = elements[indices[i]];
             const uint32_t n = head.m_count > 1 ? head.m_count : 1;
             ++g_draws.groups, g_draws.grouped += n;
-            g_draws.levelGroups += render::drawtag::LevelOfIndex(static_cast<uint32_t>(head.m_index)) != 0;
+            g_draws.levelGroups += wxl::m2::drawtag::LevelOfIndex(static_cast<uint32_t>(head.m_index)) != 0;
             i += n;
         }
     }

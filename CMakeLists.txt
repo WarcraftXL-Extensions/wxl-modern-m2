@@ -44,6 +44,11 @@ function(wxl_modern_m2_embed_programs target)
 endfunction()
 wxl_modern_m2_embed_programs(wxl-modern-m2)
 
+# The native programs (wxl.gxnative, a renderer that draws the client's GX stream itself): shaders/native/<name>.hlsl
+# built by DXC to <build>/Extensions/wxl-modern-m2/shaders/<name>.spv, installed beside the DLL; the renderer finds one
+# by "wxl-modern-m2/<name>" (render/GroundConform.cpp). Without DXC none is built and the configure step says so.
+wxl_add_native_programs(wxl-modern-m2 NAME wxl-modern-m2 DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders/native")
+
 enable_testing()
 wxl_add_load_test(wxl-modern-m2)
 add_subdirectory(tests)

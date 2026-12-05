@@ -57,5 +57,6 @@ namespace wxl_modern_m2::wide
     };
 
     bool AttachDrawHooks();    // DrawWiden.cpp
+    void DetachRoutedDraws();  // DrawWiden.cpp
     bool AttachPickingHook();  // Picking.cpp
 }

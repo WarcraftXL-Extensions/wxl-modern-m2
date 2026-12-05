@@ -11,6 +11,7 @@
 #include "character/sheet/SheetRecipe.hpp"
 #include "character/sheet/SkinSheetInternal.hpp"
 #include "character/sheet/SpawnFade.hpp"
+#include "render/Configuration.hpp"
 
 #include "wxl/Appearance.hpp"
 #include "wxl/Log.hpp"
@@ -261,7 +262,7 @@ namespace wxl_modern_m2::character::skin
             auto job = std::make_shared<Job>();
             sheet::Request& rq = job->request;
             rq.w = w, rq.h = h;
-            const bool hostCompose = sheet::HostCompositorActive();
+            const bool hostCompose = render::configuration::NativeRenderer();
             rq.format = hostCompose ? sheet::Mips::Argb : FormatOf(Active(c) ? g_config.activeFormat : g_config.otherFormat);
             key = std::to_string(w) + 'x' + std::to_string(h) + ' ' + FormatName(rq.format) + ';';
             sheet::RecipeBuilder recipeBuilder(w, h, sheet::RetailOverlay());

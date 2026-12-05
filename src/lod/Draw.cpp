@@ -97,7 +97,7 @@ namespace wxl_modern_m2::lod
         /// The level of a mesh batch (its element's index, render/DrawTag.hpp), the binding told when it changes.
         uint32_t Enter(CM2SceneRender* self, const M2Element* element)
         {
-            const uint32_t level = element ? render::drawtag::LevelOfIndex(static_cast<uint32_t>(element->m_index)) : 0;
+            const uint32_t level = element ? wxl::m2::drawtag::LevelOfIndex(static_cast<uint32_t>(element->m_index)) : 0;
             DiagNext(self, level);   // before the guard: the state the client's Draw loop handed this batch
             if (level != g_boundLevel)
                 self->m_prevType = -1;

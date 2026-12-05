@@ -67,6 +67,8 @@ namespace
     }
 }
 
+void wxl_modern_m2::StopWideIndices() { DetachRoutedDraws(); }
+
 bool wxl_modern_m2::InstallWideIndices()
 {
     if (!g_origSetModelIndices.Attach("CM2Model::SetIndices", &hkSetModelIndices)) return false;

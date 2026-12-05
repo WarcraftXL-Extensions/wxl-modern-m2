@@ -20,6 +20,7 @@
 #include "occlusion/OcclusionSettings.settings.hpp"
 #include "physics/Physics.hpp"
 #include "physics/PhysicsSettings.settings.hpp"
+#include "render/Configuration.hpp"
 #include "render/DrawStats.hpp"
 #include "render/DecalQueryCache.hpp"
 #include "render/DepthFade.hpp"
@@ -29,6 +30,7 @@
 #include "render/Install.hpp"
 #include "render/Programs.hpp"
 #include "render/RenderSettings.settings.hpp"
+#include "render/WideIndices.hpp"
 #include "wind/Wind.hpp"
 #include "wind/WindSettings.settings.hpp"
 
@@ -107,6 +109,14 @@ class ModernM2 : public Extension
         wxl_modern_m2::render::InstallRuns(*renderSettings, *diagnosticsSettings);
     }
 
+    // A device vtable routed through the wide draw hook gets its Draw back.
+    void OnStop() override { wxl_modern_m2::StopWideIndices(); }
+
+    // The configuration (render/Configuration.hpp): the services once every extension has published its own, the
+    // renderer at the first device event.
+    void OnExtensionsLoaded(uint32_t) override { wxl_modern_m2::render::configuration::Resolve(); }
+    void OnFrame(void*) override { wxl_modern_m2::render::configuration::Settle(); }
+
     // A setting changed while the game runs: each module takes its own and logs what changed.
     void Follow()
     {
@@ -132,6 +142,7 @@ class ModernM2 : public Extension
 
     void OnWorldRender(void* device) override
     {
+        wxl_modern_m2::render::configuration::Settle();
         wxl_modern_m2::render::depthfade::NewFrame(device);
         wxl_modern_m2::render::groundconform::NewFrame();
         wxl_modern_m2::occlusion::NewFrame();

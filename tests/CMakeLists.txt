@@ -7,6 +7,15 @@ wxl_add_unit_test(wxl-modern-m2-readers SOURCES FormatTest.cpp LINK wxl-modern-m
 wxl_add_unit_test(wxl-modern-m2-skin-layout SOURCES SkinLayoutTest.cpp "${src}/render/wide/SkinLayout.cpp"
     INCLUDE "${src}" LINK WarcraftXL::sdk)
 wxl_add_unit_test(wxl-modern-m2-free-list SOURCES FreeListTest.cpp INCLUDE "${src}")
+# A device Draw routed through its vtable (render/wide/DeviceDraw.hpp): left alone on the D3D9 one, swapped and kept on
+# another, given back, on a read-only vtable too.
+wxl_add_unit_test(wxl-modern-m2-device-draw SOURCES DeviceDrawTest.cpp "${src}/render/wide/DeviceDraw.cpp" INCLUDE "${src}")
+# The configuration at load (render/Configuration.hpp) through a made-up core and made-up services, one run a
+# configuration: no service, wxl.host alone, wxl.host and wxl.gxnative on Direct3D 9, wxl.gxnative drawing the stream.
+foreach(kind d3d9 host host-gxnative native)
+    wxl_add_unit_test(wxl-modern-m2-configuration-${kind} SOURCES ConfigurationTest.cpp "${src}/render/Configuration.cpp"
+        INCLUDE "${src}" LINK WarcraftXL::sdk ARGS ${kind})
+endforeach()
 # The arena's range without the client: nothing reserved before the first buffer asked (or all of it at start), buffers
 # the size of the largest model files, a full or refused range, six threads at the first buffer.
 wxl_add_unit_test(wxl-modern-m2-arena-range SOURCES ArenaRangeTest.cpp INCLUDE "${src}")
@@ -77,10 +86,12 @@ file(GLOB WXL_MODERN_M2_NATIVE CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/nati
      "${PROJECT_SOURCE_DIR}/src/character/items/*.cpp" "${PROJECT_SOURCE_DIR}/src/character/looks/*.cpp" "${PROJECT_SOURCE_DIR}/src/physics/*.cpp"
      "${PROJECT_SOURCE_DIR}/src/wind/*.cpp")
 list(FILTER WXL_MODERN_M2_NATIVE EXCLUDE REGEX "/Install.cpp$")
-list(APPEND WXL_MODERN_M2_NATIVE "${PROJECT_SOURCE_DIR}/src/render/DrawTag.cpp" "${PROJECT_SOURCE_DIR}/src/render/Programs.cpp"
+list(APPEND WXL_MODERN_M2_NATIVE "${PROJECT_SOURCE_DIR}/src/render/Configuration.cpp" "${PROJECT_SOURCE_DIR}/src/render/DrawTag.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/Programs.cpp"
      "${PROJECT_SOURCE_DIR}/src/render/ProgramFamilies.cpp"
      "${PROJECT_SOURCE_DIR}/src/render/LateFog.cpp" "${PROJECT_SOURCE_DIR}/src/render/SceneStats.cpp"
-     "${PROJECT_SOURCE_DIR}/src/render/wide/DrawWiden.cpp" "${PROJECT_SOURCE_DIR}/src/render/wide/SkinLayout.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/wide/DeviceDraw.cpp" "${PROJECT_SOURCE_DIR}/src/render/wide/DrawWiden.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/wide/SkinLayout.cpp"
      "${PROJECT_SOURCE_DIR}/src/diagnostics/RibbonTrace.cpp")
 wxl_add_stock_test(wxl-modern-m2-native SOURCES NativeStockTest.cpp ${WXL_MODERN_M2_NATIVE}
                    LINK WarcraftXL::sdk wxl-modern-m2-format)

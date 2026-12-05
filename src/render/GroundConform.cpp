@@ -4,6 +4,7 @@
 #include "render/GroundConform.hpp"
 
 #include "render/BlendModes.hpp"
+#include "render/Configuration.hpp"
 #include "render/DepthFadeRule.hpp"
 #include "render/GroundConformDevice.hpp"
 #include "render/GroundConformRule.hpp"
@@ -12,6 +13,7 @@
 
 #include "client/Types.hpp"
 
+#include "wxl/GxNative.hpp"
 #include "wxl/Hook.hpp"
 #include "wxl/Intercept.hpp"
 #include "wxl/Log.hpp"
@@ -213,7 +215,7 @@ namespace wxl_modern_m2::render::groundconform
             }
             auto* device = static_cast<IDirect3DDevice9*>(scenedepth::Device());
             CGxDevice* gx = Gx();
-            const bool nativeMode = !device && g_native && g_native->Available();
+            const bool nativeMode = !device && configuration::NativeRenderer();
             const char* why = nullptr;
             Passes passes;
             if (!gx || !programs::DeviceRunsShaderModel3() ||
@@ -272,12 +274,12 @@ namespace wxl_modern_m2::render::groundconform
                     for (int r = 0; r < 4; ++r)
                         for (int c = 0; c < 4; ++c)
                             params[6 + r][c] = static_cast<float>(invProj.m[r][c]);
-                    const WXL_GxNativeInput input = {WXL_GXNATIVE_INPUT_GX_TEXTURE, WXL_GXNATIVE_SAMPLER_LINEAR_CLAMP, g_dev.gxTarget, 0};
-                    WXL_GxNativePass pass = GxNative::Make("wxl-modern-m2/groundconform", params, sizeof params);
-                    pass.flags = WXL_GXNATIVE_READS_SCENE | WXL_GXNATIVE_READS_DEPTH;
+                    const WXL_GxNativeInput input = {WXL_GX_NATIVE_INPUT_GX_TEXTURE, WXL_GX_NATIVE_SAMPLER_LINEAR_CLAMP, g_dev.gxTarget, 0};
+                    WXL_GxNativePass pass = wxl::GxNative::Make("wxl-modern-m2/groundconform", params, sizeof params);
+                    pass.flags = WXL_GX_NATIVE_READS_SCENE | WXL_GX_NATIVE_READS_DEPTH;
                     pass.inputs = &input;
                     pass.inputCount = 1;
-                    laid = g_native->Pass(pass) == WXL_GXNATIVE_OK;
+                    laid = configuration::Native()->Pass(pass) == WXL_GX_NATIVE_OK;
                 }
             } else {
                 // 1. Offscreen: the client's draw of the batch into our target, seen from above. A viewport the client has not

@@ -4,8 +4,8 @@
 
 #pragma once
 
-#include "api/GxNative.hpp"
 #include "client/Types.hpp"
+#include "render/Configuration.hpp"
 #include "render/GroundConformRule.hpp"
 #include "render/Programs.hpp"
 #include "render/SceneDepth.hpp"
@@ -44,7 +44,6 @@ namespace wxl_modern_m2::render::groundconform::device_internal
     };
 
     inline Device g_dev;
-    inline wxl::Service<GxNative> g_native;
 
     template <class T>
     void SafeRelease(T*& p)
@@ -158,7 +157,7 @@ namespace wxl_modern_m2::render::groundconform::device_internal
 
     inline bool EnsureNative(CGxDevice* gx, uint32_t targetSize, const char*& why)
     {
-        if (!gx || !g_native || !g_native->Available()) {
+        if (!gx || !configuration::NativeRenderer()) {
             why = "no Direct3D 9 device and wxl.gxnative is not active";
             return false;
         }
