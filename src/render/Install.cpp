@@ -22,6 +22,7 @@
 #include "render/SceneStats.hpp"
 #include "render/TextureMatrices.hpp"
 #include "render/WideIndices.hpp"
+#include "render/particles/Particles.hpp"
 
 #include "wxl/Log.hpp"
 
@@ -75,6 +76,17 @@ namespace wxl_modern_m2::render
         if (!modes) wxl::Log::Warn("blend modes: not installed");
         // Before any model loads: a newer particle of blend 7 keeps the blend add state only once its reads are in.
         blendadd::Install(states && modes, s.ParticleBlendAdd, s.BlendAddRule);
+        // Any model's particle pools and z source (render/particles/Particles.hpp), read at start.
+        const bool budget = s.ParticleBudget && particles::InstallEmitterBudget();
+        if (s.ParticleBudget && !budget)
+            wxl::Log::Warn("particles: CParticleEmitter2::Sync not hooked: the client's pools, rounded to nearest");
+        const bool zSource = s.ParticleZSource && particles::InstallZSource();
+        if (s.ParticleZSource && !zSource)
+            wxl::Log::Warn("particles: CParticleEmitter2::SetZsource not hooked: a z source of 255 read as a far point");
+        wxl::Log::Info("particles: pools {}; a z source of 255 {}",
+                       budget ? "rounded up with a spare slot, a single particle kept out of the falloff (ParticleBudget)"
+                              : "as the client sizes them",
+                       zSource ? "read as none (ParticleZSource)" : "read as a far point, as the client does");
     }
 
     void InstallSwitches(const ModernM2RenderSettings& s)

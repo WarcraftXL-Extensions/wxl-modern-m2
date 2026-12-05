@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The settings of the model levels of detail and of the fade source.
+// The settings of the model levels of detail, of the fade source and of the doodads' fade distances.
 
 #pragma once
 
@@ -41,4 +41,15 @@ struct WXL_SETTINGS("ModernM2") ModernM2LodSettings
     /// The LOD summary (models by level, fades, the level path's time) logged every this many seconds; 0: only
     /// when the last model with distance skins goes.
     WXL_SETTING(range(0, 3600), step = 10) int LodLogSeconds = 120;
+    /// The doodads' fade distances (by size, as environmentDetail sets them) times min(1, far clip / this) ^
+    /// DoodadFadeExponent. 1277: the far clip the stock distances sit under, the 3.3.5 slider's end (not confirmed). 0:
+    /// the client's own. Followed live; the CVars and WTF untouched.
+    WXL_SETTING(range(0, 1600), step = 1) float DoodadFadeFarClipReference = 1277.0f;
+    /// How the fade distances follow the far clip: 1 in proportion (700 of 1277: 0.55), 0.5 its square root (0.74: the
+    /// small objects kept past 100 yards, half the measured gain; not confirmed). Followed live.
+    WXL_SETTING(range(0, 1), step = 0.05) float DoodadFadeExponent = 0.5f;
+    /// A doodad fades out over this share of its fade distance, where it is wider than the client's 10 to 50 yards (a
+    /// quarter, a fade the eye follows instead of a pop at 100 to 200 yards; not confirmed). 0: the client's. The fade is
+    /// the doodad's distance fade the levels' screen door draws (lod/FadeSource.hpp). Followed live.
+    WXL_SETTING(range(0, 0.5), step = 0.05) float DoodadFadeBand = 0.25f;
 };

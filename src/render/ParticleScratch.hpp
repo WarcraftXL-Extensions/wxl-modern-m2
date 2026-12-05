@@ -11,11 +11,19 @@
 // build returns (BuildParticleVertices, outermost), before the client unlocks it: the same bytes reach the device. The
 // multi-texture particles (render/MultiTexture.cpp), which read back what the build wrote, then read ordinary memory too.
 // Off: built in the device's buffer, as the client does. Followed at once; the minute's line counts the copies.
+//
+// The particles' stream locks are ours either way: with a stream scratch published (wxl.stream-scratch, which fills the
+// client's other stream locks in ordinary memory), the particles' draws (RenderParticles and
+// CM2SceneRender::DrawBatchedParticle 0x00821100) are followed and the scratch is told, once, that the locks made inside
+// them are this extension's, so it leaves them to the client. Without it, nothing of that goes in.
 
 #pragma once
 
 namespace wxl_modern_m2::render::particlescratch
 {
+    /// Hooks the particle vertex writer and the build; once they are in, declares the particles' stream locks ours to
+    /// wxl.stream-scratch when it is published (looked up now, else once every extension has loaded). False when a hook
+    /// is refused.
     bool Install();
     void Configure(bool on);
 }

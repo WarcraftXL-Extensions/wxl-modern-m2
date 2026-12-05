@@ -31,7 +31,7 @@ wxl_add_extension(wxl-modern-m2
              src/lod/LodSettings.hpp
              src/occlusion/OcclusionSettings.hpp
              src/native/NativeSettings.hpp
-    LINK WarcraftXL::offsets wxl-modern-m2-format)
+    LINK WarcraftXL::offsets wxl-modern-m2-format synchronization)
 target_include_directories(wxl-modern-m2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # Our model programs: the HLSL of programs/ embedded as text (ModelFade.hlsl.hpp and the others, constants kModelFadeHlsl

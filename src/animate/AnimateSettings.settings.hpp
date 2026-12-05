@@ -11,10 +11,12 @@ struct wxl::SettingsTraits<::ModernM2AnimateSettings>
     static constexpr const char* kSection = "ModernM2";
     static constexpr ::wxl::SettingInfo kInfos[] = {
         {"RetailAnimationIds", WXL_SETTING_KIND_BOOL, "A unit's animation past the client's 505 (retail's AnimationData ids: a guard at rest 1240, leaning 1260,\nscrubbing 1272...) kept when its model has the sequence, on the ground: a state emote (UNIT_NPC_EMOTESTATE) of such\nan animation loops on it, a one-shot emote (SMSG_EMOTE) of one plays. Off: the client's, which plays its tier's\ndefault (Stand) for a state and nothing for a one-shot. The log's \"retail animation ids\" lines tell each model and\nid the first time, and a summary each minute. Followed live.", 0.0, -1.0, 0.0, "checkbox"},
+        {"AnimateThreads", WXL_SETTING_KIND_INTEGER, "Threads that animate the models beside the main thread (the AnimateMT phase of the native CM2Scene::Animate), in\nplace of the client's one M2 worker (M2UseThreads on). -1 picks the physical cores less two, at most 8; 0 keeps\nthe client's own worker. Needs Enabled. Read at start; the log's \"animation pool\" lines say what is in.", -1.0, 31.0, 1.0, "slider"},
     };
     template <class Self, class F>
     static void Each(Self& s, F&& f)
     {
         f(kInfos[0], s.RetailAnimationIds);
+        f(kInfos[1], s.AnimateThreads);
     }
 };

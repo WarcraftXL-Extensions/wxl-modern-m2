@@ -19,6 +19,9 @@ struct wxl::SettingsTraits<::ModernM2LodSettings>
         {"LodFileScale", WXL_SETTING_KIND_BOOL, "Each model's starts scaled by its LDV1 factor (clamp(740 / factor, 0.5, 5), the documented formula; what retail\ndoes with it is not known). Needs Lod.", 0.0, -1.0, 0.0, "checkbox"},
         {"LodForceLevel", WXL_SETTING_KIND_INTEGER, "Debug: every model with distance skins drawn at this level (its highest when it has fewer); -1: by distance.", -1.0, 3.0, 1.0, "slider"},
         {"LodLogSeconds", WXL_SETTING_KIND_INTEGER, "The LOD summary (models by level, fades, the level path's time) logged every this many seconds; 0: only\nwhen the last model with distance skins goes.", 0.0, 3600.0, 10.0, "slider"},
+        {"DoodadFadeFarClipReference", WXL_SETTING_KIND_NUMBER, "The doodads' fade distances (by size, as environmentDetail sets them) times min(1, far clip / this) ^\nDoodadFadeExponent. 1277: the far clip the stock distances sit under, the 3.3.5 slider's end (not confirmed). 0:\nthe client's own. Followed live; the CVars and WTF untouched.", 0.0, 1600.0, 1.0, "slider"},
+        {"DoodadFadeExponent", WXL_SETTING_KIND_NUMBER, "How the fade distances follow the far clip: 1 in proportion (700 of 1277: 0.55), 0.5 its square root (0.74: the\nsmall objects kept past 100 yards, half the measured gain; not confirmed). Followed live.", 0.0, 1.0, 0.050000000000000003, "slider"},
+        {"DoodadFadeBand", WXL_SETTING_KIND_NUMBER, "A doodad fades out over this share of its fade distance, where it is wider than the client's 10 to 50 yards (a\nquarter, a fade the eye follows instead of a pop at 100 to 200 yards; not confirmed). 0: the client's. The fade is\nthe doodad's distance fade the levels' screen door draws (lod/FadeSource.hpp). Followed live.", 0.0, 0.5, 0.050000000000000003, "slider"},
     };
     template <class Self, class F>
     static void Each(Self& s, F&& f)
@@ -32,5 +35,8 @@ struct wxl::SettingsTraits<::ModernM2LodSettings>
         f(kInfos[6], s.LodFileScale);
         f(kInfos[7], s.LodForceLevel);
         f(kInfos[8], s.LodLogSeconds);
+        f(kInfos[9], s.DoodadFadeFarClipReference);
+        f(kInfos[10], s.DoodadFadeExponent);
+        f(kInfos[11], s.DoodadFadeBand);
     }
 };

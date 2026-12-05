@@ -10,7 +10,8 @@ struct ModernM2RenderSettings;
 namespace wxl_modern_m2::render
 {
     /// The hooks taken whatever Enabled: the wide indices (WideIndices), the blend states and modes, the blend add of
-    /// newer particles (ParticleBlendAdd, BlendAddRule). Logs what is not in.
+    /// newer particles (ParticleBlendAdd, BlendAddRule), any model's particle budget and z source (ParticleBudget,
+    /// ParticleZSource). Logs what is not in.
     void Install(const ModernM2RenderSettings& settings);
 
     /// The newer models' switches the native functions read, set before they go in; logs the opaque ribbons' draw.

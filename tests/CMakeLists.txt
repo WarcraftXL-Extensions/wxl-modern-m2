@@ -23,6 +23,11 @@ wxl_add_unit_test(wxl-modern-m2-arena-range SOURCES ArenaRangeTest.cpp INCLUDE "
 wxl_add_unit_test(wxl-modern-m2-occlusion-rule SOURCES OcclusionRuleTest.cpp INCLUDE "${src}")
 # Which animation ids past the client's 505 are kept at its resolution (animate/RetailAnimIds.hpp), device-free.
 wxl_add_unit_test(wxl-modern-m2-retail-anim-ids SOURCES RetailAnimIdsTest.cpp INCLUDE "${src}")
+# The animation pool on real threads (animate/AnimatePool.hpp): every item of a job run once, all before Run returns, jobs
+# one after the other, the workers taking part at the caller's x87 precision, a fault on the calling thread closing the
+# job, idle workers costing no processor time.
+wxl_add_unit_test(wxl-modern-m2-animate-pool SOURCES AnimatePoolTest.cpp "${src}/animate/AnimatePool.cpp" INCLUDE "${src}"
+    LINK WarcraftXL::sdk synchronization)
 # A ribbon's curve without the client: through every edge, straight on a straight trail, by the circle on a turning one.
 wxl_add_unit_test(wxl-modern-m2-ribbon-curve SOURCES RibbonCurveTest.cpp INCLUDE "${src}")
 wxl_add_unit_test(wxl-modern-m2-skin-split SOURCES SkinSplitTest.cpp "${src}/bind/SkinSplit.cpp" INCLUDE "${src}"
@@ -65,6 +70,9 @@ wxl_add_unit_test(wxl-modern-m2-shoulder-geosets SOURCES ShoulderGeosetsTest.cpp
 wxl_add_unit_test(wxl-modern-m2-own-textures SOURCES OwnTexturesTest.cpp "${src}/character/sheet/OwnTextures.cpp" INCLUDE "${src}")
 # A newer model's point light given its file's reach: the client's terms, the curve, the reaches refused.
 wxl_add_unit_test(wxl-modern-m2-light-attenuation SOURCES LightAttenuationTest.cpp INCLUDE "${src}")
+# Any model's particle pools (render/particles/Budget.hpp), device-free: rounded up with a spare slot, a child's by its
+# parent's under the ceiling, the falloff lifted under one particle.
+wxl_add_unit_test(wxl-modern-m2-particle-budget SOURCES ParticleBudgetTest.cpp INCLUDE "${src}")
 
 # Every chunk and header array of every model file of a corpus has a named handler and fits its layout
 # (WXL_CORPUS_DIR, folders separated by ';'; skipped without).
@@ -86,7 +94,8 @@ file(GLOB WXL_MODERN_M2_NATIVE CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/nati
      "${PROJECT_SOURCE_DIR}/src/character/items/*.cpp" "${PROJECT_SOURCE_DIR}/src/character/looks/*.cpp" "${PROJECT_SOURCE_DIR}/src/physics/*.cpp"
      "${PROJECT_SOURCE_DIR}/src/wind/*.cpp")
 list(FILTER WXL_MODERN_M2_NATIVE EXCLUDE REGEX "/Install.cpp$")
-list(APPEND WXL_MODERN_M2_NATIVE "${PROJECT_SOURCE_DIR}/src/render/Configuration.cpp" "${PROJECT_SOURCE_DIR}/src/render/DrawTag.cpp"
+list(APPEND WXL_MODERN_M2_NATIVE "${PROJECT_SOURCE_DIR}/src/animate/AnimatePool.cpp" "${PROJECT_SOURCE_DIR}/src/animate/AnimateThreads.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/Configuration.cpp" "${PROJECT_SOURCE_DIR}/src/render/DrawTag.cpp"
      "${PROJECT_SOURCE_DIR}/src/render/Programs.cpp"
      "${PROJECT_SOURCE_DIR}/src/render/ProgramFamilies.cpp"
      "${PROJECT_SOURCE_DIR}/src/render/LateFog.cpp" "${PROJECT_SOURCE_DIR}/src/render/SceneStats.cpp"
@@ -94,7 +103,7 @@ list(APPEND WXL_MODERN_M2_NATIVE "${PROJECT_SOURCE_DIR}/src/render/Configuration
      "${PROJECT_SOURCE_DIR}/src/render/wide/SkinLayout.cpp"
      "${PROJECT_SOURCE_DIR}/src/diagnostics/RibbonTrace.cpp")
 wxl_add_stock_test(wxl-modern-m2-native SOURCES NativeStockTest.cpp ${WXL_MODERN_M2_NATIVE}
-                   LINK WarcraftXL::sdk wxl-modern-m2-format)
+                   LINK WarcraftXL::sdk wxl-modern-m2-format synchronization)
 target_include_directories(wxl-modern-m2-native PRIVATE "${PROJECT_SOURCE_DIR}/src")
 if(MSVC)
     target_compile_options(wxl-modern-m2-native PRIVATE /FIcstring /wd4068)
@@ -113,6 +122,11 @@ target_include_directories(wxl-modern-m2-blend-modes PRIVATE "${PROJECT_SOURCE_D
 # own image (skipped without $WXL_WOW_EXE).
 wxl_add_stock_test(wxl-modern-m2-hand-rows SOURCES HandRowCallersTest.cpp LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-m2-hand-rows PRIVATE "${PROJECT_SOURCE_DIR}/src")
+
+# What the AnimateMT phase on the animation pool rests on (animate/AnimateThreads.hpp), in Wow.exe's own image: the
+# client's threaded branch, the early return of a model already stamped, the closure of AnimateMT's calls and the
+# texture transform pivot as its only writable address (skipped without $WXL_WOW_EXE).
+wxl_add_stock_test(wxl-modern-m2-animate-threads SOURCES AnimateThreadsStockTest.cpp LINK WarcraftXL::sdk)
 
 # The model programs (ModelProgramsTest.cpp, ModelProgramsEffects.inl, ProgramMachine.hpp): the family table, the compiled
 # code's form and the cache on disk, then every family compiled from programs/*.hlsl as the extension compiles them (with
@@ -176,6 +190,9 @@ wxl_add_unit_test(wxl-modern-m2-wind-tables SOURCES WindTablesTest.cpp "${src}/w
 # batches' tag, LDV1 and distance skins held to their profile on made-up files.
 wxl_add_unit_test(wxl-modern-m2-lod-select SOURCES LodTest.cpp "${src}/lod/Select.cpp" "${src}/lod/Fade.cpp" "${src}/lod/Track.cpp"
                   "${src}/render/DrawTag.cpp" INCLUDE "${src}" LINK wxl-modern-m2-format)
+# The doodads' fade distances against the far clip (lod/DoodadFadeScale.hpp), device-free: the client's own without a
+# reference or past it, brought down by the exponent, the band widened, the end kept past the band.
+wxl_add_unit_test(wxl-modern-m2-doodad-fade SOURCES DoodadFadeTest.cpp INCLUDE "${src}")
 
 # The distance skins of every newer model of WXL_LOD_MODELS (folders separated by ';', the exported files with their
 # names): LDV1, the levels, each _lodNN.skin found and held to the model's first profile, the missing ones named (skipped

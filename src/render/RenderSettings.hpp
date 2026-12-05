@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The settings of the model draw: wide indices, effects, particles, ribbons, blend 7 and the instanced runs.
+// The settings of the model draw: wide indices, effects, particles (their draw, budget and z source), ribbons, blend 7
+// and the instanced runs.
 
 #pragma once
 
@@ -108,4 +109,11 @@ struct WXL_SETTINGS("ModernM2") ModernM2RenderSettings
     /// 20 yards from a light, 4 % of it; the mechagnome's selection background, lit by its nine point lights alone
     /// (four reaching 84 yards), drew its far half (the lamp post, the crates) black. Followed at once.
     WXL_SETTING() bool NewerLightAttenuation = true;
+    /// Any model's particle pools rounded up with one spare slot, and an emitter of about one particle at a time kept out
+    /// of the distance falloff, so an effect of one particle at a time never blinks out. Off: the client's pools, rounded
+    /// to nearest. Read at start.
+    WXL_SETTING() bool ParticleBudget = true;
+    /// An emitter's z source of 255, which newer models write for "no point source", read as the client's 0: a rising
+    /// cone stays one instead of a sideways spray. Read at start.
+    WXL_SETTING() bool ParticleZSource = true;
 };

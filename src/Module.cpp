@@ -2,12 +2,14 @@
 // wxl-modern-m2: newer model files read natively, wide submesh starts, added blend states, a large-buffer range.
 
 #include "animate/AnimateSettings.settings.hpp"
+#include "animate/AnimateThreads.hpp"
 #include "animate/RetailAnimIds.hpp"
 #include "character/CharacterSettings.settings.hpp"
 #include "character/Install.hpp"
 #include "character/looks/LookScript.hpp"
 #include "character/looks/Looks.hpp"
 #include "diagnostics/RibbonTrace.hpp"
+#include "lod/DoodadFadeScale.hpp"
 #include "lod/FadeSource.hpp"
 #include "lod/Install.hpp"
 #include "lod/LodSettings.settings.hpp"
@@ -77,6 +79,8 @@ class ModernM2 : public Extension
             InstallNewer();
         // A unit's alpha must be told apart from a doodad's distance fade before the levels list their batches.
         wxl_modern_m2::lod::InstallFadeSource(*diagnosticsSettings);
+        // The doodads' fade distances brought to the view's end, read at each world pass.
+        wxl_modern_m2::lod::doodadfade::Install(&lodSettings.Values());
         // The wind: the physics reads it.
         wxl_modern_m2::wind::Install();
         wxl_modern_m2::native::InstallHitTestGuard(*nativeSettings);
@@ -103,6 +107,8 @@ class ModernM2 : public Extension
         // A unit's animation past 505 its model has kept (animate/RetailAnimIds.hpp): the hooks go in whatever the
         // setting, which is followed live.
         wxl_modern_m2::animate::Install(*animateSettings);
+        // The AnimateMT phase of the native CM2Scene::Animate over the animation pool (AnimateThreads), once it is in.
+        wxl_modern_m2::animate::threads::Install(*animateSettings, loadGroup);
         const bool loaded = wxl_modern_m2::native::InstallLoad(loadGroup);
         wxl_modern_m2::character::Install(*characterSettings, *diagnosticsSettings, loaded);
         wxl_modern_m2::native::TellLoad(loaded);
@@ -145,6 +151,7 @@ class ModernM2 : public Extension
     void OnWorldRender(void* device) override
     {
         wxl_modern_m2::render::configuration::Settle();
+        wxl_modern_m2::lod::doodadfade::NewFrame();
         wxl_modern_m2::render::worldpass::NewFrame(device);
         wxl_modern_m2::render::depthfade::NewFrame();
         wxl_modern_m2::render::latefog::NewFrame();
