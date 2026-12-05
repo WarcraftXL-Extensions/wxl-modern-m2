@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The native model functions beside Wow.exe's own, through Wow.exe's entry points (each native laid over its
 // function): load and parse, textures, skin and key file names, skin set-up and effects, a bone's primary sequence, the batch
-// readers and the device's bone budget. The client's
+// readers, the device's bone budget, the effect choices and the shadow batch draw. The client's
 // models must give Wow.exe's results byte for byte; newer models (WXL_NEWER_MODELS, folders separated by ';' or '|') must load,
 // relocate only pointer fields, keep their memory budget, and set up their skins.
 
@@ -31,6 +31,7 @@
 #include "format/Newer.hpp"
 #include "lod/Config.hpp"
 #include "lod/LodSettings.hpp"
+#include "render/EdgeFade.hpp"
 #include "render/InstanceLights.hpp"
 #include "render/LightAttenuation.hpp"
 #include "render/Programs.hpp"
@@ -108,6 +109,8 @@ namespace
 #include "NativeStockBatchReaders.inl"
 #include "NativeStockDeviceBones.inl"
 #include "NativeStockScene.inl"
+#include "NativeStockEffects.inl"
+#include "NativeStockShadowBatch.inl"
 }
 
 int main(int argc, char** argv)
@@ -162,6 +165,8 @@ int main(int argc, char** argv)
     SkinSheetUpload();
     BatchReaders();
     DeviceBonesTests(cache);
+    EffectChoices();
+    ShadowBatches(cache);
 
     if (const char* dir = std::getenv("WXL_STOCK_MODELS"); dir && *dir)
     {

@@ -1,217 +1,196 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Shared::GetEffect (batch): newer effects mapped onto the client's, an added layer or an environment map onto its nearest program,
-// effect 3 and effects 4 and 6 onto retail's own (ours: programs/ModelPixel.hlsl, and programs/ModelFade.hlsl for effect 6's
-// VS_Diffuse_T1_T1).
+// CM2Shared_GetEffect_00836C90: the shader effect of a skin batch. An ordinary batch (no 0x8000 in its shader id)
+// takes the effect the counted function gives (CM2Shared::GetEffect, by its address: the native once laid over it).
+// A named effect (0x8000, its number N in the low bits) takes one of the client's three effects; a newer model's N is
+// shifted by one and may instead be drawn with a retail program of ours, the nearest program the client has, or an
+// edge-fade program. A batch left with no effect takes the client's fallback: the counted effect of shader 0x11.
+//
+// Named effects are looked up in the client's effect manager by their vertex and pixel names joined, and made there
+// (programs, then a fixed-function pass of one stage) when missing. A newer model's choices are logged once per model
+// and note. A client model's effect 0 (the merged-layer mark) has no effect.
 
+#include "native/Natives.hpp"
 
+#include "bind/ModelSide.hpp"
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
-#include "client/Types.hpp"
 #include "render/EdgeFade.hpp"
 #include "render/Programs.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CM2Shared.hpp"
 #include "wxl/offsets/CShaderEffect.hpp"
 #include "wxl/offsets/CShaderEffectManager.hpp"
 
+#include <cstdint>
+#include <cstdio>
+
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::client;
-
     namespace
     {
-        namespace stock
+        using namespace client;
+        namespace off = ::wxl::offsets;
+
+        /// The counted function as called through its address: every argument a zero-extended 32-bit slot.
+        using CountEffectFn = CShaderEffect*(__fastcall*)(CM2Shared* self, void* edx, uint32_t textureCount, uint32_t shader,
+                                                          uint32_t textureCoordComboIndex);
+        using FindEffectFn = CShaderEffect*(__cdecl*)(const char* name);
+        using InitEffectFn = void(__fastcall*)(CShaderEffect* effect, void* edx, const char* vertex, const char* pixel);
+        using FixedPassFn = void(__fastcall*)(CShaderEffect* effect, void* edx, const EGxTexOp* colorOps, const EGxTexOp* alphaOps,
+                                              uint32_t stages);
+
+        constexpr uint16_t kNamedEffect = 0x8000;   ///< M2Batch::m_shader: a named effect, its number below
+        constexpr uint16_t kEffectMask = 0x7FFF;
+        constexpr uint32_t kFallbackShader = 0x11;  ///< the client's fallback: Mod then Mod
+        constexpr uint16_t kHasEdgeFadeRecord = 0x8; ///< M2Batch::m_geosetIndex (second flags): the batch has an EDGF record
+        constexpr uint32_t kClientEffects = 3;      ///< the client's named effects, 1 to 3
+        constexpr size_t kNameRoom = 256;           ///< the effect's name: the vertex then the pixel program's
+
+        /// A named effect's programs and its fixed-function stage; a null name: none chosen.
+        struct Choice
         {
-            inline const auto CM2Shared_GetEffect_00836600 = reinterpret_cast<CShaderEffect *(__fastcall*)(CM2Shared*, void*, uint32_t, uint16_t, uint16_t)>(::wxl::offsets::CM2Shared::GetEffect);
-            inline const auto CShaderEffectManager_GetEffect = reinterpret_cast<CShaderEffect *(__cdecl*)(const char *)>(::wxl::offsets::CShaderEffectManager::GetEffect);
-            inline const auto CShaderEffectManager_CreateEffect = reinterpret_cast<CShaderEffect *(__cdecl*)(const char *)>(::wxl::offsets::CShaderEffectManager::CreateEffect);
-            inline const auto CShaderEffect_InitEffect = reinterpret_cast<void(__fastcall*)(CShaderEffect*, void*, const char *, const char *)>(::wxl::offsets::CShaderEffect::InitEffect);
-            inline const auto CShaderEffect_InitFixedFuncPass = reinterpret_cast<void(__fastcall*)(CShaderEffect*, void*, const EGxTexOp *, const EGxTexOp *, uint32_t)>(::wxl::offsets::CShaderEffect::InitFixedFuncPass);
+            const char* vertex = nullptr;
+            const char* pixel = nullptr;
+            EGxTexOp colorOp = GxTexOp_Mod;
+            EGxTexOp alphaOp = GxTexOp_PassThru;
+
+            bool Complete() const { return vertex && pixel; }
+        };
+
+        /// The client's named effect `n` (1 to 3).
+        Choice ClientEffect(uint32_t n)
+        {
+            static constexpr const char* kPixels[kClientEffects] = {"Combiners_Opaque_Mod2xNA_Alpha", "Combiners_Opaque_AddAlpha",
+                                                                    "Combiners_Opaque_AddAlpha_Alpha"};
+            return {"Diffuse_T1_Env", kPixels[n - 1], GxTexOp_Mod, GxTexOp_PassThru};
+        }
+
+        CShaderEffect* Counted(CM2Shared* self, uint32_t textureCount, uint32_t shader, uint32_t coordCombo)
+        {
+            return reinterpret_cast<CountEffectFn>(off::CM2Shared::GetEffect)(self, nullptr, textureCount, shader, coordCombo);
+        }
+
+        CShaderEffect* Fallback(CM2Shared* self, const M2Batch& batch)
+        {
+            return Counted(self, batch.m_textureCount, kFallbackShader, batch.m_textureCoordComboIndex);
+        }
+
+        /// The effect of a choice from the client's effect manager, made when missing; null when it cannot be made.
+        CShaderEffect* NamedEffect(const Choice& choice)
+        {
+            char name[kNameRoom];
+            std::snprintf(name, sizeof name, "%s%s", choice.vertex, choice.pixel);
+            if (CShaderEffect* found = reinterpret_cast<FindEffectFn>(off::CShaderEffectManager::GetEffect)(name))
+                return found;
+            CShaderEffect* effect = reinterpret_cast<FindEffectFn>(off::CShaderEffectManager::CreateEffect)(name);
+            if (!effect)
+                return nullptr;
+            reinterpret_cast<InitEffectFn>(off::CShaderEffect::InitEffect)(effect, nullptr, choice.vertex, choice.pixel);
+            const EGxTexOp colorOp = choice.colorOp, alphaOp = choice.alphaOp;
+            reinterpret_cast<FixedPassFn>(off::CShaderEffect::InitFixedFuncPass)(effect, nullptr, &colorOp, &alphaOp, 1);
+            return effect;
+        }
+
+        /// A newer model's named effect `n`: the rules in rising priority, the last that applies kept, each program
+        /// made only when the conditions before it hold. Logged once per model and note.
+        Choice NewerEffect(CM2Shared* self, bind::ModelSide& side, const M2Batch& batch, uint32_t n)
+        {
+            const bind::Switches& switches = bind::g_switches;
+            const char* file = self->m_fileName;
+            Choice choice;
+
+            // The client's effect n + 1; its effect 1 for effect 3.
+            if (n < kClientEffects)
+                choice = ClientEffect(n + 1);
+            else if (n == kClientEffects)
+                choice = ClientEffect(1);
+
+            // Effect 3's third texture added by our retail pixel program.
+            const bool addedLayer = n == 3 && programs::AddedLayerPixels();
+            if (addedLayer)
+                choice.pixel = programs::kAddedLayerPixel;
+
+            bool firstSetTwice = false;
+            const bool addAlpha = switches.addAlphaEffects && format::AddAlphaEffect(n, firstSetTwice) && programs::AddAlphaPixels() &&
+                                  (!firstSetTwice || programs::FirstSetTwiceVertices());
+            if (addAlpha)
+                choice = {firstSetTwice ? programs::kFirstSetTwiceVertex : "Diffuse_T1_Env", programs::kAddAlphaPixel, GxTexOp_Mod,
+                          GxTexOp_Mod};
+
+            const bool opaqueAlpha = switches.opaqueAlphaEffects && format::OpaqueAlphaEffect(n) && programs::OpaqueAlphaPixels() &&
+                                     programs::FirstSetTwiceVertices();
+            if (opaqueAlpha)
+                choice = {programs::kFirstSetTwiceVertex, programs::kOpaqueAlphaPixel, GxTexOp_Mod, GxTexOp_PassThru};
+
+            format::StandIn standIn{};
+            const bool stoodIn = !addAlpha && format::StandInFor(n, standIn);
+            bool standInFirstSet = false;
+            if (stoodIn)
+            {
+                standInFirstSet = switches.firstSetEffects && format::FirstSetEffect(n) && programs::FirstSetTwiceVertices();
+                choice = {standInFirstSet ? programs::kFirstSetTwiceVertex : standIn.vertex, standIn.pixel,
+                          static_cast<EGxTexOp>(standIn.colorOp), static_cast<EGxTexOp>(standIn.alphaOp)};
+            }
+
+            const bool fade = format::FadeEffect(batch.m_shader);
+            render::edgefade::EdgeEffect edge{};
+            const bool edgeFade = fade && !switches.hideFadeEffects && render::edgefade::EdgeEffectFor(n, edge) &&
+                                  programs::DeviceRunsShaderModel3() && programs::Ensure(edge.vertex);
+            if (edgeFade)
+                choice = {programs::VertexName(edge.vertex), edge.pixel, GxTexOp_Mod, GxTexOp_Mod};
+
+            if (addedLayer)
+                bind::NoteOnce(side, bind::kNoteTextures, file,
+                               "effect 3 drawn with our retail pixel program, its third texture added after the light");
+            if (addAlpha)
+                bind::NoteOnce(side, bind::kNoteEffects, file, "effects 4 and 6 drawn with our retail program (Combiners_Mod_AddAlpha)");
+            if (opaqueAlpha)
+                bind::NoteOnce(side, bind::kNoteEffects, file, "effect 23 drawn with our retail program (Combiners_Opaque_Alpha)");
+            if (standInFirstSet)
+                bind::NoteOnce(side, bind::kNoteEffects, file,
+                               "effects 5, 10, 14 and 29 read both their textures on the first coordinate set (our retail vertex program)");
+            if ((n == 3 && !addedLayer) || stoodIn)
+                bind::NoteOnce(side, bind::kNoteStandIn, file, "effects the client lacks drawn with the nearest program it has");
+            else if (n > kClientEffects && !fade && !addAlpha && !opaqueAlpha)
+                bind::NoteOnce(side, bind::kNoteEffects, file, "effects the client has no program for drawn with its fallback (Mod, Mod)");
+            if (fade)
+            {
+                if (edgeFade && !(batch.m_geosetIndex & kHasEdgeFadeRecord))
+                    bind::NoteOnce(side, bind::kNoteLegacyFade, file,
+                                   switches.legacyEdgeFade ? "edge-fade batches without an EDGF record faded by the older curve"
+                                                           : "edge-fade batches without an EDGF record drawn without a fade");
+                else if (!edgeFade)
+                    bind::NoteOnce(side, bind::kNoteFadeEffects, file,
+                                   switches.hideFadeEffects ? "edge-fade and depth-fade batches not drawn (HideFadeEffects)"
+                                                            : "edge-fade and depth-fade batches drawn with the client's fallback");
+            }
+            return choice;
         }
     }
 
-    // CM2Shared::GetEffect, Wow.exe 0x00836C90 (thiscall).
-    CShaderEffect * __fastcall CM2Shared_GetEffect_00836C90(CM2Shared* self, void* /* edx */, M2Batch * batch)
+    CShaderEffect* __fastcall CM2Shared_GetEffect_00836C90(CM2Shared* self, void* /*edx*/, M2Batch* batch)
     {
-        CShaderEffect* effect;
-
-        if (!(batch->m_shader & 0x8000)) {
-            effect = stock::CM2Shared_GetEffect_00836600(self, nullptr, batch->m_textureCount, batch->m_shader, batch->m_textureCoordComboIndex);
-        } else {
-            const char* vertexShader = nullptr;
-            const char* pixelShader = nullptr;
-            EGxTexOp colorOp = static_cast<EGxTexOp>(0);
-            EGxTexOp alphaOp = static_cast<EGxTexOp>(0);
-
-            uint32_t effectId = batch->m_shader & 0x7FFF;
-            format::StandIn standIn{};
-            bool stoodIn = false;
-            render::edgefade::EdgeEffect edge{};
-            bool edged = false;
-            bool addedLayer = false;
-            bool addAlpha = false, firstSetTwice = false;
-            bool opaqueAlpha = false;
-
-            if (bind::ModelSide* side = bind::Newer(self)) {
-                const uint32_t effect = effectId;
-                effectId += 1;
-                stoodIn = format::StandInFor(effect, standIn);
-
-                // Effect 3 (three textures, the last one added): the client's own effect 1 with our pixel program in its place,
-                // retail's Combiners_Opaque_Mod2xNA_Alpha_Add (programs/ModelPixel.hlsl), its third texture bound at stage 2 by
-                // render/TextureMatrices.cpp (ThirdLayers); without our program, the client's effect 1, its third layer left out.
-                if (effect == 3) {
-                    effectId = 1;
-                    addedLayer = programs::AddedLayerPixels();
-                    if (addedLayer)
-                        bind::NoteOnce(*side, bind::kNoteTextures, self->m_fileName,
-                                       "effect 3 (Combiners_Opaque_Mod2xNA_Alpha_Add) drawn with retail's program, its third texture added after the light (ThirdLayers)");
-                }
-
-                // Effects 4 and 6 (retail's Combiners_Mod_AddAlpha): colour t0 + t1 * t1.a, lit, alpha t0.a (12.1.7
-                // combiners_uber_2_2, case 16); the client's Mod_Add they stood in for adds t1.a to the alpha, so a batch of
-                // alpha blend whose second texture is opaque drew whole. Effect 6 reads both textures on the first set
-                // (VS_Diffuse_T1_T1): our vertex program, the second through its own matrix. Without our programs, the stand-in.
-                if (bind::g_switches.addAlphaEffects && format::AddAlphaEffect(effect, firstSetTwice))
-                    addAlpha = programs::AddAlphaPixels() && (!firstSetTwice || programs::FirstSetTwiceVertices());
-                if (addAlpha) {
-                    stoodIn = false;
-                    bind::NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
-                                   "effects 4 and 6 (Combiners_Mod_AddAlpha: t0 + t1 * t1.a, alpha t0.a) drawn with retail's program, "
-                                   "effect 6's textures both on the first coordinate set (AddAlphaEffects)");
-                }
-
-                // Effect 23 (retail's Combiners_Opaque_Alpha, VS_Diffuse_T1_T1: lerp(t0, t1, t1.a), both textures on the
-                // first set): ours. Without our programs, the fallback (the client's Mod_Mod on Diffuse_T1_T2: its second
-                // texture read at a second set the files leave at zero, black on knife_1h_stratholme_d_03).
-                if (bind::g_switches.opaqueAlphaEffects && format::OpaqueAlphaEffect(effect) && programs::OpaqueAlphaPixels() &&
-                    programs::FirstSetTwiceVertices()) {
-                    opaqueAlpha = true;
-                    bind::NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
-                                   "effect 23 (Combiners_Opaque_Alpha: lerp(t0, t1, t1.a), both textures on the first coordinate set) "
-                                   "drawn with retail's program (OpaqueAlphaEffects)");
-                }
-
-                // Effects 5, 10, 14 and 29 (retail's VS_Diffuse_T1_T1): the stand-in's program, but our vertex program reading
-                // both textures on the first set (format/Newer.hpp, FirstSetEffect). Without it, the stand-in's Diffuse_T1_T2.
-                if (stoodIn && bind::g_switches.firstSetEffects && format::FirstSetEffect(effect) && programs::FirstSetTwiceVertices()) {
-                    standIn.vertex = programs::kFirstSetTwiceVertex;
-                    bind::NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
-                                   "effects 5, 10, 14 and 29 (retail's VS_Diffuse_T1_T1) drawn with their stand-in's program, both "
-                                   "textures on the first coordinate set (FirstSetEffects)");
-                }
-
-                if ((effect == 3 && !addedLayer) || stoodIn) {
-                    bind::NoteOnce(*side, bind::kNoteStandIn, self->m_fileName,
-                                   "effects past the client's three drawn with the nearest program it has (an added layer as AddAlpha or Mod_Add, an environment map as its effect 1) until the effect step");
-                } else if (effectId > 3 && !format::FadeEffect(batch->m_shader) && !addAlpha && !opaqueAlpha) {
-                    bind::NoteOnce(*side, bind::kNoteEffects, self->m_fileName,
-                                   "effects past the client's three draw with its fallback until the effect step");
-                }
-
-                if (format::FadeEffect(batch->m_shader)) {
-                    // Ours when the effect has them and the device runs the client's shader model 3 programs (ours are paired
-                    // with its pixel programs); else undrawn while HideFadeEffects is on, the fallback's when it is off.
-                    edged = !bind::g_switches.hideFadeEffects && render::edgefade::EdgeEffectFor(effect, edge) && programs::DeviceRunsShaderModel3() &&
-                            programs::Ensure(edge.vertex);
-                    if (edged && !(batch->m_geosetIndex & 0x8)) {
-                        bind::NoteOnce(*side, bind::kNoteLegacyFade, self->m_fileName,
-                                       bind::g_switches.legacyEdgeFade
-                                     ? "edge-fade batches without an EDGF record (fog volumes, smoke, light shafts made before it) faded edge-on by the older curve, saturate(2.7 d^2 - 0.4)"
-                                     : "edge-fade batches without an EDGF record drawn without a fade while LegacyEdgeFade is off");
-                    }
-                    if (!edged) {
-                        bind::NoteOnce(*side, bind::kNoteFadeEffects, self->m_fileName,
-                                       bind::g_switches.hideFadeEffects
-                                     ? "edge-fade and depth-fade batches (fog volumes, soft glows) not drawn while HideFadeEffects is on"
-                                     : "an edge-fade or depth-fade batch of an effect with no program of ours (or on a device without shader model 3) drawn with the client's fallback");
-                    }
-                }
-            }
-
-            switch (effectId) {
-                case 0:
-                    return nullptr;
-                case 1:
-                    pixelShader = "Combiners_Opaque_Mod2xNA_Alpha";
-                    vertexShader = "Diffuse_T1_Env";
-                    colorOp = static_cast<EGxTexOp>(0);
-                    alphaOp = static_cast<EGxTexOp>(3);
-                    break;
-                case 2:
-                    pixelShader = "Combiners_Opaque_AddAlpha";
-                    vertexShader = "Diffuse_T1_Env";
-                    colorOp = static_cast<EGxTexOp>(0);
-                    alphaOp = static_cast<EGxTexOp>(3);
-                    break;
-                case 3:
-                    pixelShader = "Combiners_Opaque_AddAlpha_Alpha";
-                    vertexShader = "Diffuse_T1_Env";
-                    colorOp = static_cast<EGxTexOp>(0);
-                    alphaOp = static_cast<EGxTexOp>(3);
-                    break;
-                default:
-                    break;
-            }
-
-            if (addedLayer) {
-                pixelShader = programs::kAddedLayerPixel;
-            }
-
-            if (addAlpha) {
-                vertexShader = firstSetTwice ? programs::kFirstSetTwiceVertex : "Diffuse_T1_Env";
-                pixelShader = programs::kAddAlphaPixel;
-                colorOp = static_cast<EGxTexOp>(0);
-                alphaOp = static_cast<EGxTexOp>(0);
-            }
-
-            if (opaqueAlpha) {
-                vertexShader = programs::kFirstSetTwiceVertex;
-                pixelShader = programs::kOpaqueAlphaPixel;
-                colorOp = static_cast<EGxTexOp>(0);
-                alphaOp = static_cast<EGxTexOp>(3);
-            }
-
-            if (stoodIn) {
-                vertexShader = standIn.vertex;
-                pixelShader = standIn.pixel;
-                colorOp = static_cast<EGxTexOp>(standIn.colorOp);
-                alphaOp = static_cast<EGxTexOp>(standIn.alphaOp);
-            }
-
-            if (edged) {
-                // Our vertex program with the client's pixel program of the same blend, a pass of plain modulation.
-                vertexShader = programs::VertexName(edge.vertex);
-                pixelShader = edge.pixel;
-                colorOp = static_cast<EGxTexOp>(0);
-                alphaOp = static_cast<EGxTexOp>(0);
-            }
-
-            if (!vertexShader || !pixelShader) {
-                return stock::CM2Shared_GetEffect_00836600(self, nullptr, batch->m_textureCount, 0x11, batch->m_textureCoordComboIndex);
-            }
-
-            char effectName[256];
-            strcpy(effectName, vertexShader);
-            strcat(effectName, pixelShader);
-
-            effect = stock::CShaderEffectManager_GetEffect(effectName);
-
-            if (effect) {
+        const uint16_t shader = batch->m_shader;
+        if (!(shader & kNamedEffect))
+        {
+            if (CShaderEffect* effect = Counted(self, batch->m_textureCount, shader, batch->m_textureCoordComboIndex))
                 return effect;
-            }
-
-            effect = stock::CShaderEffectManager_CreateEffect(effectName);
-            stock::CShaderEffect_InitEffect(effect, nullptr, vertexShader, pixelShader);
-            stock::CShaderEffect_InitFixedFuncPass(effect, nullptr, &colorOp, &alphaOp, 1);
+            return Fallback(self, *batch);
         }
 
-        if (!effect) {
-            return stock::CM2Shared_GetEffect_00836600(self, nullptr, batch->m_textureCount, 0x11, batch->m_textureCoordComboIndex);
-        }
+        const uint32_t n = shader & kEffectMask;
+        Choice choice;
+        if (bind::ModelSide* side = bind::Newer(self))
+            choice = NewerEffect(self, *side, *batch, n);
+        else if (n == 0)
+            return nullptr; // the client's merged-layer mark
+        else if (n <= kClientEffects)
+            choice = ClientEffect(n);
 
-        return effect;
+        if (!choice.Complete())
+            return Fallback(self, *batch);
+        if (CShaderEffect* effect = NamedEffect(choice))
+            return effect;
+        return Fallback(self, *batch);
     }
 }

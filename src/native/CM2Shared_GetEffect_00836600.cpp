@@ -1,196 +1,171 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Shared::GetEffect (count): newer coordinates from the shader id, at most two stages.
+// CM2Shared_GetEffect_00836600: the shader effect of an ordinary batch (no 0x8000 in its shader id) from its texture
+// count, its shader id and its texture coordinate combo. A vertex program and a pixel program of the client are
+// picked by name, the effect of both names is looked up in the client's effect manager, and made (programs, then a
+// fixed-function pass) when it is not there yet.
+//
+// The shader id's bits: 0-2 the second stage's operation, 3 the second stage on the environment map, 4-6 the first
+// stage's operation, 7 the first stage on the environment map, 14 (0x4000) a newer model's one texture on the second
+// coordinate set. The shader id and the combo index are read as their 16 low bits.
+//
+// A newer model (bind::Newer) picks the coordinate set of a one-texture batch by its bit 0x4000, not by the model's
+// coordinate combo table, and logs once its batches of more than two textures. Every model's fixed-function pass has
+// at most two stages. A pair of operations the client has no pixel program for gives null, with no call to the
+// effect manager.
 
+#include "native/Natives.hpp"
 
+#include "bind/ModelSide.hpp"
 #include "bind/Newer.hpp"
-#include "client/Types.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CShaderEffect.hpp"
 #include "wxl/offsets/CShaderEffectManager.hpp"
 #include "wxl/offsets/free/S.hpp"
 
+#include <cstdint>
+#include <cstdio>
+
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::client;
-
     namespace
     {
-        namespace stock
+        using namespace client;
+        namespace off = ::wxl::offsets;
+
+        using FindEffectFn = CShaderEffect*(__cdecl*)(const char* name);
+        using InitEffectFn = void(__fastcall*)(CShaderEffect* effect, void* edx, const char* vertex, const char* pixel);
+        using FixedPassFn = void(__fastcall*)(CShaderEffect* effect, void* edx, const EGxTexOp* colorOps, const EGxTexOp* alphaOps,
+                                              uint32_t stages);
+
+        constexpr uint16_t kOpMask = 0x7;         ///< a stage's operation (shader bits 0-2 the second, 4-6 the first)
+        constexpr uint16_t kSecondOnEnv = 0x8;    ///< shader bit 3: the second stage on the environment map
+        constexpr uint16_t kFirstOpShift = 4;     ///< shader bits 4-6: the first stage's operation
+        constexpr uint16_t kFirstOnEnv = 0x80;    ///< shader bit 7: the first stage on the environment map
+        constexpr uint16_t kNewerSecondSet = 0x4000; ///< shader bit 14: a newer model's one texture on the second set
+        constexpr uint32_t kMostStages = 2;       ///< the fixed-function pass's stages
+        constexpr size_t kNameRoom = 256;         ///< the effect's name: the vertex then the pixel program's
+
+        /// The vertex program of a batch of one texture.
+        const char* OneTextureVertex(const CM2Shared* self, bool newer, uint16_t shader, uint16_t coordCombo)
         {
-            inline const auto CShaderEffectManager_GetEffect = reinterpret_cast<CShaderEffect *(__cdecl*)(const char *)>(::wxl::offsets::CShaderEffectManager::GetEffect);
-            inline const auto CShaderEffectManager_CreateEffect = reinterpret_cast<CShaderEffect *(__cdecl*)(const char *)>(::wxl::offsets::CShaderEffectManager::CreateEffect);
-            inline const auto CShaderEffect_InitEffect = reinterpret_cast<void(__fastcall*)(CShaderEffect*, void*, const char *, const char *)>(::wxl::offsets::CShaderEffect::InitEffect);
-            inline const auto CShaderEffect_InitFixedFuncPass = reinterpret_cast<void(__fastcall*)(CShaderEffect*, void*, const EGxTexOp *, const EGxTexOp *, uint32_t)>(::wxl::offsets::CShaderEffect::InitFixedFuncPass);
-            // An array through a pointer: MSVC binds a reference to an array at a fixed address wrongly.
-            inline const EGxTexOp* const s_colorOps = reinterpret_cast<const EGxTexOp*>(::wxl::offsets::s_colorOps);
-            // An array through a pointer: MSVC binds a reference to an array at a fixed address wrongly.
-            inline const EGxTexOp* const s_alphaOps = reinterpret_cast<const EGxTexOp*>(::wxl::offsets::s_alphaOps);
+            if (shader & kFirstOnEnv)
+                return "Diffuse_Env";
+            bool secondSet;
+            if (newer)
+                secondSet = (shader & kNewerSecondSet) != 0;
+            else
+                secondSet = reinterpret_cast<const uint16_t*>(static_cast<uintptr_t>(self->m_data->m_textureCoordCombos.m_offset))[coordCombo] != 0;
+            return secondSet ? "Diffuse_T2" : "Diffuse_T1";
+        }
+
+        /// The vertex program of a batch of any other texture count (two stages named).
+        const char* TwoTextureVertex(uint16_t shader)
+        {
+            const bool firstEnv = (shader & kFirstOnEnv) != 0, secondEnv = (shader & kSecondOnEnv) != 0;
+            if (firstEnv)
+                return secondEnv ? "Diffuse_Env_Env" : "Diffuse_Env_T2";
+            return secondEnv ? "Diffuse_T1_Env" : "Diffuse_T1_T2";
+        }
+
+        /// The pixel program of a batch of one texture, by its first stage's operation.
+        const char* OneTexturePixel(uint32_t first)
+        {
+            switch (first)
+            {
+            case 0: return "Combiners_Opaque";
+            case 2: return "Combiners_Decal";
+            case 3: return "Combiners_Add";
+            case 4: return "Combiners_Mod2x";
+            case 5: return "Combiners_Fade";
+            default: return "Combiners_Mod";
+            }
+        }
+
+        /// The pixel program of a batch of any other texture count, by both stages' operations; null when the client
+        /// has none for the pair.
+        const char* TwoTexturePixel(uint32_t first, uint32_t second)
+        {
+            switch (first)
+            {
+            case 0:
+                switch (second)
+                {
+                case 0: return "Combiners_Opaque_Opaque";
+                case 3: return "Combiners_Opaque_Add";
+                case 4: return "Combiners_Opaque_Mod2x";
+                case 6: return "Combiners_Opaque_Mod2xNA";
+                case 7: return "Combiners_Opaque_AddNA";
+                default: return "Combiners_Opaque_Mod";
+                }
+            case 1:
+                switch (second)
+                {
+                case 0: return "Combiners_Mod_Opaque";
+                case 3: return "Combiners_Mod_Add";
+                case 4: return "Combiners_Mod_Mod2x";
+                case 6: return "Combiners_Mod_Mod2xNA";
+                case 7: return "Combiners_Mod_AddNA";
+                default: return "Combiners_Mod_Mod";
+                }
+            case 3:
+                return second == 1 ? "Combiners_Add_Mod" : nullptr;
+            case 4:
+                // Mod then Mod2x is the name the client gives this pair.
+                if (second == 1)
+                    return "Combiners_Mod_Mod2x";
+                return second == 4 ? "Combiners_Mod2x_Mod2x" : nullptr;
+            default:
+                return nullptr;
+            }
         }
     }
 
-    // M2Array<unsigned short>::Data, inlined in Wow.exe: a function of its own here.
-    static unsigned short * __cdecl M2Array_unsigned_short_Data(M2Array_unsignedshort* self)
-    {
-        using T [[maybe_unused]] = unsigned short;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<unsigned short>::operator[], inlined in Wow.exe: a function of its own here.
-    static unsigned short & __cdecl M2Array_unsigned_short_operator(M2Array_unsignedshort* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = unsigned short;
-        return M2Array_unsigned_short_Data(const_cast<M2Array_unsignedshort*>(self))[index];
-    }
-
-    // CM2Shared::GetEffect, Wow.exe 0x00836600 (thiscall).
-    CShaderEffect * __fastcall CM2Shared_GetEffect_00836600(CM2Shared* self, void* /* edx */, uint32_t textureCount, uint16_t shader, uint16_t textureCoordComboIndex)
+    CShaderEffect* __fastcall CM2Shared_GetEffect_00836600(CM2Shared* self, void* /*edx*/, uint32_t textureCount, uint16_t shader,
+                                                           uint16_t textureCoordComboIndex)
     {
         bind::ModelSide* side = bind::Newer(self);
-        const uint32_t stages = textureCount < 2 ? textureCount : 2;
-
-        // An old-style shader id (no 0x8000) of more than two textures: retail draws its first two as well (the
-        // documented skin layout, M2GetPixelShaderID: any op count past 1 takes a two-texture combiner; 12.1.7
-        // combiners_uber_3_3 serves only effects 15, 19, 25, 27 and 35). An effect's fallback (GetEffect, batch: shader
-        // 0x11) comes here too, told by its own line.
-        if (side && textureCount > 2) {
+        if (side && textureCount > kMostStages)
             bind::NoteOnce(*side, bind::kNoteTextures, self->m_fileName,
-                           "batches of more than two textures and no effect draw with their first two, as retail's two-texture programs (an effect's fallback: its own line)");
+                           "batches of more than two textures and no effect drawn with their first two, as retail's two-texture "
+                           "programs do (an effect's fallback is told on its own line)");
+
+        const uint32_t first = (shader >> kFirstOpShift) & kOpMask;
+        const uint32_t second = shader & kOpMask;
+        const char* vertex;
+        const char* pixel;
+        if (textureCount == 1)
+        {
+            vertex = OneTextureVertex(self, side != nullptr, shader, textureCoordComboIndex);
+            pixel = OneTexturePixel(first);
         }
-
-        uint32_t ops[2];
-        ops[0] = (shader >> 4) & 7;
-        ops[1] = shader & 7;
-
-        const char* vertexShader;
-        const char* pixelShader;
-
-        if (textureCount == 1) {
-            if (shader & 0x80) {
-                vertexShader = "Diffuse_Env";
-            } else {
-                vertexShader = "Diffuse_T2";
-
-                if (side ? !(shader & 0x4000) : !M2Array_unsigned_short_operator(&(self->m_data->m_textureCoordCombos), textureCoordComboIndex)) {
-                    vertexShader = "Diffuse_T1";
-                }
-            }
-
-            switch (ops[0]) {
-                case 0:
-                    pixelShader = "Combiners_Opaque";
-                    break;
-                case 2:
-                    pixelShader = "Combiners_Decal";
-                    break;
-                case 3:
-                    pixelShader = "Combiners_Add";
-                    break;
-                case 4:
-                    pixelShader = "Combiners_Mod2x";
-                    break;
-                case 5:
-                    pixelShader = "Combiners_Fade";
-                    break;
-                default:
-                    pixelShader = "Combiners_Mod";
-                    break;
-            }
-        } else {
-            if (shader & 0x80) {
-                vertexShader = (shader & 8) ? "Diffuse_Env_Env" : "Diffuse_Env_T2";
-            } else {
-                vertexShader = (shader & 8) ? "Diffuse_T1_Env" : "Diffuse_T1_T2";
-            }
-
-            switch (ops[0]) {
-                case 0:
-                    switch (ops[1]) {
-                        case 0:
-                            pixelShader = "Combiners_Opaque_Opaque";
-                            break;
-                        case 3:
-                            pixelShader = "Combiners_Opaque_Add";
-                            break;
-                        case 4:
-                            pixelShader = "Combiners_Opaque_Mod2x";
-                            break;
-                        case 6:
-                            pixelShader = "Combiners_Opaque_Mod2xNA";
-                            break;
-                        case 7:
-                            pixelShader = "Combiners_Opaque_AddNA";
-                            break;
-                        default:
-                            pixelShader = "Combiners_Opaque_Mod";
-                            break;
-                    }
-                    break;
-                case 1:
-                    switch (ops[1]) {
-                        case 0:
-                            pixelShader = "Combiners_Mod_Opaque";
-                            break;
-                        case 3:
-                            pixelShader = "Combiners_Mod_Add";
-                            break;
-                        case 4:
-                            pixelShader = "Combiners_Mod_Mod2x";
-                            break;
-                        case 6:
-                            pixelShader = "Combiners_Mod_Mod2xNA";
-                            break;
-                        case 7:
-                            pixelShader = "Combiners_Mod_AddNA";
-                            break;
-                        default:
-                            pixelShader = "Combiners_Mod_Mod";
-                            break;
-                    }
-                    break;
-                case 3:
-                    if (ops[1] != 1) {
-                        return nullptr;
-                    }
-
-                    pixelShader = "Combiners_Add_Mod";
-                    break;
-                case 4:
-                    if (ops[1] == 1) {
-                        pixelShader = "Combiners_Mod_Mod2x";
-                    } else if (ops[1] == 4) {
-                        pixelShader = "Combiners_Mod2x_Mod2x";
-                    } else {
-                        return nullptr;
-                    }
-                    break;
-                default:
-                    return nullptr;
-            }
+        else
+        {
+            vertex = TwoTextureVertex(shader);
+            pixel = TwoTexturePixel(first, second);
         }
+        if (!pixel)
+            return nullptr;
 
-        char effectName[256];
-        strcpy(effectName, vertexShader);
-        strcat(effectName, pixelShader);
+        char name[kNameRoom];
+        std::snprintf(name, sizeof name, "%s%s", vertex, pixel);
+        if (CShaderEffect* found = reinterpret_cast<FindEffectFn>(off::CShaderEffectManager::GetEffect)(name))
+            return found;
+        CShaderEffect* effect = reinterpret_cast<FindEffectFn>(off::CShaderEffectManager::CreateEffect)(name);
+        reinterpret_cast<InitEffectFn>(off::CShaderEffect::InitEffect)(effect, nullptr, vertex, pixel);
 
-        CShaderEffect* effect = stock::CShaderEffectManager_GetEffect(effectName);
-
-        if (!effect) {
-            effect = stock::CShaderEffectManager_CreateEffect(effectName);
-            stock::CShaderEffect_InitEffect(effect, nullptr, vertexShader, pixelShader);
-
-            EGxTexOp colorOps[2];
-            EGxTexOp alphaOps[2];
-
-            for (uint32_t i = 0; i < stages; i++) {
-                colorOps[i] = stock::s_colorOps[ops[i]];
-                alphaOps[i] = stock::s_alphaOps[ops[i]];
-            }
-
-            stock::CShaderEffect_InitFixedFuncPass(effect, nullptr, colorOps, alphaOps, stages);
+        // The pass's operations from the client's tables, one stage per texture up to two; only those stages written.
+        const auto* colorTable = reinterpret_cast<const EGxTexOp*>(off::s_colorOps);
+        const auto* alphaTable = reinterpret_cast<const EGxTexOp*>(off::s_alphaOps);
+        const uint32_t stages = textureCount < kMostStages ? textureCount : kMostStages;
+        EGxTexOp colorOps[kMostStages];
+        EGxTexOp alphaOps[kMostStages];
+        for (uint32_t i = 0; i < stages; ++i)
+        {
+            const uint32_t op = i == 0 ? first : second;
+            colorOps[i] = colorTable[op];
+            alphaOps[i] = alphaTable[op];
         }
-
+        reinterpret_cast<FixedPassFn>(off::CShaderEffect::InitFixedFuncPass)(effect, nullptr, colorOps, alphaOps, stages);
         return effect;
     }
 }
