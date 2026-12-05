@@ -4,13 +4,12 @@
 #include "client/Types.hpp"
 #include "bind/FileNames.hpp"
 #include "bind/Newer.hpp"
+#include "native/DeviceBones.hpp"
 #include "native/Natives.hpp"
 #include "render/BlendModes.hpp"
 
 #include <span>
 #include <vector>
-#include "wxl/offsets/CGxDevice.hpp"
-#include "wxl/offsets/free/G.hpp"
 
 namespace wxl_modern_m2::native
 {
@@ -18,26 +17,6 @@ namespace wxl_modern_m2::native
 
     namespace
     {
-        namespace stock
-        {
-            inline const auto CGxDevice_Caps = reinterpret_cast<CGxCaps &(__fastcall*)(CGxDevice*, void*)>(::wxl::offsets::BSN::BSNEncodedObject_Battlenet_Presence_FieldVal_Protocol::GetEncoder);
-            inline auto& g_theGxDevicePtr = *reinterpret_cast<CGxDevice **>(::wxl::offsets::g_theGxDevicePtr);
-        }
-
-        /// The bones a skin may use on the device: with shaders (the cache's flag 8), the device's first count of vertex
-        /// constants less those its programs keep, three a bone; at most 256.
-        uint32_t DeviceBones(const CM2Shared* self)
-        {
-            uint32_t maxBones = 256;
-            if (self->m_cache->m_flags & 8) {
-                const uint32_t constants = stock::CGxDevice_Caps(stock::g_theGxDevicePtr, nullptr).m_shaderConstants[0];
-                const uint32_t bones = (constants > 0xC0 ? constants - 64 : constants - 32) / 3;
-                if (bones < maxBones)
-                    maxBones = bones;
-            }
-            return maxBones;
-        }
-
         /// A texture's name array lent a name for the client's call, the array it had kept to be put back.
         struct LentName
         {
