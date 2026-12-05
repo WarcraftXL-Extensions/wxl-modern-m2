@@ -216,8 +216,8 @@
         const void* standIn = nullptr; ///< laid back when taken off, for a client function the laid image cannot run
     };
     const Native kLoadGroup[] = {
-        {off::CM2Shared::Load, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_Load)},
-        {off::CM2Shared::FinishLoading, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_FinishLoading)},
+        {off::CM2Shared::Load, reinterpret_cast<const void*>(&LoadRelay)},
+        {off::CM2Shared::FinishLoading, reinterpret_cast<const void*>(&FinishLoadingRelay)},
         {off::CM2Shared::CancelAllDeferredSequences::CM2Shared::dtor, reinterpret_cast<const void*>(&DtorRelay)},
         {off::MakeSkinFileName, reinterpret_cast<const void*>(&SkinNameRelay), reinterpret_cast<const void*>(&SkinName)},
     };
@@ -230,10 +230,10 @@
 
     // A newer model's streamed sequences: Wow.exe's own LoadLowPrioritySequence around the wrapper that names their key
     // files, its loaded callback (0x0083D840) and FinishLoadingLowPrioritySequence (0x0083CA90) around the native that
-    // parses one sequence's keys.
+    // parses one sequence's keys (a client model's through Wow.exe's own, given back).
     const Native kSequenceGroup[] = {
         {off::MakeAnimFileName, reinterpret_cast<const void*>(&AnimNameRelay), reinterpret_cast<const void*>(&AnimName)},
-        {off::CM2Shared::FinishLoadingLowPrioritySequence, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_FinishLoadingLowPrioritySequence)},
+        {off::CM2Shared::FinishLoadingLowPrioritySequence, reinterpret_cast<const void*>(&FinishSequenceRelay)},
     };
 
     template <size_t N>

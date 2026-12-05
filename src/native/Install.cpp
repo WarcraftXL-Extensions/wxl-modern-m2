@@ -46,7 +46,7 @@ namespace wxl_modern_m2::native
             return true;
         }
         // Each replacement is the whole function: its hook's next link is never called. A wrapper calls the client's
-        // function through native::g_original.
+        // function through native::g_original (the load and the parse do for the client's own models).
         wxl::Hook<decltype(&native::CM2Shared_Load)> g_load;
         wxl::Hook<decltype(&native::CM2Shared_FinishLoading)> g_finishLoading;
         wxl::Hook<decltype(&native::CM2Shared_dtor)> g_dtor;
@@ -109,7 +109,8 @@ namespace wxl_modern_m2::native
         const bool all =
             Wrap(g_dtor, "CM2Shared::~CM2Shared", off::CM2Shared::CancelAllDeferredSequences::CM2Shared::dtor, &native::CM2Shared_dtor,
                  g_original.sharedDtor) &&
-            Replace(g_finishLoading, "CM2Shared::FinishLoading", off::CM2Shared::FinishLoading, &native::CM2Shared_FinishLoading) &&
+            Wrap(g_finishLoading, "CM2Shared::FinishLoading", off::CM2Shared::FinishLoading, &native::CM2Shared_FinishLoading,
+                 g_original.finishLoading) &&
             Wrap(g_initialize, "CM2Shared::Initialize", off::CM2Shared::Initialize, &native::CM2Shared_Initialize, g_original.initialize) &&
             Wrap(g_skinName, "MakeSkinFileName", off::MakeSkinFileName, &native::MakeSkinFileName, g_original.makeSkinFileName) &&
             Replace(g_initializeSkin, "CM2Shared::InitializeSkinProfile", off::CM2Shared::InitializeSkinProfile,
@@ -136,8 +137,8 @@ namespace wxl_modern_m2::native
         bind::g_switches.streamedSequences =
             all &&
             Wrap(g_animName, "MakeAnimFileName", off::MakeAnimFileName, &native::MakeAnimFileName, g_original.makeAnimFileName) &&
-            Replace(g_finishSequence, "CM2Shared::FinishLoadingLowPrioritySequence", off::CM2Shared::FinishLoadingLowPrioritySequence,
-                    &native::CM2Shared_FinishLoadingLowPrioritySequence);
+            Wrap(g_finishSequence, "CM2Shared::FinishLoadingLowPrioritySequence", off::CM2Shared::FinishLoadingLowPrioritySequence,
+                 &native::CM2Shared_FinishLoadingLowPrioritySequence, g_original.finishSequence);
         bind::g_switches.skeletonParents = s.SkeletonParents;
         bind::g_switches.skeletonParentPivots = s.SkeletonParentPivots;
         wxl::Log::Info("models: chunked models' skeleton files (SKID) {}; their streamed sequences (.anim by AFID) {}; a "
@@ -157,7 +158,7 @@ namespace wxl_modern_m2::native
         const bool geosets = loadGroup && Replace(g_geometryVisible, "CM2Model::SetGeometryVisible", off::CM2Model::SetGeometryVisible,
                                                   &native::CM2Model_SetGeometryVisible);
         // The load last: no newer model is read unless everything that handles one is in.
-        return loadGroup && geosets && Replace(g_load, "CM2Shared::Load", off::CM2Shared::Load, &native::CM2Shared_Load);
+        return loadGroup && geosets && Wrap(g_load, "CM2Shared::Load", off::CM2Shared::Load, &native::CM2Shared_Load, g_original.load);
     }
 
     void TellLoad(bool loaded)

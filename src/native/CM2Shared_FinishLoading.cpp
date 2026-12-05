@@ -1,28 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Shared::FinishLoading: a chunked model's MD20 block of 272-274 parsed in place.
+// CM2Shared::FinishLoading: parses a shared model's MD20 block once read. The client's own models go to the client's
+// function. A newer model's arrays are parsed where they lie (its skeleton files' too, its skeleton's parent composed
+// in), its streamed sequences named, its physics and particle extras read; what the rest cannot hold is refused with
+// its reason.
 
-
-#include "client/Types.hpp"
 #include "native/Natives.hpp"
-#include "bind/Newer.hpp"
-#include "format/Newer.hpp"
+#include "native/Skeletons.hpp"
+
 #include "bind/ModelExtras.hpp"
+#include "bind/ModelSide.hpp"
+#include "bind/Newer.hpp"
 #include "bind/Skeleton.hpp"
 #include "bind/SkeletonParent.hpp"
-#include "native/Skeletons.hpp"
+#include "client/Types.hpp"
+#include "format/Newer.hpp"
 #include "physics/Physics.hpp"
 #include "render/LightAttenuation.hpp"
 
 #include "wxl/Log.hpp"
-
-#include <algorithm>
-#include <chrono>
-
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CM2Shared.hpp"
 #include "wxl/offsets/free/M.hpp"
 #include "wxl/offsets/free/S.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <span>
 
 namespace wxl_modern_m2::native
 {
@@ -30,450 +35,338 @@ namespace wxl_modern_m2::native
 
     namespace
     {
+        namespace off = ::wxl::offsets;
         namespace stock
         {
-            inline const auto M2Init_00835B80 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_char &)>(::wxl::offsets::M2Init_char);
-            inline const auto M2Init_00835C20 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Loop &)>(::wxl::offsets::M2Init_M2Loop);
-            inline const auto M2Init_00835C70 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Sequence &)>(::wxl::offsets::M2Init_M2Sequence);
-            inline const auto M2Init_00835DF0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_unsignedshort &)>(::wxl::offsets::M2Init_unsigned_short);
-            inline const auto M2Init_008385A0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2CompBone &)>(::wxl::offsets::M2Init_M2CompBone);
-            inline const auto M2Init_00835AE0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Vertex &)>(::wxl::offsets::M2Init_M2Vertex);
-            inline const auto M2Init_00837EE0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Color &)>(::wxl::offsets::M2Init_M2Color);
-            inline const auto M2Init_00836B60 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Texture &)>(::wxl::offsets::M2Init_M2Texture);
-            inline const auto M2Init_008382A0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2TextureWeight &)>(::wxl::offsets::M2Init_M2TextureWeight);
-            inline const auto M2Init_00838B10 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2TextureTransform &)>(::wxl::offsets::M2Init_M2TextureTransform);
-            inline const auto M2Init_00835C20_2 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Material &)>(::wxl::offsets::M2Init_M2Loop);
-            inline const auto M2Init_00835BD0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_C3Vector &)>(::wxl::offsets::M2Init_C3Vector);
-            inline const auto M2Init_00839080 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Attachment &)>(::wxl::offsets::M2Init_M2Attachment);
-            inline const auto M2Init_00836E40 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Event &)>(::wxl::offsets::M2Init_M2Event);
-            inline const auto M2Init_00839270 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Light &)>(::wxl::offsets::M2Init_M2Light);
-            inline const auto M2Init_00839EF0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Camera &)>(::wxl::offsets::M2Init_M2Camera);
-            inline const auto M2Init_0083A460 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Ribbon &)>(::wxl::offsets::M2Init_M2Ribbon);
-            inline const auto M2Init_0083AF90 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Particle &)>(::wxl::offsets::M2Init_M2Particle);
-            inline const auto CM2Shared_Initialize = reinterpret_cast<int32_t(__fastcall*)(CM2Shared*, void*)>(::wxl::offsets::CM2Shared::Initialize);
-            inline const auto SMemAlloc = reinterpret_cast<void *(__stdcall*)(size_t, const char *, int32_t, uint32_t)>(::wxl::offsets::SMemAlloc);
-            inline auto& s_sequenceData = *reinterpret_cast<uint8_t **>(::wxl::offsets::s_sequenceData);
+            inline const auto SMemAlloc = reinterpret_cast<void*(__stdcall*)(size_t, const char*, int32_t, uint32_t)>(off::SMemAlloc);
+            inline const auto CM2Shared_Initialize = reinterpret_cast<int32_t(__fastcall*)(CM2Shared*, void*)>(off::CM2Shared::Initialize);
         }
 
-        /// A parsed track's first key of its first sequence (0 when it has none); a global track (its keys in array 0
-        /// whatever the sequence) or a model whose first sequence holds its keys (flag 0x20) only: a streamed one's keys
-        /// are not there yet.
-        float FirstKey(const M2Data& data, const M2Track_float& track)
+        using Clock = std::chrono::steady_clock;
+
+        /// One of the client's array readers (cdecl): base, size, the header, the array. Non-zero once relocated.
+        using Reader = int32_t(__cdecl*)(uint8_t* base, uint32_t size, M2Data* data, void* array);
+
+        constexpr const char* kAllocFile = ".\\M2Shared.cpp";
+        constexpr uint32_t kSharedLoaded = 0x1;     ///< CM2Shared::m_flags: parsed and set up
+        constexpr uint32_t kModelPhysics = 0x20;    ///< M2Data::m_flags: the model has a physics rig
+        constexpr uint32_t kModelClientBits = 0x60; ///< M2Data::m_flags the client's set-up takes for its own
+        constexpr uint32_t kSequenceHeld = 0x20;    ///< M2Sequence::m_flags: its keys are in the model's file
+        constexpr uint16_t kNoLoop = 0xFFFF;        ///< a track on no global loop
+        constexpr uint16_t kPointLight = 1;
+        constexpr uint32_t kMaxSetAside = 64;
+
+        /// Skeletons whose parent (SKPD) was set aside, by their first file's FileDataID, for the process's life.
+        uint32_t g_setAside[kMaxSetAside];
+        uint32_t g_setAsideCount = 0;
+
+        bool IsSetAside(uint32_t fileDataId) { return std::find(g_setAside, g_setAside + g_setAsideCount, fileDataId) != g_setAside + g_setAsideCount; }
+
+        void PutAside(uint32_t fileDataId)
         {
-            struct Array { uint32_t count, offset; };
-            const auto& sequences = reinterpret_cast<const Array&>(data.m_sequences);
-            const bool embedded = sequences.count && sequences.offset &&
-                                  (reinterpret_cast<const M2Sequence*>(static_cast<uintptr_t>(sequences.offset))->m_flags & 0x20);
-            if (track.m_loopIndex == 0xFFFF && !embedded)
-                return 0.0f;
-            const auto& keys = reinterpret_cast<const Array&>(track.m_sequenceKeys);
-            if (!keys.count || !keys.offset)
-                return 0.0f;
-            const auto& first = *reinterpret_cast<const Array*>(static_cast<uintptr_t>(keys.offset));
-            return first.count && first.offset ? *reinterpret_cast<const float*>(static_cast<uintptr_t>(first.offset)) : 0.0f;
+            if (g_setAsideCount < kMaxSetAside)
+                g_setAside[g_setAsideCount++] = fileDataId;
         }
 
-        /// Logs once per newer model load its point lights and the reach their file gives.
-        void NoteLightReach(const M2Data& data, const char* fileName)
+        double MillisecondsSince(Clock::time_point start)
         {
-            const auto* lights = reinterpret_cast<const M2Light*>(static_cast<uintptr_t>(data.m_lights.m_offset));
-            uint32_t points = 0, reached = 0, directional = 0;
-            float nearest = 0.0f, farthest = 0.0f;
-            for (uint32_t i = 0; lights && i < data.m_lights.m_count; ++i) {
-                if (lights[i].m_type != 1) {
-                    ++directional;
+            return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        }
+
+        int32_t Refused(const CM2Shared* self, const char* why)
+        {
+            bind::Refuse(self->m_fileName, why);
+            return 0;
+        }
+
+        template <class T>
+        const T* Pointer(uint32_t offset) { return reinterpret_cast<const T*>(static_cast<uintptr_t>(offset)); }
+
+        /// The sequences whose keys are left to their own files (no kSequenceHeld), once parsed.
+        uint32_t StreamedSequences(const M2Data& data)
+        {
+            const M2Sequence* sequences = Pointer<M2Sequence>(data.m_sequences.m_offset);
+            uint32_t n = 0;
+            for (uint32_t i = 0; i < data.m_sequences.m_count; ++i)
+                n += !(sequences[i].m_flags & kSequenceHeld);
+            return n;
+        }
+
+        template <class Array>
+        bool ReadWith(uintptr_t reader, const bind::ArraySource& source, M2Data& data, Array& array)
+        {
+            return reinterpret_cast<Reader>(reader)(source.base, source.size, &data, &array) != 0;
+        }
+
+        /// A parent skeleton's arrays parsed as the client parses a model's: on a copy of the model's header whose seven
+        /// skeleton arrays are emptied, then taken from the parent's file alone, each read from its chunk.
+        const char* ParseParent(const M2Data& model, const bind::SkeletonFile& file, bind::ParentArrays& out)
+        {
+            M2Data copy = model;
+            copy.m_loops = {};
+            copy.m_sequences = {};
+            copy.m_sequenceIdxHashById = {};
+            copy.m_bones = {};
+            copy.m_boneIndicesById = {};
+            copy.m_attachments = {};
+            copy.m_attachmentIndicesById = {};
+            bind::Skeleton parentAlone{};
+            parentAlone.files[0] = file;
+            parentAlone.count = 1;
+            bind::ArraySources sources{};
+            if (const char* why = bind::TakeSkeletonArrays(copy, 0, parentAlone, sources))
+                return why;
+            if (!copy.m_sequences.m_count || !copy.m_bones.m_count)
+                return "the parent skeleton holds no sequence or no bone";
+            if (!bind::g_switches.streamedSequences &&
+                !format::NewerSequencesEmbedded(copy, sources.sequences.base, sources.sequences.size))
+                return "the parent skeleton's sequences stream from key files (.anim), read with StreamedSequences on";
+            const bool read = ReadWith(off::M2Init_M2Loop, sources.sequences, copy, copy.m_loops) &&
+                              ReadWith(off::M2Init_M2Sequence, sources.sequences, copy, copy.m_sequences) &&
+                              ReadWith(off::M2Init_unsigned_short, sources.sequences, copy, copy.m_sequenceIdxHashById) &&
+                              ReadWith(off::M2Init_M2CompBone, sources.bones, copy, copy.m_bones) &&
+                              (!copy.m_attachments.m_count ||
+                               ReadWith(off::M2Init_M2Attachment, sources.attachments, copy, copy.m_attachments));
+            if (!read)
+                return "the client's readers do not take the parent skeleton's arrays";
+            out = bind::ParentArrays{copy.m_loops, copy.m_sequences, copy.m_sequenceIdxHashById, copy.m_bones, copy.m_attachments};
+            return nullptr;
+        }
+
+        /// Makes the parent's sequences the model's too, or says why not.
+        const char* TryParent(const CM2Shared* self, bind::ModelSide& side, uint32_t parentId, bind::ParentUse& use)
+        {
+            bind::Skeleton& skeleton = *side.skeleton;
+            if (skeleton.count == 1)
+                if (const char* why = ReadSkeletonFile(self, side, parentId))
+                    return why;
+            if (skeleton.count < 2 || skeleton.files[1].fileDataId != parentId)
+                return "the skeleton's second file is not its parent";
+            if (bind::ParentSkeletonId(skeleton.files[1].File()))
+                return "the parent skeleton has a parent of its own";
+            bind::ParentArrays parent{};
+            if (const char* why = ParseParent(*self->m_data, skeleton.files[1], parent))
+                return why;
+            const std::span<const uint8_t> events = bind::ChunkOf(side, "PEDC");
+            const std::span<const uint8_t> bounds = bind::ChunkOf(side, "PSBC");
+            // The event times are rewritten where they lie, in the model's own buffer.
+            const std::span<uint8_t> eventsInPlace(const_cast<uint8_t*>(events.data()), events.size());
+            return bind::ComposeWithParent(*self->m_data, parent, eventsInPlace, bounds, bind::g_switches.skeletonParentPivots,
+                                           skeleton, use);
+        }
+
+        /// The model's skeleton given its parent's (SKPD) sequences, or the parent set aside for good.
+        void ComposeParent(const CM2Shared* self, bind::ModelSide& side)
+        {
+            bind::Skeleton* skeleton = side.skeleton;
+            if (!skeleton || !skeleton->count || skeleton->ownSequences)
+                return;
+            const uint32_t first = skeleton->files[0].fileDataId;
+            const uint32_t parentId = bind::ParentSkeletonId(skeleton->files[0].File());
+            if (!parentId || IsSetAside(first))
+                return;
+            const Clock::time_point start = Clock::now();
+            const bool readHere = skeleton->count == 1;
+            bind::ParentUse use;
+            const char* why = TryParent(self, side, parentId, use);
+            g_parentUnused = why;
+            if (!why)
+            {
+                wxl::Log::Info("models: {}: its skeleton's parent (FileDataID {}) gives it its sequences: {} own, {} of the parent "
+                               "({} streamed, {} aliases of its own); {} tracks hold both ({} on its global loops, {} on the "
+                               "parent's, {} of another interpolation), {} events timed from PEDC ({} left untimed), bounds from "
+                               "PSBC {}, attachments {}, {} bytes beside; pivots up to {:.4f} apart ({} bones past 0.001), {} "
+                               "bones found at another index",
+                               self->m_fileName, parentId, use.own, use.parents, use.parentsStreamed, use.aliasesOfOwn,
+                               use.tracks, use.ownLoops, use.parentLoops, use.interpolations, use.events, use.eventsLeft,
+                               use.bounds ? "yes" : "no", use.attachments ? "both" : "its own", use.roomBytes, use.pivot,
+                               use.pivotsApart, use.moved);
+                return;
+            }
+            wxl::Log::Warn("models: {}: its skeleton's parent (FileDataID {}) not used ({:.1f} ms): {}", self->m_fileName, parentId,
+                           MillisecondsSince(start), why);
+            if (readHere && skeleton->count == 2)
+            {
+                FreeA16(skeleton->files[1].bytes);
+                skeleton->bytes -= skeleton->files[1].size;
+                skeleton->files[1] = bind::SkeletonFile{};
+                skeleton->count = 1;
+            }
+            PutAside(first);
+        }
+
+        /// Reads the parents of the last skeleton file while a streamed sequence has no key file named.
+        void NameStreamedSequences(const CM2Shared* self, bind::ModelSide& side)
+        {
+            const M2Data& data = *self->m_data;
+            const std::span<const uint8_t> afid = bind::ChunkOf(side, "AFID");
+            uint32_t missing = 0;
+            bool named = bind::EveryStreamedSequenceNamed(data, afid, side.skeleton, missing);
+            while (!named && side.skeleton && side.skeleton->count && side.skeleton->count < bind::kMaxSkeletons)
+            {
+                const bind::Skeleton& skeleton = *side.skeleton;
+                const uint32_t parentId = bind::ParentSkeletonId(skeleton.files[skeleton.count - 1].File());
+                if (!parentId)
+                    break;
+                if (const char* why = ReadSkeletonFile(self, side, parentId))
+                {
+                    wxl::Log::Warn("models: {}: the skeleton parent (FileDataID {}) naming its streamed sequences not read: {}",
+                                   self->m_fileName, parentId, why);
+                    break;
+                }
+                named = bind::EveryStreamedSequenceNamed(data, afid, side.skeleton, missing);
+            }
+            if (named || missing >= data.m_sequences.m_count)
+                return;
+            const M2Sequence& sequence = Pointer<M2Sequence>(data.m_sequences.m_offset)[missing];
+            wxl::Log::Warn("models: {}: streamed sequence {} (id {}, variation {}) has no key file named (AFID): it will not play",
+                           self->m_fileName, missing, sequence.m_id, sequence.m_variationIndex);
+        }
+
+        void TellSkeleton(const CM2Shared* self, const bind::ModelSide& side, Clock::time_point start)
+        {
+            const bind::Skeleton* skeleton = side.skeleton;
+            if (!skeleton || !skeleton->count)
+                return;
+            const M2Data& data = *self->m_data;
+            const uint32_t lastParent = bind::ParentSkeletonId(skeleton->files[skeleton->count - 1].File());
+            char parentNote[96] = "";
+            if (lastParent)
+                std::snprintf(parentNote, sizeof parentNote, "; the sequences of its last file's parent (FileDataID %u) are not its own",
+                              lastParent);
+            wxl::Log::Info("models: {}: {} skeleton files ({} bytes, {:.1f} ms): {} bones, {} key bones, {} sequences ({} streamed), "
+                           "{} attachments{}",
+                           self->m_fileName, skeleton->count, skeleton->bytes, MillisecondsSince(start), data.m_bones.m_count,
+                           data.m_boneIndicesById.m_count, data.m_sequences.m_count, StreamedSequences(data),
+                           data.m_attachments.m_count, parentNote);
+        }
+
+        /// A track's first key in the first sequence, or 0 when it has none there.
+        float FirstKey(const M2Track_float& track, const M2Data& data)
+        {
+            if (!track.m_sequenceKeys.m_count)
+                return 0.0f;
+            if (track.m_loopIndex == kNoLoop &&
+                (!data.m_sequences.m_count || !(Pointer<M2Sequence>(data.m_sequences.m_offset)[0].m_flags & kSequenceHeld)))
+                return 0.0f;
+            const M2Array_float& keys = Pointer<M2Array_float>(track.m_sequenceKeys.m_offset)[0];
+            if (!keys.m_count)
+                return 0.0f;
+            float v = 0.0f;
+            std::memcpy(&v, Pointer<uint8_t>(keys.m_offset), sizeof v);
+            return v;
+        }
+
+        /// Logs what the model's point lights reach by their file (nothing written).
+        void TellLights(const CM2Shared* self)
+        {
+            const M2Data& data = *self->m_data;
+            const M2Light* lights = Pointer<M2Light>(data.m_lights.m_offset);
+            uint32_t points = 0, reaching = 0, others = 0;
+            float nearestEnd = 0.0f, farthestEnd = 0.0f;
+            for (uint32_t i = 0; i < data.m_lights.m_count; ++i)
+            {
+                if (lights[i].m_type != kPointLight)
+                {
+                    ++others;
                     continue;
                 }
-                ++points;
-                const float start = FirstKey(data, lights[i].m_attenuationStart), end = FirstKey(data, lights[i].m_attenuationEnd);
+                const float start = FirstKey(lights[i].m_attenuationStart, data);
+                const float end = FirstKey(lights[i].m_attenuationEnd, data);
                 render::Attenuation terms;
-                if (!render::FileAttenuation(start, end, terms))
-                    continue;
-                nearest = reached ? std::min(nearest, end) : end;
-                farthest = reached ? std::max(farthest, end) : end;
-                ++reached;
+                reaching += render::FileAttenuation(start, end, terms);
+                nearestEnd = points ? std::min(nearestEnd, end) : end;
+                farthestEnd = points ? std::max(farthestEnd, end) : end;
+                ++points;
             }
-            if (!points)
-                return;
-            wxl::Log::Info("models: {}: {} point light(s), {} of them given their file's reach (ends {:.1f} to {:.1f} yd) as "
-                           "1 / (1 + (d / m)^2), m the middle of start and end (not confirmed), {}; {} directional light(s)",
-                           fileName, points, reached, nearest, farthest,
-                           bind::g_switches.newerLightAttenuation ? "in place of the client's 1 / (0.7 d + 0.03 d^2) (NewerLightAttenuation)"
-                                                            : "not used while NewerLightAttenuation is off: the client's 1 / (0.7 d + 0.03 d^2)",
-                           directional);
-        }
-    }
-
-    // M2Init, inlined in Wow.exe: a function of its own here. A newer model's arrays its skeleton holds are parsed from
-    // its chunks (`sources`: offsets from each chunk's data, as the documented skeleton layout has them); while a
-    // streamed sequence's keys are parsed (s_sequenceIndex set), `anim` says which of its file's chunks each reader
-    // takes them from.
-    int32_t __cdecl M2InitNewer(uint8_t * base, uint32_t size, M2Data & data, bool newer, const bind::ArraySources& sources,
-                                const bind::AnimChunks* anim, bool skeletonOnly)
-    {
-        if (reinterpret_cast<uint8_t*>(&data) < base || reinterpret_cast<uint8_t*>(&data + 1) > base + size) {
-            return 0;
+            wxl::Log::Info("models: {}: {} point lights, {} of a reach their file gives (ends {:.2f} to {:.2f}), {}; {} other lights",
+                           self->m_fileName, points, reaching, nearestEnd, farthestEnd,
+                           bind::g_switches.newerLightAttenuation ? "drawn with it (NewerLightAttenuation)" : "drawn with the client's terms",
+                           others);
         }
 
-        if (data.m_magic != 0x3032444D) {
-            return 0;
+        /// The particles' extras, and a note when some gravity pulls sideways.
+        void BuildParticleExtras(const CM2Shared* self, bind::ModelSide& side)
+        {
+            bind::FreeExtras(side.extras); // a parse asked again
+            side.extras = bind::BuildExtras(*self->m_data, bind::FileOf(side), format::kParticleStride);
+            for (uint32_t i = 0; side.extras && i < side.extras->particles; ++i)
+                if (side.extras->particle[i].sidewaysGravity)
+                {
+                    bind::NoteOnce(side, bind::kNoteGravity, self->m_fileName,
+                                   "particles' sideways gravity dropped: the client's emitter pulls along the vertical alone");
+                    break;
+                }
         }
 
-        if (newer ? data.m_version < format::kFirstNewer || data.m_version > format::kLastNewer : data.m_version != format::kClientVersion) {
-            return 0;
-        }
-
-        auto from = [&](const bind::ArraySource& s, uint8_t*& b, uint32_t& n) {
-            b = s.base ? s.base : base;
-            n = s.base ? s.size : size;
-        };
-        auto keys = [&](std::span<uint8_t> chunk) {
-            if (anim) {
-                stock::s_sequenceData = chunk.data();
-            }
-        };
-        uint8_t* sb; uint32_t sn; from(sources.sequences, sb, sn);
-        uint8_t* bb; uint32_t bn; from(sources.bones, bb, bn);
-        uint8_t* ab; uint32_t an; from(sources.attachments, ab, an);
-
-        // A sequence of its skeleton's parent: its key file is the parent's, and so is the file's AFM2 chunk (the
-        // parent model's events and tracks, laid out by the parent's sequences). Only the bones and the attachments
-        // read it; the model's own tracks have no entry for that sequence (its events' come from PEDC, in the model).
-        if (skeletonOnly) {
-            if (!anim) {
+        /// The end both paths share once parsed: the client's set-up, then room for the streamed sequences' buffers.
+        int32_t Complete(CM2Shared* self)
+        {
+            if (!stock::CM2Shared_Initialize(self, nullptr))
                 return 0;
-            }
-
-            keys(anim->bones);
-
-            if (!stock::M2Init_008385A0(bb, bn, data, data.m_bones)) {
-                return 0;
-            }
-
-            keys(anim->attachments);
-            return stock::M2Init_00839080(ab, an, data, data.m_attachments);
+            const uint32_t streamed = StreamedSequences(*self->m_data);
+            self->m_lowPrioritySequenceBuffers =
+                static_cast<uint8_t**>(stock::SMemAlloc(static_cast<size_t>(streamed) * sizeof(uint8_t*), kAllocFile, 0, 8));
+            self->m_lowPrioritySequenceCapacity = streamed;
+            self->m_flags |= kSharedLoaded;
+            self->m_lowPrioritySequenceCount = 0;
+            return 1;
         }
 
-        if (anim) {
-            keys(anim->model);
-        }
+        int32_t FinishNewer(CM2Shared* self, bind::ModelSide& side)
+        {
+            const Clock::time_point start = Clock::now();
+            M2Data& data = *self->m_data;
+            uint8_t* block = reinterpret_cast<uint8_t*>(self->m_data);
+            const uint32_t size = self->m_fileSize;
 
-        if (!(stock::M2Init_00835B80(base, size, data, data.m_name) && stock::M2Init_00835C20(sb, sn, data, data.m_loops) && stock::M2Init_00835C70(sb, sn, data, data.m_sequences) && stock::M2Init_00835DF0(sb, sn, data, data.m_sequenceIdxHashById))) {
-            return 0;
-        }
-
-        if (anim) {
-            keys(anim->bones);
-        }
-
-        if (!(stock::M2Init_008385A0(bb, bn, data, data.m_bones) && stock::M2Init_00835DF0(bb, bn, data, data.m_boneIndicesById))) {
-            return 0;
-        }
-
-        if (anim) {
-            keys(anim->model);
-        }
-
-        if (!(stock::M2Init_00835AE0(base, size, data, data.m_vertices) && stock::M2Init_00837EE0(base, size, data, data.m_colors) && stock::M2Init_00836B60(base, size, data, data.m_textures) && stock::M2Init_008382A0(base, size, data, data.m_textureWeights) && stock::M2Init_00838B10(base, size, data, data.m_textureTransforms) && stock::M2Init_00835DF0(base, size, data, data.m_textureIndicesById) && stock::M2Init_00835C20_2(base, size, data, data.m_materials) && stock::M2Init_00835DF0(base, size, data, data.m_boneCombos) && stock::M2Init_00835DF0(base, size, data, data.m_textureCombos) && stock::M2Init_00835DF0(base, size, data, data.m_textureCoordCombos) && stock::M2Init_00835DF0(base, size, data, data.m_textureWeightCombos) && stock::M2Init_00835DF0(base, size, data, data.m_textureTransformCombos) && stock::M2Init_00835DF0(base, size, data, data.m_collisionIndices) && stock::M2Init_00835BD0(base, size, data, data.m_collisionPositions) && stock::M2Init_00835BD0(base, size, data, data.m_collisionFaceNormals))) {
-            return 0;
-        }
-
-        if (anim) {
-            keys(anim->attachments);
-        }
-
-        if (!(stock::M2Init_00839080(ab, an, data, data.m_attachments) && stock::M2Init_00835DF0(ab, an, data, data.m_attachmentIndicesById))) {
-            return 0;
-        }
-
-        if (anim) {
-            keys(anim->model);
-        }
-
-        return stock::M2Init_00836E40(base, size, data, data.m_events) && stock::M2Init_00839270(base, size, data, data.m_lights) && (newer ? M2Init_NewerCameras(base, size, data, data.m_cameras) : stock::M2Init_00839EF0(base, size, data, data.m_cameras)) && stock::M2Init_00835DF0(base, size, data, data.m_cameraIndicesById) && stock::M2Init_0083A460(base, size, data, data.m_ribbons) && (newer ? M2Init_StridedParticles(base, size, data, data.m_particles, format::kParticleStride) : stock::M2Init_0083AF90(base, size, data, data.m_particles)) && (!(data.m_flags & 8) || stock::M2Init_00835DF0(base, size, data, data.m_textureCombinerCombos));
-    }
-
-    // M2Array<M2Sequence>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Sequence * __cdecl M2Array_M2Sequence_Data(M2Array_M2Sequence* self)
-    {
-        using T [[maybe_unused]] = M2Sequence;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Sequence>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Sequence & __cdecl M2Array_M2Sequence_operator(M2Array_M2Sequence* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Sequence;
-        return M2Array_M2Sequence_Data(const_cast<M2Array_M2Sequence*>(self))[index];
-    }
-
-    // A skeleton's parent (SKPD): read whole as its skeleton was, its sequences, bones and attachments parsed by the
-    // client's readers where they lie in its chunks, then made the model's too (bind/SkeletonParent.hpp). The model is
-    // parsed already; a parent that cannot be used leaves it as it was, with its own sequences alone (logged).
-    static void UseSkeletonParent(CM2Shared* self, bind::ModelSide& side)
-    {
-        bind::Skeleton& chain = *side.skeleton;
-        const uint32_t parentId = bind::ParentSkeletonId(chain.files[0].File());
-
-        if (!parentId || chain.ownSequences) {
-            return;
-        }
-
-        // A skeleton whose parent could not be used is not given it again: the parent is read whole to find out
-        // (18 MB for the upright orc's), and the answer is the files', the same at every load.
-        static uint32_t s_unused[64];
-        static uint32_t s_unusedCount = 0;
-
-        for (uint32_t i = 0; i < s_unusedCount; i++) {
-            if (s_unused[i] == chain.files[0].fileDataId) {
-                return;
-            }
-        }
-
-        const auto started = std::chrono::steady_clock::now();
-        const char* why = nullptr;
-        bind::ParentUse use{};
-        const bool readHere = chain.count < 2;
-
-        if (readHere) {
-            why = ReadSkeletonFile(self, side, parentId);
-        } else if (chain.files[1].fileDataId != parentId) {
-            why = "another file than its SKPD's was read after its skeleton";
-        }
-
-        if (!why && bind::ParentSkeletonId(chain.files[1].File())) {
-            why = "its parent has a parent of its own, which this load does not follow";
-        }
-
-        if (!why) {
-            // The parent's arrays in a block of their own: the client's readers look at the block's sequences for
-            // each track's entries (which hold their keys, flag 0x20), so the parent's tracks are read against the
-            // parent's sequences.
-            M2Data block = *self->m_data;
-            block.m_loops = {};
-            block.m_sequences = {};
-            block.m_sequenceIdxHashById = {};
-            block.m_bones = {};
-            block.m_boneIndicesById = {};
-            block.m_attachments = {};
-            block.m_attachmentIndicesById = {};
-            bind::Skeleton one{};
-            one.files[0] = chain.files[1];
-            one.count = 1;
+            if (!bind::g_switches.records && (data.m_particles.m_count || data.m_cameras.m_count))
+                return Refused(self, "its particles and cameras are read with the record readers in (Records)");
+            const std::span<const uint8_t> skid = bind::ChunkOf(side, "SKID");
+            const bool hasSkeleton = !skid.empty();
+            if (hasSkeleton && !bind::g_switches.skeletons)
+                return Refused(self, "it has a skeleton file (SKID, .skel), read with Skeletons on");
+            if (hasSkeleton && (!side.skeleton || !side.skeleton->count))
+                if (const char* why = ReadSkeletonFile(self, side, bind::IdAt(skid, 0)))
+                    return Refused(self, why);
             bind::ArraySources sources{};
-            why = bind::TakeSkeletonArrays(block, 0, one, sources);
+            if (hasSkeleton)
+                if (const char* why = bind::TakeSkeletonArrays(data, size, *side.skeleton, sources))
+                    return Refused(self, why);
+            const bool sequencesApart = sources.sequences.base != nullptr;
+            if (const char* why = bind::NewerSequenceRefusal(data, size, sequencesApart ? sources.sequences.base : block,
+                                                             sequencesApart ? sources.sequences.size : size, hasSkeleton))
+                return Refused(self, why);
+            if (!M2InitNewer(block, size, data, true, sources, nullptr))
+                return Refused(self, hasSkeleton ? "its MD20 block or its skeleton's chunks lie outside what this load reads "
+                                                   "(versions 272 to 274, every array inside)"
+                                                 : "its MD20 block lies outside what this load reads (versions 272 to 274, every "
+                                                   "array inside)");
 
-            if (!why && (!sources.sequences.base || !sources.bones.base || !block.m_sequences.m_count)) {
-                why = "its parent holds no sequences or no bones";
-            }
-
-            if (!why && !bind::g_switches.streamedSequences &&
-                !format::NewerSequencesEmbedded(block, sources.sequences.base, sources.sequences.size)) {
-                why = "its parent's streamed sequences (.anim by FileDataID) are read with StreamedSequences on";
-            }
-
-            if (!why && !(stock::M2Init_00835C20(sources.sequences.base, sources.sequences.size, block, block.m_loops) &&
-                          stock::M2Init_00835C70(sources.sequences.base, sources.sequences.size, block, block.m_sequences) &&
-                          stock::M2Init_00835DF0(sources.sequences.base, sources.sequences.size, block, block.m_sequenceIdxHashById) &&
-                          stock::M2Init_008385A0(sources.bones.base, sources.bones.size, block, block.m_bones) &&
-                          (!sources.attachments.base ||
-                           stock::M2Init_00839080(sources.attachments.base, sources.attachments.size, block, block.m_attachments)))) {
-                why = "its parent's chunks are not ones this load reads (arrays inside them)";
-            }
-
-            if (!why) {
-                const bind::ParentArrays parent{block.m_loops, block.m_sequences, block.m_sequenceIdxHashById, block.m_bones,
-                                                block.m_attachments};
-                const std::span<const uint8_t> events = bind::ChunkOf(side, "PEDC");
-                why = bind::ComposeWithParent(*self->m_data, parent, {const_cast<uint8_t*>(events.data()), events.size()},
-                                              bind::ChunkOf(side, "PSBC"), bind::g_switches.skeletonParentPivots, chain, use);
-            }
+            if (hasSkeleton && bind::g_switches.skeletonParents)
+                ComposeParent(self, side);
+            NameStreamedSequences(self, side);
+            if (hasSkeleton)
+                TellSkeleton(self, side, start);
+            if (data.m_flags & kModelPhysics)
+                physics::Load(self, side);
+            if (data.m_lights.m_count)
+                TellLights(self);
+            data.m_flags &= ~kModelClientBits;
+            if (data.m_particles.m_count)
+                BuildParticleExtras(self, side);
+            return Complete(self);
         }
-
-        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
-        g_parentUnused = why;
-
-        if (why) {
-            wxl::Log::Warn("models: {}: its skeleton's parent (SKPD {}) not used, its own sequences alone ({} ms; not tried again): {}",
-                           self->m_fileName, parentId, ms, why);
-
-            // The parent's file handed back: nothing of the model points into it.
-            if (readHere && chain.count == 2) {
-                FreeA16(chain.files[1].bytes);
-                chain.bytes -= chain.files[1].size;
-                chain.files[1] = {};
-                chain.count = 1;
-            }
-
-            if (s_unusedCount < 64) {
-                s_unused[s_unusedCount++] = chain.files[0].fileDataId;
-            }
-
-            return;
-        }
-
-        wxl::Log::Info("models: {}: its skeleton's parent (SKPD {}) read with it ({} bytes, {} ms, {} bytes of tables beside): "
-                       "{} sequences of its own, {} its parent's ({} streamed from .anim files, {} aliases of its own); {} bone and attachment "
-                       "tracks hold both, {} on its own global loops, {} on its parent's, {} of two interpolations; its parent's "
-                       "sequences' events from PEDC for {} of {}, their bounds {}; {} bones' pivots apart from its parent's, by {:.2g} at most "
-                       "(the model's own kept); {} bones at another index in the parent",
-                       self->m_fileName, parentId, chain.files[1].size, ms, use.roomBytes, use.own, use.parents, use.parentsStreamed, use.aliasesOfOwn,
-                       use.tracks, use.ownLoops, use.parentLoops, use.interpolations, use.events, use.events + use.eventsLeft,
-                       use.bounds ? "from PSBC" : "the parent's own (no PSBC)", use.pivotsApart, use.pivot, use.moved);
     }
 
     // CM2Shared::FinishLoading, Wow.exe 0x0083CF00 (thiscall).
     int32_t __fastcall CM2Shared_FinishLoading(CM2Shared* self, void* /* edx */)
     {
-        if (self->m_flags & 1) {
+        if (self->m_flags & kSharedLoaded)
             return 1;
-        }
-
         bind::ModelSide* side = bind::Newer(self);
-
-        // Without the record step, what reads particles and cameras takes the client's records; streamed sequences
-        // are read by name until the animation step: a newer model with either waits.
-        if (side && !bind::g_switches.records && (self->m_data->m_particles.m_count || self->m_data->m_cameras.m_count)) {
-            bind::Refuse(self->m_fileName, "its particles and cameras are read from the record step on");
-            return 0;
-        }
-
-        // A skeleton file (SKID): read as shipped, its bones, sequences and attachments parsed from its chunks, where
-        // they lie (the client's readers take a base and a size: the chunk's data, the documented skeleton layout's
-        // offsets).
-        bind::ArraySources sources{};
-        const bool skeleton = side && !bind::ChunkOf(*side, "SKID").empty();
-        const auto started = std::chrono::steady_clock::now();
-
-        if (skeleton) {
-            if (!bind::g_switches.skeletons) {
-                bind::Refuse(self->m_fileName, "its bones and sequences are in its skeleton file (SKID, .skel), read with Skeletons on");
-                return 0;
-            }
-
-            if (!side->skeleton) {
-                if (const char* why = ReadSkeletonFile(self, *side, bind::IdAt(bind::ChunkOf(*side, "SKID"), 0))) {
-                    bind::Refuse(self->m_fileName, why);
-                    return 0;
-                }
-            }
-
-            if (const char* why = bind::TakeSkeletonArrays(*self->m_data, self->m_fileSize, *side->skeleton, sources)) {
-                bind::Refuse(self->m_fileName, why);
-                return 0;
-            }
-        }
-
-        // Before the parse: its readers of the tracks look at their sequences' flags, and fault on a model of none.
-        if (side) {
-            const uint8_t* sequences = sources.sequences.base ? sources.sequences.base : reinterpret_cast<const uint8_t*>(self->m_data);
-            const uint32_t sequencesSize = sources.sequences.base ? sources.sequences.size : self->m_fileSize;
-
-            if (const char* why = bind::NewerSequenceRefusal(*self->m_data, self->m_fileSize, sequences, sequencesSize, skeleton)) {
-                bind::Refuse(self->m_fileName, why);
-                return 0;
-            }
-        }
-
-        if (!M2InitNewer(reinterpret_cast<uint8_t*>(self->m_data), self->m_fileSize, *self->m_data, side != nullptr, sources, nullptr)) {
-            if (side) {
-                bind::Refuse(self->m_fileName, skeleton ? "its MD20 block or its skeleton's chunks are not ones this load reads (version 272 to 274, arrays inside them)"
-                                                  : "its MD20 block is not one this load reads (version 272 to 274, arrays inside it)");
-            }
-            return 0;
-        }
-
-        // The sequences its skeleton leaves to its parent (SKPD) made its own too.
-        if (skeleton && bind::g_switches.skeletonParents) {
-            UseSkeletonParent(self, *side);
-        }
-
-        // Its streamed sequences named by AFID: the model's, then its skeleton's, then (read only when one is named
-        // nowhere else) each SKPD parent's, as the documented skeleton layout has a child use its parent's .anim files.
-        if (side) {
-            const std::span<const uint8_t> afid = bind::ChunkOf(*side, "AFID");
-            uint32_t missing = 0;
-
-            while (!bind::EveryStreamedSequenceNamed(*self->m_data, afid, side->skeleton, missing) && side->skeleton &&
-                   side->skeleton->count < bind::kMaxSkeletons) {
-                const uint32_t parent = bind::ParentSkeletonId(side->skeleton->files[side->skeleton->count - 1].File());
-
-                if (!parent) {
-                    break;
-                }
-
-                if (const char* why = ReadSkeletonFile(self, *side, parent)) {
-                    wxl::Log::Warn("models: {}: its skeleton's parent (SKPD {}) not read: {}", self->m_fileName, parent, why);
-                    break;
-                }
-            }
-
-            uint32_t streamed = 0;
-            const auto* list = reinterpret_cast<const M2Sequence*>(static_cast<uintptr_t>(self->m_data->m_sequences.m_offset));
-
-            for (uint32_t i = 0; i < self->m_data->m_sequences.m_count; i++) {
-                streamed += !(list[i].m_flags & 0x20);
-            }
-
-            if (!bind::EveryStreamedSequenceNamed(*self->m_data, afid, side->skeleton, missing)) {
-                wxl::Log::Warn("models: {}: streamed sequence {} (id {}, variation {}) named by no AFID: it does not play", self->m_fileName,
-                               missing, list[missing].m_id, list[missing].m_variationIndex);
-            }
-
-            if (skeleton) {
-                const uint32_t parent = side->skeleton->ownSequences ? 0 : bind::ParentSkeletonId(side->skeleton->files[side->skeleton->count - 1].File());
-                const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
-                wxl::Log::Info("models: {}: skeleton read with it ({} file{}, {} bytes, {} ms): {} bones, {} key bones, {} sequences "
-                               "({} streamed from .anim files), {} attachments{}", self->m_fileName, side->skeleton->count,
-                               side->skeleton->count > 1 ? "s" : "", side->skeleton->bytes, ms, self->m_data->m_bones.m_count,
-                               self->m_data->m_boneIndicesById.m_count, self->m_data->m_sequences.m_count, streamed,
-                               self->m_data->m_attachments.m_count,
-                               parent ? "; its last file's SKPD parent's sequences are not its own (SkeletonParents off, or the parent not used)" : "");
-            }
-        }
-
-        // Its physics (global flag 0x20: load the .phys data): its rig read now, simulated as its models animate.
-        if (side && (self->m_data->m_flags & 0x20)) {
-            physics::Load(self, *side);
-        }
-
-        self->m_data->m_flags &= ~0x60u;
-
-        // A newer model's point lights: the reach their file gives, which CM2Model::AnimateMT now uses.
-        if (side && self->m_data->m_lights.m_count) {
-            NoteLightReach(*self->m_data, self->m_fileName);
-        }
-
-        // A newer model's particles: their EXP2 source heights, their compressed gravity read as the client's.
-        if (side && self->m_data->m_particles.m_count) {
-            side->extras = bind::BuildExtras(*self->m_data, bind::FileOf(*side), format::kParticleStride);
-
-            for (uint32_t i = 0; side->extras && i < side->extras->particles; i++) {
-                if (side->extras->particle[i].sidewaysGravity) {
-                    bind::NoteOnce(*side, bind::kNoteGravity, self->m_fileName,
-                                   "sideways gravity is dropped: the client's emitters pull along z only");
-                }
-            }
-        }
-
-        if (!stock::CM2Shared_Initialize(self, nullptr)) {
-            (void)0;
-            return 0;
-        }
-
-        uint32_t count = 0;
-
-        for (uint32_t i = 0; i < self->m_data->m_sequences.m_count; i++) {
-            if (!(M2Array_M2Sequence_operator(&(self->m_data->m_sequences), i).m_flags & 0x20)) {
-                count++;
-            }
-        }
-
-        self->m_lowPrioritySequenceBuffers = static_cast<uint8_t**>(stock::SMemAlloc(sizeof(uint8_t*) * count, ".\\M2Shared.cpp", 0, 8));
-        self->m_lowPrioritySequenceCapacity = count;
-        self->m_flags |= 1;
-        self->m_lowPrioritySequenceCount = 0;
-
-        return 1;
+        if (!side)
+            return g_original.finishLoading(self, nullptr);
+        return FinishNewer(self, *side);
     }
 }

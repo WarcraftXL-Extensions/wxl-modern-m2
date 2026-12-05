@@ -52,6 +52,16 @@
     }
 
     // The wrappers as laid over their client functions.
+    int32_t __fastcall LoadRelay(CM2Shared* self, void* edx, SFileImpl* file, int32_t flags, CAaBox* boundingBox)
+    {
+        return Unstubbed(off::CM2Shared::Load, reinterpret_cast<const void*>(&LoadRelay),
+                         [&] { return wxl_modern_m2::native::CM2Shared_Load(self, edx, file, flags, boundingBox); });
+    }
+    int32_t __fastcall FinishLoadingRelay(CM2Shared* self, void* edx)
+    {
+        return Unstubbed(off::CM2Shared::FinishLoading, reinterpret_cast<const void*>(&FinishLoadingRelay),
+                         [&] { return wxl_modern_m2::native::CM2Shared_FinishLoading(self, edx); });
+    }
     void __fastcall DtorRelay(CM2Shared* self, void* edx)
     {
         Unstubbed(off::CM2Shared::CancelAllDeferredSequences::CM2Shared::dtor, reinterpret_cast<const void*>(&DtorRelay),
@@ -61,6 +71,12 @@
     {
         Unstubbed(off::CM2Shared::SubstituteSimpleShaders, reinterpret_cast<const void*>(&SimpleShadersRelay),
                   [&] { wxl_modern_m2::native::CM2Shared_SubstituteSimpleShaders(self, edx); });
+    }
+    int32_t __fastcall FinishSequenceRelay(CM2Shared* self, void* edx, uint32_t sequenceIndex, uint8_t* buffer, uint32_t size)
+    {
+        return Unstubbed(off::CM2Shared::FinishLoadingLowPrioritySequence, reinterpret_cast<const void*>(&FinishSequenceRelay), [&] {
+            return wxl_modern_m2::native::CM2Shared_FinishLoadingLowPrioritySequence(self, edx, sequenceIndex, buffer, size);
+        });
     }
     void __fastcall PrimarySequenceRelay(CM2Model* model, void* edx, uint16_t sequenceIndex, uint16_t boneIndex, M2SequenceFallback fallback,
                                          uint32_t time, float speed, int32_t blend)

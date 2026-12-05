@@ -65,12 +65,16 @@ namespace wxl_modern_m2::native
     /// harness calls the client's code), then the hooks' trampolines (native/Install.cpp, character/looks/CharacterGeosets.cpp).
     struct Originals
     {
+        decltype(&CM2Shared_Load) load;
+        decltype(&CM2Shared_FinishLoading) finishLoading;
         decltype(&CM2Shared_dtor) sharedDtor;
         decltype(&CM2Shared_Initialize) initialize;
         decltype(&CM2Shared_SubstituteSimpleShaders) substituteSimpleShaders;
         decltype(&MakeSkinFileName) makeSkinFileName;
         decltype(&MakeAnimFileName) makeAnimFileName;
         decltype(&CM2Model_SetPrimaryBoneSequence) setPrimaryBoneSequence;
+        /// CM2Shared::FinishLoadingLowPrioritySequence (native/Skeletons.hpp): a client model's sequence keys.
+        int32_t(__fastcall* finishSequence)(client::CM2Shared* self, void* edx, uint32_t sequenceIndex, uint8_t* buffer, uint32_t size);
         void(__cdecl* applyMonsterGeosets)(client::CM2Model* model, const void* displayRec);
     };
     extern Originals g_original;

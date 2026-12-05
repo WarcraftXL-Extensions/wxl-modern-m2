@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Shared::InitializeSkinProfile: newer skins instanced by the device's bone budget, their sections split to its palette, their bone influences from their vertices.
-
+// CM2Shared::InitializeSkinProfile: a shared model's skin profile made ready once read and relocated. A newer model's
+// skin is first split to the device's bone palette, refused where drawing cannot hold it, and its sections of no bone
+// influences given their vertices' own. Then, for every model: how many instances one shared index buffer holds, the
+// sections copied, each batch's effect, and without shaders the vertices rebuilt to the bone lookup and the layered
+// batches marked.
 
 #include "client/Types.hpp"
-#include "bind/Newer.hpp"
 #include "bind/Influences.hpp"
+#include "bind/ModelSide.hpp"
+#include "bind/Newer.hpp"
 #include "bind/SkinSplit.hpp"
+#include "native/Natives.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CM2Shared.hpp"
 #include "wxl/offsets/free/S.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
 
 namespace wxl_modern_m2::native
 {
@@ -18,277 +25,223 @@ namespace wxl_modern_m2::native
 
     namespace
     {
-        namespace stock
+        namespace off = wxl::offsets;
+
+        const auto SMemAlloc = reinterpret_cast<void*(__stdcall*)(size_t, const char*, int32_t, uint32_t)>(off::SMemAlloc);
+        const auto SMemFree = reinterpret_cast<int32_t(__stdcall*)(void*, const char*, int32_t, uint32_t)>(off::SMemFree);
+        using SharedFn = void(__fastcall*)(CM2Shared*, void*);
+        using BatchEffectFn = CShaderEffect*(__fastcall*)(CM2Shared*, void*, M2Batch*);
+
+        constexpr const char* kSourceName = ".\\M2Shared.cpp";
+        /// How many vertices (and indices) a 16-bit index buffer reaches.
+        constexpr uint32_t kIndexRange = 0x10000;
+        /// The cache's flag for a device with shaders; the shared model's flag for vertices it owns.
+        constexpr uint32_t kCacheShaders = 0x8;
+        constexpr uint32_t kOwnVertices = 0x8;
+        /// A batch drawn as a layer over the batch it rests on.
+        constexpr uint8_t kLayered = 0x40;
+
+        template <class T>
+        T* At(uint32_t offset)
         {
-            inline const auto SMemAlloc = reinterpret_cast<void *(__stdcall*)(size_t, const char *, int32_t, uint32_t)>(::wxl::offsets::SMemAlloc);
-            inline const auto CM2Shared_SubstituteSimpleShaders = reinterpret_cast<void(__fastcall*)(CM2Shared*, void*)>(::wxl::offsets::CM2Shared::SubstituteSimpleShaders);
-            inline const auto CM2Shared_SubstituteSpecializedShaders = reinterpret_cast<void(__fastcall*)(CM2Shared*, void*)>(::wxl::offsets::CM2Shared::SubstituteSpecializedShaders);
-            inline const auto CM2Shared_GetEffect_00836C90 = reinterpret_cast<CShaderEffect *(__fastcall*)(CM2Shared*, void*, M2Batch *)>(::wxl::offsets::CM2Shared::GetEffect_836C90);
-            inline const auto SMemFree = reinterpret_cast<int32_t(__stdcall*)(void *, const char *, int32_t, uint32_t)>(::wxl::offsets::SMemFree);
+            return reinterpret_cast<T*>(static_cast<uintptr_t>(offset));
         }
-    }
 
-    // M2Array<M2SkinSection>::Data, inlined in Wow.exe: a function of its own here.
-    static M2SkinSection * __cdecl M2Array_M2SkinSection_Data(M2Array_M2SkinSection* self)
-    {
-        using T [[maybe_unused]] = M2SkinSection;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
+        uint32_t OffsetOf(const void* p) { return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p)); }
 
-    // operator new[], inlined in Wow.exe: a function of its own here.
-    static void * __cdecl operator_new(size_t bytes, const char * filename, int32_t linenumber)
-    {
-        return stock::SMemAlloc(bytes, filename, linenumber, 0);
-    }
-
-    // M2Array<M2Vertex>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Vertex * __cdecl M2Array_M2Vertex_Data(M2Array_M2Vertex* self)
-    {
-        using T [[maybe_unused]] = M2Vertex;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Vertex>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Vertex_Set(M2Array_M2Vertex* self, const M2Vertex * data)
-    {
-        using T [[maybe_unused]] = M2Vertex;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<M2Batch>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Batch * __cdecl M2Array_M2Batch_Data(M2Array_M2Batch* self)
-    {
-        using T [[maybe_unused]] = M2Batch;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2SkinSection>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2SkinSection & __cdecl M2Array_M2SkinSection_operator(M2Array_M2SkinSection* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2SkinSection;
-        return M2Array_M2SkinSection_Data(const_cast<M2Array_M2SkinSection*>(self))[index];
-    }
-
-    // M2Array<M2Batch>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Batch & __cdecl M2Array_M2Batch_operator(M2Array_M2Batch* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Batch;
-        return M2Array_M2Batch_Data(const_cast<M2Array_M2Batch*>(self))[index];
-    }
-
-    // M2Array<M2Vertex>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Vertex & __cdecl M2Array_M2Vertex_operator(M2Array_M2Vertex* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Vertex;
-        return M2Array_M2Vertex_Data(const_cast<M2Array_M2Vertex*>(self))[index];
-    }
-
-    // M2Array<unsigned short>::Data, inlined in Wow.exe: a function of its own here.
-    static unsigned short * __cdecl M2Array_unsigned_short_Data(M2Array_unsignedshort* self)
-    {
-        using T [[maybe_unused]] = unsigned short;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<unsigned short>::operator[], inlined in Wow.exe: a function of its own here.
-    static unsigned short & __cdecl M2Array_unsigned_short_operator(M2Array_unsignedshort* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = unsigned short;
-        return M2Array_unsigned_short_Data(const_cast<M2Array_unsignedshort*>(self))[index];
-    }
-
-    // M2Array<ubyte4>::Data, inlined in Wow.exe: a function of its own here.
-    static ubyte4 * __cdecl M2Array_ubyte4_Data(M2Array_ubyte4* self)
-    {
-        using T [[maybe_unused]] = ubyte4;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<ubyte4>::operator[], inlined in Wow.exe: a function of its own here.
-    static ubyte4 & __cdecl M2Array_ubyte4_operator(M2Array_ubyte4* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = ubyte4;
-        return M2Array_ubyte4_Data(const_cast<M2Array_ubyte4*>(self))[index];
-    }
-
-    // CM2Shared::InitializeSkinProfile, Wow.exe 0x00837A40 (thiscall).
-    int32_t __fastcall CM2Shared_InitializeSkinProfile(CM2Shared* self, void* /* edx */)
-    {
-        M2SkinProfile* skinData = self->m_skinData;
-        bind::ModelSide* side = bind::Newer(self);
-
-        if (side) {
-            // A skin set up again: the model's bone lookup put back before this one is split.
-            if (side->split) {
-                bind::UndoSplit(*self->m_data, side->split);
-                side->split = nullptr;
+        /// A newer skin made ready before anything is written to the shared model: the previous split undone, the
+        /// palette split, the refusals, the bone influences filled. False when refused (logged).
+        bool PrepareNewerSkin(CM2Shared* self, bind::ModelSide& side)
+        {
+            M2Data& data = *self->m_data;
+            M2SkinProfile& skin = *self->m_skinData;
+            if (side.split) {
+                bind::UndoSplit(data, side.split);
+                side.split = nullptr;
             }
-
-            // Sections past the device's bone palette split into parts that fit, drawn in turn.
             if (bind::g_switches.splitPalettes) {
                 bind::SplitRefusal why = bind::SplitRefusal::None;
-                side->split = bind::SplitSkin(*self->m_data, *skinData, side->bones, why);
-
+                bind::SkinSplit* split = bind::SplitSkin(data, skin, side.bones, why);
                 if (why != bind::SplitRefusal::None) {
                     bind::Refuse(self->m_fileName, bind::SplitRefusalText(why));
-                    return 0;
+                    return false;
                 }
-
-                if (side->split) {
-                    bind::NoteSplit(*side, self->m_fileName, side->split->sectionCount, side->split->parts, side->bones, side->split->bytes);
-                }
+                side.split = split;
+                if (split)
+                    bind::NoteSplit(side, self->m_fileName, split->sectionCount, split->parts, side.bones, split->bytes);
             }
-
-            // What the draw cannot take is refused, not drawn wrong: sections past the device's bone palette left
-            // whole, triangle starts past 65,535 without the wide-index draw.
-            for (uint32_t i = 0; i < skinData->m_skinSections.m_count; i++) {
-                if (M2Array_M2SkinSection_operator(&(skinData->m_skinSections), i).m_boneCount > side->bones) {
-                    bind::Refuse(self->m_fileName, "a skin section has more bones than the device's palette and SplitPalettes is off");
-                    return 0;
+            // The skin's arrays may lie in the split's block from here on: read through the skin again.
+            const auto* sections = At<const M2SkinSection>(skin.m_skinSections.m_offset);
+            for (uint32_t i = 0; i < skin.m_skinSections.m_count; i++) {
+                if (sections[i].m_boneCount > side.bones) {
+                    bind::Refuse(self->m_fileName, "a skin section names more bones than the device's palette holds");
+                    return false;
                 }
             }
-
-            if (skinData->m_indices.m_count > 0xFFFF && !bind::g_switches.wideIndices) {
-                bind::Refuse(self->m_fileName, "its skin holds more than 65,535 indices and WideIndices is off");
-                return 0;
+            if (skin.m_indices.m_count > 0xFFFF && !bind::g_switches.wideIndices) {
+                bind::Refuse(self->m_fileName, "its skin has more than 65,535 indices and the wide index buffers are not in");
+                return false;
             }
-
-            // A section of 0 bone influences (the file leaves the count to the reader) takes its vertices' own: the
-            // most nonzero weights one of them has, at least one. The shared copy below is made from these.
-            const uint32_t filled = bind::FillInfluences(*self->m_data, *skinData);
-
-            if (filled) {
-                bind::NoteCount(*side, bind::kNoteInfluences, self->m_fileName, filled, "skin sections of no bone influences given their vertices' own");
-            }
+            if (const uint32_t filled = bind::FillInfluences(data, skin))
+                bind::NoteCount(side, bind::kNoteInfluences, self->m_fileName, filled,
+                                "skin sections of no bone influences given their vertices' own");
+            return true;
         }
 
-        self->m_maxInstances = skinData->m_indices.m_count ? 0x10000 / skinData->m_indices.m_count : 1;
-        // Instanced shared index buffers (CM2Shared::SetIndices) offset each instance's 16-bit indices by
-        // instance * skinData->m_vertices.m_count; cap by vertex count too so retail meshes with high
-        // vertex-to-index ratios never wrap uint16_t indices onto instance 0 across the shadow map.
-        if (skinData->m_vertices.m_count) {
-            const uint32_t maxByVerts = 0x10000 / skinData->m_vertices.m_count;
-            if (self->m_maxInstances > maxByVerts) {
-                self->m_maxInstances = maxByVerts;
+        /// The bones one instance of the skin may use: the skin's own budget, or for a newer model the device's
+        /// palette, the skin's budget when it is set and smaller.
+        uint32_t BoneBudget(const M2SkinProfile& skin, const bind::ModelSide* side)
+        {
+            if (!side)
+                return skin.m_boneCountMax;
+            if (skin.m_boneCountMax && skin.m_boneCountMax < side->bones)
+                return skin.m_boneCountMax;
+            return side->bones;
+        }
+
+        /// How many instances of the skin one shared index buffer holds: bounded by its indices, its vertices (each
+        /// instance's indices shifted by the skin's vertex count stay within 16 bits) and each section's bones. At least 1.
+        uint32_t MaxInstances(const M2SkinProfile& skin, uint32_t budget)
+        {
+            uint32_t most = skin.m_indices.m_count ? kIndexRange / skin.m_indices.m_count : 1;
+            if (skin.m_vertices.m_count)
+                most = std::min(most, kIndexRange / skin.m_vertices.m_count);
+            const auto* sections = At<const M2SkinSection>(skin.m_skinSections.m_offset);
+            for (uint32_t i = 0; i < skin.m_skinSections.m_count; i++) {
+                const uint32_t bones = sections[i].m_boneCount;
+                most = std::min(most, bones ? budget / bones : 1u);
+            }
+            return most ? most : 1;
+        }
+
+        /// The skin's vertices rebuilt for the fixed pipeline: each section's vertices the model's, their bone indices
+        /// looked up through the model's bone lookup. The lookup then left to itself (each entry its own index), each
+        /// section's lookup start 0, each skin vertex its own index; the rebuilt vertices the model's. False when the
+        /// rebuilt vertices could not be allocated (nothing written).
+        bool RebuildVertices(CM2Shared* self)
+        {
+            M2Data& data = *self->m_data;
+            M2SkinProfile& skin = *self->m_skinData;
+            const uint32_t count = skin.m_vertices.m_count;
+            const uint64_t bytes = static_cast<uint64_t>(count) * sizeof(M2Vertex);
+            if (bytes > SIZE_MAX)
+                return false;
+            auto* rebuilt = static_cast<M2Vertex*>(SMemAlloc(static_cast<size_t>(bytes), kSourceName, 0, 0));
+            if (!rebuilt && count)
+                return false;
+
+            auto* lookup = At<uint16_t>(skin.m_vertices.m_offset);
+            const auto* skinBones = At<const ubyte4>(skin.m_bones.m_offset);
+            M2Vertex* vertices = At<M2Vertex>(data.m_vertices.m_offset);
+            auto* combos = At<uint16_t>(data.m_boneCombos.m_offset);
+            M2SkinSection* copies = self->m_skinSections;
+            auto* sections = At<M2SkinSection>(skin.m_skinSections.m_offset);
+            const uint32_t sectionCount = skin.m_skinSections.m_count;
+            for (uint32_t s = 0; s < sectionCount; s++) {
+                const M2SkinSection& section = copies[s];
+                const uint32_t influences = std::min<uint32_t>(section.m_boneInfluences, 4);
+                const uint32_t end = std::min<uint32_t>(static_cast<uint32_t>(section.m_vertexStart) + section.m_vertexCount, count);
+                for (uint32_t j = section.m_vertexStart; j < end; j++) {
+                    // Entries past the model's vertices are left as they are (the file names no such vertex).
+                    if (lookup[j] >= data.m_vertices.m_count)
+                        continue;
+                    M2Vertex vertex = vertices[lookup[j]];
+                    for (uint32_t k = 0; k < influences; k++) {
+                        const uint32_t combo = static_cast<uint32_t>(section.m_boneComboIndex) + skinBones[j].b[k];
+                        if (combo < data.m_boneCombos.m_count)
+                            vertex.m_indices.b[k] = static_cast<uint8_t>(combos[combo]);
+                    }
+                    rebuilt[j] = vertex;
+                }
+            }
+
+            for (uint32_t s = 0; s < sectionCount; s++) {
+                copies[s].m_boneComboIndex = 0;
+                sections[s].m_boneComboIndex = 0;
+            }
+            for (uint32_t i = 0; i < data.m_boneCombos.m_count; i++)
+                combos[i] = static_cast<uint16_t>(i);
+            for (uint32_t j = 0; j < count; j++)
+                lookup[j] = static_cast<uint16_t>(j);
+
+            if (count <= data.m_vertices.m_count) {
+                if (count)
+                    std::memcpy(vertices, rebuilt, static_cast<size_t>(bytes));
+                if (rebuilt)
+                    SMemFree(rebuilt, "delete[]", -1, 0);
+            } else {
+                self->m_flags |= kOwnVertices;
+                data.m_vertices.m_offset = OffsetOf(rebuilt);
+            }
+            data.m_vertices.m_count = count;
+            return true;
+        }
+
+        /// The layered batches marked for the fixed pipeline: a batch of several textures marks the batch it rests on,
+        /// then every batch resting on a marked one is marked too, in the batches' order.
+        void MarkLayers(M2SkinProfile& skin)
+        {
+            auto* batches = At<M2Batch>(skin.m_batches.m_offset);
+            const uint32_t count = skin.m_batches.m_count;
+            for (uint32_t i = 0; i < count; i++) {
+                if (batches[i].m_textureCount > 1 && batches[i].m_materialLayer <= i)
+                    batches[i - batches[i].m_materialLayer].m_flags |= kLayered;
+            }
+            for (uint32_t i = 0; i < count; i++) {
+                const uint32_t layer = batches[i].m_materialLayer;
+                if (layer && layer <= i && (batches[i - layer].m_flags & kLayered))
+                    batches[i].m_flags |= kLayered;
             }
         }
+    }
 
-        for (uint32_t i = 0; i < skinData->m_skinSections.m_count; i++) {
-            const uint32_t bones = M2Array_M2SkinSection_operator(&(skinData->m_skinSections), i).m_boneCount;
-            const uint32_t budget = side
-                ? (skinData->m_boneCountMax && skinData->m_boneCountMax < side->bones ? skinData->m_boneCountMax : side->bones)
-                : skinData->m_boneCountMax;
-            uint32_t instances = bones ? budget / bones : 1u;
+    // CM2Shared::InitializeSkinProfile, Wow.exe 0x00837A40 (thiscall): the skin profile set up for drawing, a newer
+    // model's split and checked first. 1 when it is ready, 0 when refused or out of memory.
+    int32_t __fastcall CM2Shared_InitializeSkinProfile(CM2Shared* self, void* /* edx */)
+    {
+        bind::ModelSide* side = bind::Newer(self);
+        if (side && !PrepareNewerSkin(self, *side))
+            return 0;
 
-            if (self->m_maxInstances > instances) {
-                self->m_maxInstances = instances;
-            }
-        }
-
-        if (!self->m_maxInstances) {
-            self->m_maxInstances = 1;
-        }
-
+        M2SkinProfile& skin = *self->m_skinData;
+        self->m_maxInstances = MaxInstances(skin, BoneBudget(skin, side));
         self->m_instances = 1;
 
-        uint32_t size = sizeof(M2SkinSection) * skinData->m_skinSections.m_count;
-
-        if (skinData->m_indices.m_count) {
-            size += sizeof(CShaderEffect*) * skinData->m_batches.m_count;
-        }
-
-        uint8_t* memory = static_cast<uint8_t*>(stock::SMemAlloc(size, ".\\M2Shared.cpp", 0, 0));
-
-        if (!memory) {
+        // The sections' copy, then one effect per batch when the skin has indices, in one block.
+        const uint32_t sectionCount = skin.m_skinSections.m_count;
+        const uint32_t batchCount = skin.m_batches.m_count;
+        const bool indexed = skin.m_indices.m_count != 0;
+        const uint64_t sectionBytes = static_cast<uint64_t>(sectionCount) * sizeof(M2SkinSection);
+        const uint64_t bytes = sectionBytes + (indexed ? static_cast<uint64_t>(batchCount) * sizeof(CShaderEffect*) : 0);
+        if (bytes > SIZE_MAX)
             return 0;
+        auto* block = static_cast<uint8_t*>(SMemAlloc(static_cast<size_t>(bytes), kSourceName, 0, 0));
+        if (!block)
+            return 0;
+        self->m_skinSections = reinterpret_cast<M2SkinSection*>(block);
+        if (sectionCount)
+            std::memcpy(block, At<const M2SkinSection>(skin.m_skinSections.m_offset), static_cast<size_t>(sectionBytes));
+        if (indexed) {
+            self->m_effects = reinterpret_cast<CShaderEffect**>(block + sectionBytes);
+            std::fill_n(self->m_effects, batchCount, nullptr);
         }
 
-        self->m_skinSections = reinterpret_cast<M2SkinSection*>(memory);
-
-        size_t sectionsSize = 0;
-
-        if (self->m_skinData->m_skinSections.m_count) {
-            sectionsSize = sizeof(M2SkinSection) * self->m_skinData->m_skinSections.m_count;
-            memcpy(memory, M2Array_M2SkinSection_Data(&(self->m_skinData->m_skinSections)), sectionsSize);
+        reinterpret_cast<SharedFn>(off::CM2Shared::SubstituteSimpleShaders)(self, nullptr);
+        // A newer model's batches already name their combined effects.
+        if (!side)
+            reinterpret_cast<SharedFn>(off::CM2Shared::SubstituteSpecializedShaders)(self, nullptr);
+        if (indexed) {
+            auto* batches = At<M2Batch>(skin.m_batches.m_offset);
+            const auto batchEffect = reinterpret_cast<BatchEffectFn>(off::CM2Shared::GetEffect_836C90);
+            for (uint32_t i = 0; i < batchCount; i++)
+                self->m_effects[i] = batchEffect(self, nullptr, &batches[i]);
         }
 
-        if (self->m_skinData->m_indices.m_count) {
-            self->m_effects = reinterpret_cast<CShaderEffect**>(&memory[sectionsSize]);
-            memset(self->m_effects, 0, sizeof(CShaderEffect*) * self->m_skinData->m_batches.m_count);
+        if (!(self->m_cache->m_flags & kCacheShaders)) {
+            if (!RebuildVertices(self))
+                return 0;
+            MarkLayers(skin);
         }
-
-        stock::CM2Shared_SubstituteSimpleShaders(self, nullptr);
-        // A newer skin's batches already name their combined effects: no layer is merged into another.
-        if (!side) {
-            stock::CM2Shared_SubstituteSpecializedShaders(self, nullptr);
-        }
-
-        if (self->m_skinData->m_indices.m_count) {
-            for (uint32_t i = 0; i < self->m_skinData->m_batches.m_count; i++) {
-                self->m_effects[i] = stock::CM2Shared_GetEffect_00836C90(self, nullptr, &M2Array_M2Batch_operator(&(self->m_skinData->m_batches), i));
-            }
-        }
-
-        if (!(self->m_cache->m_flags & 8)) {
-            uint32_t count = self->m_skinData->m_vertices.m_count;
-            M2Vertex* vertices = [&]() -> M2Vertex* { M2Vertex* wxl_a = static_cast<M2Vertex*>(operator_new(sizeof(M2Vertex) * (count), ".\\M2Shared.cpp", 0)); return wxl_a; }();
-
-            for (uint32_t i = 0; i < self->m_skinData->m_skinSections.m_count; i++) {
-                M2SkinSection* section = &M2Array_M2SkinSection_operator(&(self->m_skinData->m_skinSections), i);
-                uint32_t end = section->m_vertexStart + section->m_vertexCount;
-
-                for (uint32_t j = section->m_vertexStart; j < end; j++) {
-                    vertices[j] = M2Array_M2Vertex_operator(&(self->m_data->m_vertices), M2Array_unsigned_short_operator(&(self->m_skinData->m_vertices), j));
-
-                    for (uint32_t k = 0; k < section->m_boneInfluences; k++) {
-                        vertices[j].m_indices.b[k] = static_cast<uint8_t>(M2Array_unsigned_short_operator(&(self->m_data->m_boneCombos), section->m_boneComboIndex + M2Array_ubyte4_operator(&(self->m_skinData->m_bones), j).b[k]));
-                    }
-                }
-            }
-
-            for (uint32_t i = 0; i < self->m_skinData->m_skinSections.m_count; i++) {
-                self->m_skinSections[i].m_boneComboIndex = 0;
-                M2Array_M2SkinSection_operator(&(self->m_skinData->m_skinSections), i).m_boneComboIndex = 0;
-            }
-
-            for (uint32_t i = 0; i < self->m_data->m_boneCombos.m_count; i++) {
-                M2Array_unsigned_short_operator(&(self->m_data->m_boneCombos), i) = static_cast<uint16_t>(i);
-            }
-
-            for (uint32_t i = 0; i < self->m_skinData->m_vertices.m_count; i++) {
-                M2Array_unsigned_short_operator(&(self->m_skinData->m_vertices), i) = static_cast<uint16_t>(i);
-            }
-
-            if (self->m_skinData->m_vertices.m_count <= self->m_data->m_vertices.m_count) {
-                memcpy(M2Array_M2Vertex_Data(&(self->m_data->m_vertices)), vertices, sizeof(M2Vertex) * self->m_skinData->m_vertices.m_count);
-                [&](void* wxl_d) { if (wxl_d) stock::SMemFree(wxl_d, "delete[]", -1, 0); }(vertices);
-            } else {
-                self->m_flags |= 8;
-                M2Array_M2Vertex_Set(&(self->m_data->m_vertices), vertices);
-            }
-
-            self->m_data->m_vertices.m_count = self->m_skinData->m_vertices.m_count;
-        }
-
-        if (!(self->m_cache->m_flags & 8)) {
-            for (uint32_t i = 0; i < self->m_skinData->m_batches.m_count; i++) {
-                M2Batch* batches = M2Array_M2Batch_Data(&(self->m_skinData->m_batches));
-
-                if (batches[i].m_textureCount > 1) {
-                    batches[i - batches[i].m_materialLayer].m_flags |= 0x40;
-                }
-            }
-
-            for (uint32_t i = 0; i < self->m_skinData->m_batches.m_count; i++) {
-                M2Batch* batches = M2Array_M2Batch_Data(&(self->m_skinData->m_batches));
-                uint16_t layer = batches[i].m_materialLayer;
-
-                if (layer && (batches[i - layer].m_flags & 0x40)) {
-                    batches[i].m_flags |= 0x40;
-                }
-            }
-        }
-
         return 1;
     }
 }

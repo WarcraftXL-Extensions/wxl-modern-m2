@@ -76,10 +76,12 @@ namespace
 #include "NativeStockRaceComponent.inl"
 #include "NativeStockSkinSheet.inl"
 #include "NativeStockNewerModel.inl"
+#include "NativeStockSkinProfile.inl"
 #include "NativeStockParticles.inl"
 #include "NativeStockParticleReplace.inl"
 #include "NativeStockParticleAnimate.inl"
 #include "NativeStockBoneSequence.inl"
+#include "NativeStockLoad.inl"
 }
 
 int main(int argc, char** argv)
@@ -123,11 +125,18 @@ int main(int argc, char** argv)
     FileNames();
     MadeUpModels(cache);
     ParticleReaders();
+    LoadEdges(cache);
+    SkinProfiles(cache);
+    ClientSequenceKeys(cache);
+    NewerSequenceKeys(cache);
     PrimaryBoneSequences();
     SkinSheetUpload();
 
     if (const char* dir = std::getenv("WXL_STOCK_MODELS"); dir && *dir)
+    {
         ClientModels(cache, dir);
+        ClientSequenceFiles(cache, dir);
+    }
     if (const char* dir = std::getenv("WXL_NEWER_MODELS"); dir && *dir)
         NewerModels(cache, dir);
     return stock::Result();

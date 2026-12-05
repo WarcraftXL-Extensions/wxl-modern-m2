@@ -135,7 +135,11 @@
             Lay(kSkinGroup, true);
             const SkinRun rb = SetUpSkin(b, skinFile);
             Lay(kSkinGroup, false);
-            const bool skinSame = ra.result == rb.result && ra.maxInstances == rb.maxInstances && ra.effects == rb.effects &&
+            // The natives bound the instances by the skin's vertices too (an index shifted per instance stays within 16
+            // bits): lower than Wow.exe's only for a skin of more vertices than indices.
+            const uint32_t skinVertices = U32At(skinFile, 4);
+            const uint32_t instances = skinVertices ? std::min(ra.maxInstances, std::max(1u, 0x10000u / skinVertices)) : ra.maxInstances;
+            const bool skinSame = ra.result == rb.result && instances == rb.maxInstances && ra.effects == rb.effects &&
                                   ra.passes == rb.passes && SameSkin(ra, rb) && SameModel(*a.shared, *b.shared);
             if (verbose && !skinSame)
             {
