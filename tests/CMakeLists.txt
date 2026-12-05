@@ -6,7 +6,6 @@ set(src "${PROJECT_SOURCE_DIR}/src")
 wxl_add_unit_test(wxl-modern-m2-readers SOURCES FormatTest.cpp LINK wxl-modern-m2-format)
 wxl_add_unit_test(wxl-modern-m2-skin-layout SOURCES SkinLayoutTest.cpp "${src}/render/wide/SkinLayout.cpp"
     INCLUDE "${src}" LINK WarcraftXL::sdk)
-wxl_add_unit_test(wxl-modern-m2-free-list SOURCES FreeListTest.cpp INCLUDE "${src}")
 # A device Draw routed through its vtable (render/wide/DeviceDraw.hpp): left alone on the D3D9 one, swapped and kept on
 # another, given back, on a read-only vtable too.
 wxl_add_unit_test(wxl-modern-m2-device-draw SOURCES DeviceDrawTest.cpp "${src}/render/wide/DeviceDraw.cpp" INCLUDE "${src}")
@@ -16,9 +15,6 @@ foreach(kind d3d9 host host-gxnative native)
     wxl_add_unit_test(wxl-modern-m2-configuration-${kind} SOURCES ConfigurationTest.cpp "${src}/render/Configuration.cpp"
         INCLUDE "${src}" LINK WarcraftXL::sdk ARGS ${kind})
 endforeach()
-# The arena's range without the client: nothing reserved before the first buffer asked (or all of it at start), buffers
-# the size of the largest model files, a full or refused range, six threads at the first buffer.
-wxl_add_unit_test(wxl-modern-m2-arena-range SOURCES ArenaRangeTest.cpp INCLUDE "${src}")
 # Which doodads the occlusion may leave out, device-free: the verdict, the misses, the sphere's box, the client's camera.
 wxl_add_unit_test(wxl-modern-m2-occlusion-rule SOURCES OcclusionRuleTest.cpp INCLUDE "${src}")
 # Which animation ids past the client's 505 are kept at its resolution (animate/RetailAnimIds.hpp), device-free.

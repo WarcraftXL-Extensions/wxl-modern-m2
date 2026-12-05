@@ -20,8 +20,7 @@ list(REMOVE_ITEM WXL_MODERN_M2_SRC ${WXL_MODERN_M2_FORMAT})
 wxl_add_extension(wxl-modern-m2
     SOURCES ${WXL_MODERN_M2_SRC}
     MANIFEST wxl.json
-    SETTINGS src/memory/MemorySettings.hpp
-             src/render/RenderSettings.hpp
+    SETTINGS src/render/RenderSettings.hpp
              src/render/DepthFadeSettings.hpp
              src/render/DiagnosticsSettings.hpp
              src/animate/AnimateSettings.hpp

@@ -5,8 +5,6 @@
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
-#include "wxl/StreamScratch.hpp"
-#include "wxl/offsets/CM2SceneRender.hpp"
 #include "wxl/offsets/CParticleEmitter2.hpp"
 
 #include <windows.h>
@@ -49,16 +47,6 @@ namespace wxl_modern_m2::render::particlescratch
         using BuildFn = uint32_t(__fastcall*)(void*, void*, ParticleVertex*, uint32_t, void*);
         wxl::Hook<FillFn> g_fill;
         wxl::Hook<BuildFn> g_build;
-
-        /// CM2SceneRender::DrawBatchedParticle, thiscall: its answer in eax kept.
-        using DrawBatchedFn = uint32_t(__fastcall*)(void* render, void* edx, uint32_t index, void* elements, void* indices,
-                                                    uint32_t count);
-        wxl::Hook<off::CParticleEmitter2::RenderParticlesFn> g_renderParticles;
-        wxl::Hook<DrawBatchedFn> g_drawBatched;
-        wxl::Service<wxl::StreamScratch> g_streamScratch;
-        wxl::Listener g_extensionsLoaded;
-        /// The particles' draws in progress on the main thread: the stream locks made inside them are ours.
-        int g_particleDepth = 0;
 
         void Tell()
         {
@@ -103,68 +91,14 @@ namespace wxl_modern_m2::render::particlescratch
             Tell();
             return r;
         }
-
-        void __fastcall RenderParticles(void* emitter, void* edx, uint32_t frame, uint32_t buffer)
-        {
-            ++g_particleDepth;
-            g_renderParticles(emitter, edx, frame, buffer);
-            --g_particleDepth;
-        }
-
-        uint32_t __fastcall DrawBatchedParticle(void* render, void* edx, uint32_t index, void* elements, void* indices, uint32_t count)
-        {
-            ++g_particleDepth;
-            const uint32_t r = g_drawBatched(render, edx, index, elements, indices, count);
-            --g_particleDepth;
-            return r;
-        }
-
-        /// wxl.stream-scratch's test at each stream lock of the main thread: inside a particles' draw.
-        uint32_t __cdecl InParticles() { return g_particleDepth > 0 ? 1u : 0u; }
-
-        /// The particles' draws followed, then their stream locks declared ours to the stream scratch.
-        void ClaimLocks(const wxl::StreamScratch& scratch)
-        {
-            const bool followed =
-                g_renderParticles.Attach("CParticleEmitter2::RenderParticles (particle locks)", off::CParticleEmitter2::RenderParticles,
-                                         &RenderParticles) &&
-                g_drawBatched.Attach("CM2SceneRender::DrawBatchedParticle (particle locks)", off::CM2SceneRender::DrawBatchedParticle,
-                                     &DrawBatchedParticle);
-            if (!followed)
-            {
-                wxl::Log::Warn("particle scratch: the particles' draws not followed: their stream locks left to wxl.stream-scratch");
-                return;
-            }
-            if (!scratch.ClaimParticleLocks("wxl-modern-m2", &InParticles))
-            {
-                wxl::Log::Warn("particle scratch: another extension holds the particles' stream locks of wxl.stream-scratch");
-                return;
-            }
-            wxl::Log::Info("particle scratch: the particles' stream locks declared ours to wxl.stream-scratch, which leaves them to "
-                           "the client");
-        }
-
-        /// The stream scratch looked up once: absent, nothing is hooked and it is not asked for again.
-        void ResolveStreamScratch()
-        {
-            if (const wxl::StreamScratch* scratch = g_streamScratch.Get())
-                ClaimLocks(*scratch);
-        }
     }
 
     bool Install()
     {
         // Outermost on both: the multi-texture particles' links (render/MultiTexture.cpp) see our buffer, as the client's
         // writer does.
-        const bool hooked =
-            g_fill.Attach("CParticleEmitter2::FillOutParticleVertex (scratch)", kFillOutParticleVertex, &Fill, -2000) &&
-            g_build.Attach("CParticleEmitter2::BuildParticleVertices (scratch)", kBuildParticleVertices, &Build, -2000);
-        // Its publisher starts before the archives: published by now, or else by the time every extension has loaded.
-        if (hooked && g_streamScratch)
-            ResolveStreamScratch();
-        else if (hooked)
-            g_extensionsLoaded = wxl::Once<wxl::ExtensionsLoaded>([] { ResolveStreamScratch(); });
-        return hooked;
+        return g_fill.Attach("CParticleEmitter2::FillOutParticleVertex (scratch)", kFillOutParticleVertex, &Fill, -2000) &&
+               g_build.Attach("CParticleEmitter2::BuildParticleVertices (scratch)", kBuildParticleVertices, &Build, -2000);
     }
 
     void Configure(bool on)

@@ -13,8 +13,6 @@
 #include "lod/FadeSource.hpp"
 #include "lod/Install.hpp"
 #include "lod/LodSettings.settings.hpp"
-#include "memory/Arena.hpp"
-#include "memory/MemorySettings.settings.hpp"
 #include "native/BonePoses.hpp"
 #include "native/HitTestGuard.hpp"
 #include "native/Install.hpp"
@@ -48,7 +46,6 @@ class ModernM2 : public Extension
 {
     // The section ModernM2, one struct a module (src/<module>/<Module>Settings.hpp), each read by its module's
     // Install and Configure.
-    Settings<ModernM2MemorySettings> memorySettings;
     Settings<ModernM2RenderSettings> renderSettings;
     Settings<ModernM2DepthFadeSettings> depthFadeSettings;
     Settings<ModernM2DiagnosticsSettings> diagnosticsSettings;
@@ -65,7 +62,6 @@ class ModernM2 : public Extension
 
     void OnStart() override
     {
-        memorySettings.Start();
         renderSettings.Start();
         depthFadeSettings.Start();
         diagnosticsSettings.Start();
@@ -76,7 +72,6 @@ class ModernM2 : public Extension
         lodSettings.Start();
         occlusionSettings.Start();
         nativeSettings.Start();
-        wxl_modern_m2::InstallArena(*memorySettings);
         wxl_modern_m2::render::Install(*renderSettings);
         if (nativeSettings->Enabled)
             InstallNewer();
@@ -175,7 +170,6 @@ class ModernM2 : public Extension
         wxl_modern_m2::lod::fadesource::Summary();
         wxl_modern_m2::animate::Summary("world leave");
         wxl_modern_m2::character::looks::WorldLeft();
-        wxl_modern_m2::ArenaSummary("world leave");
     }
 };
 
