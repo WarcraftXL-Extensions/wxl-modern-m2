@@ -1,81 +1,73 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Model::ReplaceParticleColor: particles at their model's stride.
+// CM2Model_ReplaceParticleColor: three replacement colours (start, middle, end) for the particle emitters of a model
+// whose record carries a given colour index. An initialized model's matching emitters get them at once through
+// CParticleEmitter2::SetParticleColors, in particle order (no emitter is checked, as in the client). A model still
+// loading gets the request queued as a deferred call (type 11) that CM2Model_InitializeLoaded replays once the model is
+// ready; a failed allocation drops it.
+//
+// Records are read at their model's stride (format::ParticleAt): 0x1DC bytes for the client's models, 0x1EC for a newer
+// one, whose colour index lies at 0x2A of each record.
 
+#include "native/Natives.hpp"
 
-#include "format/Records.hpp"
 #include "client/Types.hpp"
-#include "bind/Records.hpp"
+#include "format/Records.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CParticleEmitter2.hpp"
 #include "wxl/offsets/free/S.hpp"
 
+#include <cstdint>
+#include <cstring>
+
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::client;
-
     namespace
     {
-        namespace stock
+        using namespace client;
+        namespace off = ::wxl::offsets;
+
+        constexpr uint32_t kInitialized = 0x1;       ///< CM2Model::m_fFlags: M2_INITIALIZED
+        constexpr uint32_t kCallParticleColor = 11;  ///< CM2ModelCall::m_type of this request
+        constexpr const char* kAllocName = ".\\M2Model.cpp";
+
+        using AllocFn = void*(__stdcall*)(size_t size, const char* fileName, int32_t line, uint32_t flags);
+        using SetColorsFn = void(__fastcall*)(CParticleEmitter2*, void*, const CImVector&, const CImVector&, const CImVector&);
+
+        /// A colour's 32-bit image (bytes b, g, r, a).
+        uint32_t Bits(const CImVector& color)
         {
-            inline const auto SMemAlloc = reinterpret_cast<void *(__stdcall*)(size_t, const char *, int32_t, uint32_t)>(::wxl::offsets::SMemAlloc);
-            inline const auto CParticleEmitter2_SetParticleColors = reinterpret_cast<void(__fastcall*)(CParticleEmitter2*, void*, const CImVector &, const CImVector &, const CImVector &)>(::wxl::offsets::CParticleEmitter2::SetParticleColors);
-        }
-    }
-
-    // operator new, inlined in Wow.exe: a function of its own here.
-    static void * __cdecl operator_new(size_t bytes, const char * filename, int32_t linenumber)
-    {
-        return stock::SMemAlloc(bytes, filename, linenumber, 0);
-    }
-
-    // CM2ModelCall::CM2ModelCall, inlined in Wow.exe: a function of its own here.
-    static void __cdecl CM2ModelCall_ctor(CM2ModelCall* self)
-    {
-        self->m_type = 0xFFFFFFFF;
-    }
-
-    // M2Array<M2Particle>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Particle * __cdecl M2Array_M2Particle_Data(M2Array_M2Particle* self)
-    {
-        using T [[maybe_unused]] = M2Particle;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Particle>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Particle & __cdecl M2Array_M2Particle_operator(M2Array_M2Particle* self, uint32_t index)
-    {
-        return format::ParticleAt(self, index); // at the model's stride
-    }
-
-    // CM2Model::ReplaceParticleColor, Wow.exe 0x00825410 (thiscall).
-    void __fastcall CM2Model_ReplaceParticleColor(CM2Model* self, void* /* edx */, uint32_t id, CImVector color0, CImVector color1, CImVector color2)
-    {
-        if (self->m_fFlags & 1) {
-            M2Data* data = self->m_shared->m_data;
-
-            for (uint32_t i = 0; i < data->m_particles.m_count; i++) {
-                if (M2Array_M2Particle_operator(&(data->m_particles), i).m_colorIndex == id) {
-                    stock::CParticleEmitter2_SetParticleColors(self->m_particleEmitters[i], nullptr, color0, color1, color2);
-                }
-            }
-
-            return;
+            uint32_t bits;
+            std::memcpy(&bits, &color, sizeof bits);
+            return bits;
         }
 
-        CM2ModelCall* call = [&]() -> CM2ModelCall* { void* wxl_m = operator_new(sizeof(CM2ModelCall), ".\\M2Model.cpp", 0); return wxl_m ? (CM2ModelCall_ctor(static_cast<CM2ModelCall*>(wxl_m)), static_cast<CM2ModelCall*>(wxl_m)) : nullptr; }();
-
-        if (call) {
-            call->m_type = 11;
+        /// The request queued at the end of a loading model's deferred calls.
+        void Defer(CM2Model* self, uint32_t id, const CImVector& color0, const CImVector& color1, const CImVector& color2)
+        {
+            auto* call = static_cast<CM2ModelCall*>(reinterpret_cast<AllocFn>(off::SMemAlloc)(sizeof(CM2ModelCall), kAllocName, 0, 0));
+            if (!call)
+                return;
+            call->m_type = kCallParticleColor;
             call->m_next = nullptr;
             call->m_time = self->m_scene->m_time;
             call->m_args[0] = id;
-            call->m_args[1] = *reinterpret_cast<uint32_t*>(&color0);
-            call->m_args[2] = *reinterpret_cast<uint32_t*>(&color1);
-            call->m_args[3] = *reinterpret_cast<uint32_t*>(&color2);
+            call->m_args[1] = Bits(color0);
+            call->m_args[2] = Bits(color1);
+            call->m_args[3] = Bits(color2);
             *self->m_modelCallTail = call;
             self->m_modelCallTail = &call->m_next;
         }
+    }
+
+    void __fastcall CM2Model_ReplaceParticleColor(CM2Model* self, void* /*edx*/, uint32_t id, CImVector color0, CImVector color1,
+                                                  CImVector color2)
+    {
+        if (!(self->m_fFlags & kInitialized))
+            return Defer(self, id, color0, color1, color2);
+        M2Array_M2Particle& particles = self->m_shared->m_data->m_particles;
+        const auto setColors = reinterpret_cast<SetColorsFn>(off::CParticleEmitter2::SetParticleColors);
+        for (uint32_t i = 0; i < particles.m_count; ++i)
+            if (format::ParticleAt(&particles, i).m_colorIndex == id)
+                setColors(self->m_particleEmitters[i], nullptr, color0, color1, color2);
     }
 }

@@ -1,310 +1,153 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// M2Init<M2Particle> at a record's stride.
+// M2Init_StridedParticles: the particle records of an MD20 block read at a given stride (0x1EC for a newer model,
+// 0x1DC for the client's own layout).
+//
+// In a model's full parse (s_sequenceIndex 0xFFFFFFFF) the array is first checked to lie within the block, counted in
+// whole records so that no sum can wrap, and its offset made a pointer. Then, in the full parse as in a streamed
+// sequence's parse, every array of every record is made a pointer, record after record and field after field, the
+// first failure ending the read (what was made a pointer before stays so):
+// - names, part tracks and the spline go to the client's array readers, which handle both parses themselves;
+// - a track of the model's sequences (loop index 0xFFFF) has its arrays relocated here: its outer arrays always, the
+//   inner arrays of a sequence whose keys lie in the model's file (sequence flag 0x20), up to its count of times
+//   arrays; a track of a global sequence goes to the client's readers of arrays of arrays;
+// - while a streamed sequence k is parsed, each track's times and keys arrays k (when it has them) are pointed into
+//   that sequence's data (s_sequenceData), and the particle array itself is neither checked nor written.
+// Only the first 0x1DC bytes of each record (the client's layout) are read or written.
 
-
-#include "client/Types.hpp"
 #include "native/Natives.hpp"
 
-#include <new>
-#include <typeinfo>
+#include "client/Types.hpp"
+
 #include "wxl/offsets/free/M.hpp"
 #include "wxl/offsets/free/S.hpp"
 
+#include <cstddef>
+#include <cstdint>
+
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::client;
-
     namespace
     {
-        namespace stock
+        using namespace client;
+        namespace off = ::wxl::offsets;
+
+        constexpr uint32_t kFullParse = 0xFFFFFFFF; ///< s_sequenceIndex outside a streamed sequence's parse
+        constexpr uint16_t kModelLoop = 0xFFFF;     ///< a track's loop index when it follows the model's sequences
+        constexpr uint32_t kKeysInFile = 0x20;      ///< M2Sequence::m_flags: the sequence's keys lie in the model's file
+
+        /// One of the client's array readers: the block, its size, its header and the array; 1 read, 0 failed.
+        using ReaderFn = int32_t(__cdecl*)(uint8_t* base, uint32_t size, const M2Data& data, void* array);
+
+        uint32_t AddressOf(const void* p) { return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p)); }
+
+        /// An array's offset made an address on `base` (0 for an empty array); its count kept.
+        template <class Array>
+        void Relocate(Array& array, uint32_t base)
         {
-            inline const auto M2Init_00836AD0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Array_unsignedint &)>(::wxl::offsets::M2Init_836AD0);
-            inline const auto M2Init_00836AD0_2 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Array_float &)>(::wxl::offsets::M2Init_836AD0);
-            inline auto& s_sequenceIndex = *reinterpret_cast<uint32_t*>(::wxl::offsets::s_sequenceIndex);
-            inline auto& s_sequenceData = *reinterpret_cast<uint8_t **>(::wxl::offsets::s_sequenceData);
-            inline const auto M2Init_008370A0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_M2Array_unsignedchar &)>(::wxl::offsets::M2Init_8370A0);
-            inline const auto M2Init_00835B80 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_char &)>(::wxl::offsets::M2Init_char);
-            inline const auto M2Init_00835DF0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_fixed16 &)>(::wxl::offsets::M2Init_unsigned_short);
-            inline const auto M2Init_00835BD0 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_C3Vector &)>(::wxl::offsets::M2Init_C3Vector);
-            inline const auto M2Init_00835E40 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_C2Vector &)>(::wxl::offsets::M2Init_835E40);
-            inline const auto M2Init_00835DF0_2 = reinterpret_cast<int32_t(__cdecl*)(uint8_t *, uint32_t, const M2Data &, M2Array_unsignedshort &)>(::wxl::offsets::M2Init_unsigned_short);
+            array.m_offset = array.m_count ? base + array.m_offset : 0;
+        }
+
+        /// Inner array j of an array of arrays whose offset is already an address (counted from it, unchecked).
+        template <class Outer>
+        M2Array_unsignedint& InnerAt(const Outer& outer, uint32_t j)
+        {
+            return *reinterpret_cast<M2Array_unsignedint*>(static_cast<uintptr_t>(outer.m_offset) + sizeof(M2Array_unsignedint) * j);
+        }
+
+        /// The flags of the block's sequence j (its array already an address; j is not checked against its count).
+        uint32_t SequenceFlags(const M2Data& data, uint32_t j)
+        {
+            return reinterpret_cast<const M2Sequence*>(static_cast<uintptr_t>(data.m_sequences.m_offset) + sizeof(M2Sequence) * j)->m_flags;
+        }
+
+        /// What every reader of one call shares.
+        struct Parse
+        {
+            uint8_t* base;
+            uint32_t size;
+            const M2Data& data;
+            uint32_t sequence;     ///< s_sequenceIndex
+            uint32_t sequenceData; ///< s_sequenceData's address, while a streamed sequence is parsed
+
+            bool Read(uintptr_t reader, void* array) const { return reinterpret_cast<ReaderFn>(reader)(base, size, data, array) != 0; }
+
+            /// A part track: its times, then its values.
+            template <class PartTrack>
+            bool Part(PartTrack& track, uintptr_t valuesReader) const
+            {
+                return Read(off::M2Init_unsigned_short, &track.m_times) && Read(valuesReader, &track.m_values);
+            }
+
+            /// A track: times, then keys (`keysReader` reads a global sequence's keys).
+            template <class Track>
+            bool Animated(Track& track, uintptr_t keysReader) const
+            {
+                if (sequence != kFullParse)
+                {
+                    if (sequence < track.m_sequenceTimes.m_count)
+                        Relocate(InnerAt(track.m_sequenceTimes, sequence), sequenceData);
+                    if (sequence < track.m_sequenceKeys.m_count)
+                        Relocate(InnerAt(track.m_sequenceKeys, sequence), sequenceData);
+                    return true;
+                }
+                if (track.m_loopIndex != kModelLoop)
+                    return Read(off::M2Init_836AD0, &track.m_sequenceTimes) && Read(keysReader, &track.m_sequenceKeys);
+                const uint32_t at = AddressOf(base);
+                const uint32_t sequences = track.m_sequenceTimes.m_count; // the bound of both the times and the keys
+                Relocate(track.m_sequenceTimes, at);
+                for (uint32_t j = 0; j < sequences; ++j)
+                    if (SequenceFlags(data, j) & kKeysInFile)
+                        Relocate(InnerAt(track.m_sequenceTimes, j), at);
+                Relocate(track.m_sequenceKeys, at);
+                for (uint32_t j = 0; j < sequences; ++j)
+                    if (SequenceFlags(data, j) & kKeysInFile)
+                        Relocate(InnerAt(track.m_sequenceKeys, j), at);
+                return true;
+            }
+
+            /// Every array of one record, in field order; false at the first failure.
+            bool Record(M2Particle& p) const
+            {
+                const uintptr_t floats = off::M2Init_836AD0;
+                return Read(off::M2Init_char, &p.m_geometryMdl) && Read(off::M2Init_char, &p.m_recursionMdl) &&
+                       Animated(p.m_speedTrack, floats) && Animated(p.m_variationTrack, floats) &&
+                       Animated(p.m_latitudeTrack, floats) && Animated(p.m_longitudeTrack, floats) &&
+                       Animated(p.m_gravityTrack, floats) && Animated(p.m_lifeTrack, floats) &&
+                       Animated(p.m_emissionRateTrack, floats) && Animated(p.m_widthTrack, floats) &&
+                       Animated(p.m_lengthTrack, floats) && Animated(p.m_zsourceTrack, floats) &&
+                       Part(p.m_colorTrack, off::M2Init_C3Vector) && Part(p.m_alphaTrack, off::M2Init_unsigned_short) &&
+                       Part(p.m_scaleTrack, off::M2Init_835E40) && Part(p.m_headCellTrack, off::M2Init_unsigned_short) &&
+                       Part(p.m_tailCellTrack, off::M2Init_unsigned_short) && Read(off::M2Init_C3Vector, &p.m_spline) &&
+                       Animated(p.m_visibilityTrack, off::M2Init_8370A0);
+            }
+        };
+
+        /// Whether `count` records of `stride` bytes fit in the block from `offset` on (no sum or product can wrap).
+        bool Fits(uint32_t offset, uint32_t count, uint32_t stride, uint32_t size)
+        {
+            return offset <= size && static_cast<uint64_t>(count) * stride <= size - offset;
         }
     }
 
-    // M2Array<M2Particle>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Particle_Set(M2Array_M2Particle* self, const M2Particle * data)
-    {
-        using T [[maybe_unused]] = M2Particle;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<M2Particle>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Particle_Relocate(M2Array_M2Particle* self, const void * base)
-    {
-        using T [[maybe_unused]] = M2Particle;
-        M2Array_M2Particle_Set(self, self->m_count ? reinterpret_cast<const T*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<M2Array<unsigned int>>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Set(M2Array_M2Array_unsignedint* self, const M2Array_unsignedint * data)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<M2Array<unsigned int>>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Relocate(M2Array_M2Array_unsignedint* self, const void * base)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        M2Array_M2Array_Set(self, self->m_count ? reinterpret_cast<const M2Array_unsignedint*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<unsigned int>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_unsigned_int_Set(M2Array_unsignedint* self, const unsigned int * data)
-    {
-        using T [[maybe_unused]] = unsigned int;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<unsigned int>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_unsigned_int_Relocate(M2Array_unsignedint* self, const void * base)
-    {
-        using T [[maybe_unused]] = unsigned int;
-        M2Array_unsigned_int_Set(self, self->m_count ? reinterpret_cast<const T*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<M2Array<float>>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Set(M2Array_M2Array_float* self, const M2Array_float * data)
-    {
-        using T [[maybe_unused]] = M2Array_float;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<M2Array<float>>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Relocate(M2Array_M2Array_float* self, const void * base)
-    {
-        using T [[maybe_unused]] = M2Array_float;
-        M2Array_M2Array_Set(self, self->m_count ? reinterpret_cast<const M2Array_float*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<float>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_float_Set(M2Array_float* self, const float * data)
-    {
-        using T [[maybe_unused]] = float;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<float>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_float_Relocate(M2Array_float* self, const void * base)
-    {
-        using T [[maybe_unused]] = float;
-        M2Array_float_Set(self, self->m_count ? reinterpret_cast<const T*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<M2Sequence>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Sequence * __cdecl M2Array_M2Sequence_Data(M2Array_M2Sequence* self)
-    {
-        using T [[maybe_unused]] = M2Sequence;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Sequence>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Sequence & __cdecl M2Array_M2Sequence_operator(M2Array_M2Sequence* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Sequence;
-        return M2Array_M2Sequence_Data(const_cast<M2Array_M2Sequence*>(self))[index];
-    }
-
-    // M2Array<M2Array<unsigned int>>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Array_unsignedint * __cdecl M2Array_M2Array_Data(M2Array_M2Array_unsignedint* self)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Array<unsigned int>>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Array_unsignedint & __cdecl M2Array_M2Array_operator(M2Array_M2Array_unsignedint* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        return M2Array_M2Array_Data(const_cast<M2Array_M2Array_unsignedint*>(self))[index];
-    }
-
-    // M2Array<M2Array<float>>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Array_float * __cdecl M2Array_M2Array_Data(M2Array_M2Array_float* self)
-    {
-        using T [[maybe_unused]] = M2Array_float;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Array<float>>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Array_float & __cdecl M2Array_M2Array_operator(M2Array_M2Array_float* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Array_float;
-        return M2Array_M2Array_Data(const_cast<M2Array_M2Array_float*>(self))[index];
-    }
-
-    // M2Init, inlined in Wow.exe: a function of its own here.
-    static int32_t __cdecl M2Init(uint8_t * base, uint32_t size, const M2Data & data, M2Track_float & track)
-    {
-        if (stock::s_sequenceIndex == 0xFFFFFFFF) {
-            if (track.m_loopIndex == 0xFFFF) {
-                M2Array_M2Array_Relocate(&(track.m_sequenceTimes), base);
-
-                for (uint32_t i = 0; i < track.m_sequenceTimes.m_count; i++) {
-                    if (M2Array_M2Sequence_operator(const_cast<M2Array_M2Sequence*>(&(data.m_sequences)), i).m_flags & 0x20) {
-                        M2Array_unsigned_int_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceTimes), i)), base);
-                    }
-                }
-            } else if (!stock::M2Init_00836AD0(base, size, data, track.m_sequenceTimes)) {
-                return 0;
-            }
-
-            if (track.m_loopIndex == 0xFFFF) {
-                M2Array_M2Array_Relocate(&(track.m_sequenceKeys), base);
-
-                for (uint32_t i = 0; i < track.m_sequenceTimes.m_count; i++) {
-                    if (M2Array_M2Sequence_operator(const_cast<M2Array_M2Sequence*>(&(data.m_sequences)), i).m_flags & 0x20) {
-                        M2Array_float_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceKeys), i)), base);
-                    }
-                }
-            } else if (!stock::M2Init_00836AD0_2(base, size, data, track.m_sequenceKeys)) {
-                return 0;
-            }
-        } else {
-            if (stock::s_sequenceIndex < track.m_sequenceTimes.m_count) {
-                M2Array_unsigned_int_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceTimes), stock::s_sequenceIndex)), stock::s_sequenceData);
-            }
-
-            if (stock::s_sequenceIndex < track.m_sequenceKeys.m_count) {
-                M2Array_float_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceKeys), stock::s_sequenceIndex)), stock::s_sequenceData);
-            }
-        }
-
-        return 1;
-    }
-
-    // M2Array<M2Array<unsigned char>>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Set(M2Array_M2Array_unsignedchar* self, const M2Array_unsignedchar * data)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedchar;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<M2Array<unsigned char>>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_M2Array_Relocate(M2Array_M2Array_unsignedchar* self, const void * base)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedchar;
-        M2Array_M2Array_Set(self, self->m_count ? reinterpret_cast<const M2Array_unsignedchar*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<unsigned char>::Set, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_unsigned_char_Set(M2Array_unsignedchar* self, const unsigned char * data)
-    {
-        using T [[maybe_unused]] = unsigned char;
-        self->m_offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    }
-
-    // M2Array<unsigned char>::Relocate, inlined in Wow.exe: a function of its own here.
-    static void __cdecl M2Array_unsigned_char_Relocate(M2Array_unsignedchar* self, const void * base)
-    {
-        using T [[maybe_unused]] = unsigned char;
-        M2Array_unsigned_char_Set(self, self->m_count ? reinterpret_cast<const T*>(static_cast<const uint8_t*>(base) + self->m_offset) : nullptr);
-    }
-
-    // M2Array<M2Array<unsigned char>>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Array_unsignedchar * __cdecl M2Array_M2Array_Data(M2Array_M2Array_unsignedchar* self)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedchar;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Array<unsigned char>>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Array_unsignedchar & __cdecl M2Array_M2Array_operator(M2Array_M2Array_unsignedchar* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedchar;
-        return M2Array_M2Array_Data(const_cast<M2Array_M2Array_unsignedchar*>(self))[index];
-    }
-
-    // M2Init, inlined in Wow.exe: a function of its own here.
-    static int32_t __cdecl M2Init(uint8_t * base, uint32_t size, const M2Data & data, M2Track_unsignedchar & track)
-    {
-        if (stock::s_sequenceIndex == 0xFFFFFFFF) {
-            if (track.m_loopIndex == 0xFFFF) {
-                M2Array_M2Array_Relocate(&(track.m_sequenceTimes), base);
-
-                for (uint32_t i = 0; i < track.m_sequenceTimes.m_count; i++) {
-                    if (M2Array_M2Sequence_operator(const_cast<M2Array_M2Sequence*>(&(data.m_sequences)), i).m_flags & 0x20) {
-                        M2Array_unsigned_int_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceTimes), i)), base);
-                    }
-                }
-            } else if (!stock::M2Init_00836AD0(base, size, data, track.m_sequenceTimes)) {
-                return 0;
-            }
-
-            if (track.m_loopIndex == 0xFFFF) {
-                M2Array_M2Array_Relocate(&(track.m_sequenceKeys), base);
-
-                for (uint32_t i = 0; i < track.m_sequenceTimes.m_count; i++) {
-                    if (M2Array_M2Sequence_operator(const_cast<M2Array_M2Sequence*>(&(data.m_sequences)), i).m_flags & 0x20) {
-                        M2Array_unsigned_char_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceKeys), i)), base);
-                    }
-                }
-            } else if (!stock::M2Init_008370A0(base, size, data, track.m_sequenceKeys)) {
-                return 0;
-            }
-        } else {
-            if (stock::s_sequenceIndex < track.m_sequenceTimes.m_count) {
-                M2Array_unsigned_int_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceTimes), stock::s_sequenceIndex)), stock::s_sequenceData);
-            }
-
-            if (stock::s_sequenceIndex < track.m_sequenceKeys.m_count) {
-                M2Array_unsigned_char_Relocate(&(M2Array_M2Array_operator(&(track.m_sequenceKeys), stock::s_sequenceIndex)), stock::s_sequenceData);
-            }
-        }
-
-        return 1;
-    }
-
-    // M2Init, inlined in Wow.exe: a function of its own here.
-    static int32_t __cdecl M2Init(uint8_t * base, uint32_t size, const M2Data & data, M2Particle & particle)
-    {
-        return stock::M2Init_00835B80(base, size, data, particle.m_geometryMdl) && stock::M2Init_00835B80(base, size, data, particle.m_recursionMdl) && M2Init(base, size, data, particle.m_speedTrack) && M2Init(base, size, data, particle.m_variationTrack) && M2Init(base, size, data, particle.m_latitudeTrack) && M2Init(base, size, data, particle.m_longitudeTrack) && M2Init(base, size, data, particle.m_gravityTrack) && M2Init(base, size, data, particle.m_lifeTrack) && M2Init(base, size, data, particle.m_emissionRateTrack) && M2Init(base, size, data, particle.m_widthTrack) && M2Init(base, size, data, particle.m_lengthTrack) && M2Init(base, size, data, particle.m_zsourceTrack) && stock::M2Init_00835DF0(base, size, data, particle.m_colorTrack.m_times) && stock::M2Init_00835BD0(base, size, data, particle.m_colorTrack.m_values) && stock::M2Init_00835DF0(base, size, data, particle.m_alphaTrack.m_times) && stock::M2Init_00835DF0(base, size, data, particle.m_alphaTrack.m_values) && stock::M2Init_00835DF0(base, size, data, particle.m_scaleTrack.m_times) && stock::M2Init_00835E40(base, size, data, particle.m_scaleTrack.m_values) && stock::M2Init_00835DF0(base, size, data, particle.m_headCellTrack.m_times) && stock::M2Init_00835DF0_2(base, size, data, particle.m_headCellTrack.m_values) && stock::M2Init_00835DF0(base, size, data, particle.m_tailCellTrack.m_times) && stock::M2Init_00835DF0_2(base, size, data, particle.m_tailCellTrack.m_values) && stock::M2Init_00835BD0(base, size, data, particle.m_spline) && M2Init(base, size, data, particle.m_visibilityTrack);
-    }
-
-    // M2Array<M2Particle>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Particle * __cdecl M2Array_M2Particle_Data(M2Array_M2Particle* self)
-    {
-        using T [[maybe_unused]] = M2Particle;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Particle>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Particle & __cdecl M2Array_M2Particle_operator(M2Array_M2Particle* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Particle;
-        return M2Array_M2Particle_Data(const_cast<M2Array_M2Particle*>(self))[index];
-    }
-
-    // M2Init<M2Particle>, Wow.exe 0x0083AF90 (cdecl).
-    int32_t __cdecl M2Init_StridedParticles(uint8_t * base, uint32_t size, const M2Data & data, M2Array_M2Particle & array,
+    int32_t __cdecl M2Init_StridedParticles(uint8_t* base, uint32_t size, const M2Data& data, M2Array_M2Particle& array,
                                             uint32_t stride)
     {
-        if (stock::s_sequenceIndex == 0xFFFFFFFF) {
-            if (array.m_offset > size || (size - array.m_offset) / stride < array.m_count) {
+        const uint32_t sequence = *reinterpret_cast<const uint32_t*>(off::s_sequenceIndex);
+        const uint32_t sequenceData =
+            sequence == kFullParse ? 0 : AddressOf(*reinterpret_cast<uint8_t* const*>(off::s_sequenceData));
+        if (sequence == kFullParse)
+        {
+            if (!Fits(array.m_offset, array.m_count, stride, size))
                 return 0;
-            }
-
-            M2Array_M2Particle_Relocate(&(array), base);
+            Relocate(array, AddressOf(base));
         }
-
-        for (uint32_t i = 0; i < array.m_count; i++) {
-            M2Particle& particle = *reinterpret_cast<M2Particle*>(reinterpret_cast<uint8_t*>(M2Array_M2Particle_Data(&(array))) + stride * i);
-
-            if (!M2Init(base, size, data, particle)) {
+        const Parse parse{base, size, data, sequence, sequenceData};
+        for (uint32_t i = 0; i < array.m_count; ++i)
+        {
+            auto& record = *reinterpret_cast<M2Particle*>(static_cast<uintptr_t>(array.m_offset) + static_cast<uintptr_t>(stride) * i);
+            if (!parse.Record(record))
                 return 0;
-            }
         }
-
         return 1;
     }
 }

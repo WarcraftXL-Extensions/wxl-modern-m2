@@ -32,6 +32,8 @@
 #include "wxl/offsets/CGxTexFlags.hpp"
 #include "wxl/offsets/CM2Model.hpp"
 #include "wxl/offsets/CM2Shared.hpp"
+#include "wxl/offsets/CParticleEmitter2.hpp"
+#include "wxl/offsets/CRibbonEmitter.hpp"
 #include "wxl/offsets/CShaderEffect.hpp"
 #include "wxl/offsets/CShaderEffectManager.hpp"
 #include "wxl/offsets/SFile.hpp"
@@ -53,6 +55,7 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -73,6 +76,9 @@ namespace
 #include "NativeStockRaceComponent.inl"
 #include "NativeStockSkinSheet.inl"
 #include "NativeStockNewerModel.inl"
+#include "NativeStockParticles.inl"
+#include "NativeStockParticleReplace.inl"
+#include "NativeStockParticleAnimate.inl"
 #include "NativeStockBoneSequence.inl"
 }
 
@@ -116,6 +122,7 @@ int main(int argc, char** argv)
 
     FileNames();
     MadeUpModels(cache);
+    ParticleReaders();
     PrimaryBoneSequences();
     SkinSheetUpload();
 

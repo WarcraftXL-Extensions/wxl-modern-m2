@@ -1,140 +1,138 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Model::AnimateParticlesMT: newer particles at their stride, compressed gravity read as the client's.
+// CM2Model_AnimateParticlesMT: the animation workers' part of a model's particles, once a frame. For each particle, in
+// order, its record's visibility track and its ten parameter tracks are evaluated at the model's time into the
+// particle's instance state, and the state says whether the particle emits and whether it is active (emitting, or
+// with live particles); an active particle sets M2_HAS_ACTIVE_PARTICLES (0x400) on the model. No emitter is written:
+// CM2Model_AnimateParticleST applies these values on the main thread.
+//
+// A track is evaluated only when it is animated: more than one sequence, or one sequence of more keys than the model's
+// first-pass mark (m_uint90) counts; otherwise the state keeps its value. Once the model has been animated whole
+// (m_uint90 set), an invisible particle's parameter tracks are left as they are.
+//
+// Records are read at their model's stride (format::ParticleAt). A particle without an emitter is left inert and
+// logged while EmitterGuard is on. A newer model's refraction particle never emits while RefractionParticles is off
+// (bind::HiddenRefraction), and its compressed gravity is animated from the keys its extras hold (bind::GravityTrack).
+//
+// Runs on the client's animation workers, several models at once: nothing here is shared between calls.
 
+#include "native/Natives.hpp"
 
-#include "format/Records.hpp"
+#include "bind/Newer.hpp"
 #include "client/Types.hpp"
+#include "format/Records.hpp"
 #include "bind/Records.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CParticleEmitter2.hpp"
 #include "wxl/offsets/free/M.hpp"
 
+#include <cstdint>
+
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::client;
-
     namespace
     {
-        namespace stock
+        using namespace client;
+        namespace off = ::wxl::offsets;
+
+        constexpr uint32_t kUserEnabled = 0x2;            ///< CParticleEmitter2::m_flags: the emitter may emit
+        constexpr uintptr_t kEmitterFlagsAt = 0x134;      ///< where CParticleEmitter2::m_flags lies (client/Types.hpp)
+        constexpr uint32_t kHasActiveParticles = 0x400;   ///< CM2Model::m_fFlags: some particle is active
+        constexpr uint8_t kDefaultVisibility = 1;
+        constexpr float kDefaultParameter = 0.0f;
+
+        // The client's track evaluation (cdecl): the model, the particle's bone, the record's track, the state's track
+        // and the default value, passed by reference.
+        using AnimateByteFn = void(__cdecl*)(CM2Model*, M2ModelBone*, const M2Track_unsignedchar*, M2ModelTrack_unsignedchar*, const uint8_t&);
+        using AnimateFloatFn = void(__cdecl*)(CM2Model*, M2ModelBone*, const M2Track_float*, M2ModelTrack_float*, const float&);
+        // CParticleEmitter2::HasLiveParticles (thiscall).
+        using HasLiveFn = int32_t(__fastcall*)(CParticleEmitter2*, void*);
+
+        /// The ten parameter tracks, the record's and the state's of the same name.
+        struct Parameter
         {
-            inline const auto M2AnimateTrack_0082B270 = reinterpret_cast<void(__cdecl*)(CM2Model *, M2ModelBone *, const M2Track_unsignedchar &, M2ModelTrack_unsignedchar &, const uint8_t &)>(::wxl::offsets::M2AnimateTrack_uint8_t_uint8_t);
-            inline const auto CParticleEmitter2_HasLiveParticles = reinterpret_cast<int32_t(__fastcall*)(CParticleEmitter2*, void*)>(::wxl::offsets::CParticleEmitter2::HasLiveParticles);
-            inline const auto M2AnimateTrack_0082B340 = reinterpret_cast<void(__cdecl*)(CM2Model *, M2ModelBone *, const M2Track_float &, M2ModelTrack_float &, const float &)>(::wxl::offsets::M2AnimateTrack_float_float);
+            M2Track_float M2Particle::*record;
+            M2ModelTrack_float M2ModelParticle::*state;
+        };
+        constexpr Parameter kParameters[] = {
+            {&M2Particle::m_speedTrack, &M2ModelParticle::m_speedTrack},
+            {&M2Particle::m_variationTrack, &M2ModelParticle::m_variationTrack},
+            {&M2Particle::m_latitudeTrack, &M2ModelParticle::m_latitudeTrack},
+            {&M2Particle::m_longitudeTrack, &M2ModelParticle::m_longitudeTrack},
+            {&M2Particle::m_gravityTrack, &M2ModelParticle::m_gravityTrack},
+            {&M2Particle::m_lifeTrack, &M2ModelParticle::m_lifeTrack},
+            {&M2Particle::m_emissionRateTrack, &M2ModelParticle::m_emissionRateTrack},
+            {&M2Particle::m_widthTrack, &M2ModelParticle::m_widthTrack},
+            {&M2Particle::m_lengthTrack, &M2ModelParticle::m_lengthTrack},
+            {&M2Particle::m_zsourceTrack, &M2ModelParticle::m_zsourceTrack},
+        };
+
+        /// Whether a record's track is evaluated: more than one sequence, or one of more keys than `pass` counts.
+        bool Animated(const M2TrackBase& track, uint32_t pass)
+        {
+            const uint32_t sequences = track.m_sequenceTimes.m_count;
+            if (sequences != 1)
+                return sequences > 1;
+            const auto* times = reinterpret_cast<const M2Array_unsignedint*>(static_cast<uintptr_t>(track.m_sequenceTimes.m_offset));
+            return times->m_count > pass;
         }
-    }
 
-    // M2Array<M2Particle>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Particle * __cdecl M2Array_M2Particle_Data(M2Array_M2Particle* self)
-    {
-        using T [[maybe_unused]] = M2Particle;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
+        /// The address of instance bone `index` (formed only: the index is not checked).
+        M2ModelBone* BoneAt(const CM2Model* model, uint16_t index)
+        {
+            return reinterpret_cast<M2ModelBone*>(reinterpret_cast<uintptr_t>(model->m_bones) + sizeof(M2ModelBone) * index);
+        }
 
-    // M2Array<M2Particle>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Particle & __cdecl M2Array_M2Particle_operator(M2Array_M2Particle* self, uint32_t index)
-    {
-        return format::ParticleAt(self, index); // at the model's stride
-    }
+        /// An emitter's flags, read through its address: a missing emitter faults here, as the client does.
+        uint32_t EmitterFlags(const CParticleEmitter2* emitter)
+        {
+            return *reinterpret_cast<const volatile uint32_t*>(reinterpret_cast<uintptr_t>(emitter) + kEmitterFlagsAt);
+        }
 
-    // M2Array<M2Array<unsigned int>>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Array_unsignedint * __cdecl M2Array_M2Array_Data(M2Array_M2Array_unsignedint* self)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Array<unsigned int>>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Array_unsignedint & __cdecl M2Array_M2Array_operator(M2Array_M2Array_unsignedint* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        return M2Array_M2Array_Data(const_cast<M2Array_M2Array_unsignedint*>(self))[index];
-    }
-
-    // CM2Model::AnimateParticlesMT, Wow.exe 0x0082D2F0 (thiscall).
-    void __fastcall CM2Model_AnimateParticlesMT(CM2Model* self, void* /* edx */)
-    {
-        for (uint32_t i = 0; i < self->m_shared->m_data->m_particles.m_count; i++) {
-            M2Particle* particleData = &M2Array_M2Particle_operator(&(self->m_shared->m_data->m_particles), i);
+        void AnimateParticle(CM2Model* self, uint32_t i)
+        {
+            CM2Shared* shared = self->m_shared;
+            M2ModelParticle& state = self->m_particles[i];
             CParticleEmitter2* emitter = self->m_particleEmitters[i];
-            M2ModelParticle* particle = &self->m_particles[i];
-
-            // A loaded model's particle with no emitter (its instance block not what its shared data says: a crash in
-            // CParticleEmitter2::HasLiveParticles on a null emitter, the block's particles zeroed): left out, neither
-            // emitting nor alive, so nothing else of the frame reads it.
-            if (!emitter && bind::g_switches.emitterGuard) {
-                particle->m_emitting = 0;
-                particle->m_active = 0;
+            if (!emitter && bind::g_switches.emitterGuard)
+            {
+                state.m_emitting = 0;
+                state.m_active = 0;
                 bind::NoteMissingEmitter(self, i);
-                continue;
+                return;
             }
-            uint32_t count = particleData->m_visibilityTrack.m_sequenceTimes.m_count;
+            M2Particle& record = format::ParticleAt(&shared->m_data->m_particles, i);
+            M2ModelBone* bone = BoneAt(self, record.m_boneIndex);
+            const uint32_t pass = self->m_uint90;
 
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_visibilityTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                uint8_t visible = 1;
-                stock::M2AnimateTrack_0082B270(self, &self->m_bones[particleData->m_boneIndex], particleData->m_visibilityTrack, particle->m_visibilityTrack, visible);
-            }
+            if (Animated(record.m_visibilityTrack, pass))
+                reinterpret_cast<AnimateByteFn>(off::M2AnimateTrack_uint8_t_uint8_t)(self, bone, &record.m_visibilityTrack,
+                                                                                    &state.m_visibilityTrack, kDefaultVisibility);
+            const bool visible = state.m_visibilityTrack.m_currentValue != 0;
 
-            // A newer refraction emitter (RefractionParticles off) emits nothing: the particles it has live out their life.
-            particle->m_emitting = particle->m_visibilityTrack.m_currentValue && (emitter->m_flags & 2) &&
-                                   !bind::HiddenRefraction(self->m_shared, *particleData);
-            particle->m_active = particle->m_emitting || stock::CParticleEmitter2_HasLiveParticles(emitter, nullptr);
-            self->m_fFlags |= static_cast<uint32_t>(particle->m_active) << 10;
+            // HiddenRefraction looks the model's side up: asked last, of a visible enabled emitter only.
+            state.m_emitting = visible && (EmitterFlags(emitter) & kUserEnabled) && !bind::HiddenRefraction(shared, record) ? 1 : 0;
+            state.m_active = state.m_emitting || reinterpret_cast<HasLiveFn>(off::CParticleEmitter2::HasLiveParticles)(emitter, nullptr) ? 1 : 0;
+            if (state.m_active)
+                self->m_fFlags |= kHasActiveParticles;
 
-            if (!particle->m_visibilityTrack.m_currentValue && self->m_uint90) {
-                continue;
-            }
-
-            if (particleData->m_speedTrack.m_sequenceTimes.m_count > 1 || (particleData->m_speedTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_speedTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], particleData->m_speedTrack, particle->m_speedTrack, value);
-            }
-
-            if (particleData->m_variationTrack.m_sequenceTimes.m_count > 1 || (particleData->m_variationTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_variationTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], particleData->m_variationTrack, particle->m_variationTrack, value);
-            }
-
-            if (particleData->m_latitudeTrack.m_sequenceTimes.m_count > 1 || (particleData->m_latitudeTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_latitudeTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], particleData->m_latitudeTrack, particle->m_latitudeTrack, value);
-            }
-
-            if (particleData->m_longitudeTrack.m_sequenceTimes.m_count > 1 || (particleData->m_longitudeTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_longitudeTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], particleData->m_longitudeTrack, particle->m_longitudeTrack, value);
-            }
-
-            if (particleData->m_gravityTrack.m_sequenceTimes.m_count > 1 || (particleData->m_gravityTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_gravityTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], bind::GravityTrack(self->m_shared, i, *particleData), particle->m_gravityTrack, value);
-            }
-
-            if (particleData->m_lifeTrack.m_sequenceTimes.m_count > 1 || (particleData->m_lifeTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_lifeTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], particleData->m_lifeTrack, particle->m_lifeTrack, value);
-            }
-
-            if (particleData->m_emissionRateTrack.m_sequenceTimes.m_count > 1 || (particleData->m_emissionRateTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_emissionRateTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], particleData->m_emissionRateTrack, particle->m_emissionRateTrack, value);
-            }
-
-            if (particleData->m_widthTrack.m_sequenceTimes.m_count > 1 || (particleData->m_widthTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_widthTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], particleData->m_widthTrack, particle->m_widthTrack, value);
-            }
-
-            if (particleData->m_lengthTrack.m_sequenceTimes.m_count > 1 || (particleData->m_lengthTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_lengthTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], particleData->m_lengthTrack, particle->m_lengthTrack, value);
-            }
-
-            if (particleData->m_zsourceTrack.m_sequenceTimes.m_count > 1 || (particleData->m_zsourceTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_zsourceTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], particleData->m_zsourceTrack, particle->m_zsourceTrack, value);
+            if (!visible && pass)
+                return;
+            const auto animate = reinterpret_cast<AnimateFloatFn>(off::M2AnimateTrack_float_float);
+            for (const Parameter& p : kParameters)
+            {
+                if (!Animated(record.*p.record, pass))
+                    continue;
+                // Gravity: tested on the record's track, animated from the keys a newer model's extras may hold.
+                const M2Track_float& source = p.record == &M2Particle::m_gravityTrack ? bind::GravityTrack(shared, i, record) : record.*p.record;
+                animate(self, bone, &source, &(state.*p.state), kDefaultParameter);
             }
         }
+    }
+
+    void __fastcall CM2Model_AnimateParticlesMT(CM2Model* self, void* /*edx*/)
+    {
+        const uint32_t count = self->m_shared->m_data->m_particles.m_count;
+        for (uint32_t i = 0; i < count; ++i)
+            AnimateParticle(self, i);
     }
 }

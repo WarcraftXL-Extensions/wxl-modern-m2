@@ -1,217 +1,215 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Model::AnimateParticleST: newer particles at their stride, the source height from EXP2.
+// CM2Model_AnimateParticleST: the main thread's part of one particle's animation, once a frame. What
+// CM2Model_AnimateParticlesMT evaluated into the particle's instance state goes to its emitter:
+// - its emission: continuous (DATA_EMITTING, 0x1, follows the state's emitting mark), or a burst (record flag 0x8000)
+//   that is armed while the particle is visible with a positive emission rate, and pends (BURST_PENDING, 0x40) once
+//   each time it becomes armed;
+// - its emission rate through the emitter's own SetEmissionRate (0 while it does not emit), every frame;
+// - while the particle is visible, or before the model's first whole animation, each animated parameter track's value
+//   (speed, variation, gravity, life into the parameters; width, length, latitude, longitude through the emitter's
+//   own setters; source height through SetZsource), then the model's effective alpha, clamped to [0, 1], as its alpha
+//   scale.
+// An active particle's emitter is then placed in the world and stepped: its matrix is a quarter turn about z, times the
+// record's position in its bone, times the bone's view-space matrix, times the scene's inverse view, multiplied in that
+// association by the client's own matrix functions so that every float is the client's. Last, each model the emitter
+// carries as particles is animated with the model's colours and alphas and given its lighting.
+//
+// Records are read at their model's stride (format::ParticleAt). A particle without an emitter is skipped while
+// EmitterGuard is on. A newer model's hidden refraction particle never arms its burst (bind::HiddenRefraction), and a newer
+// particle whose EXP2/EXPT entry gives its source height keeps it (bind::OwnZSource).
 
+#include "native/Natives.hpp"
 
-#include "format/Records.hpp"
+#include "bind/Newer.hpp"
 #include "client/Types.hpp"
+#include "format/Records.hpp"
 #include "bind/Records.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/C44Matrix.hpp"
 #include "wxl/offsets/CM2Model.hpp"
 #include "wxl/offsets/CParticleEmitter2.hpp"
 #include "wxl/offsets/free/O.hpp"
 
+#include <cstdint>
+
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::client;
-
     namespace
     {
-        namespace stock
+        using namespace client;
+        namespace off = ::wxl::offsets;
+
+        constexpr uint32_t kInitialized = 0x1;   ///< CM2Model::m_fFlags: M2_INITIALIZED
+        constexpr uint32_t kBurst = 0x8000;      ///< M2Particle::m_flags: the particle emits in bursts
+        constexpr uint32_t kDataEmitting = 0x1;  ///< CParticleEmitter2::m_flags: emits continuously
+        constexpr uint32_t kBurstPending = 0x40; ///< CParticleEmitter2::m_flags: one burst to emit
+        constexpr uintptr_t kEmitterFlagsAt = 0x134; ///< where CParticleEmitter2::m_flags lies (client/Types.hpp)
+
+        // The emitter's own setters: entries of its virtual table (thiscall, one float).
+        enum Setter : uint32_t
         {
-            inline const auto CParticleEmitter2_SetZsource = reinterpret_cast<void(__fastcall*)(CParticleEmitter2*, void*, float)>(::wxl::offsets::CParticleEmitter2::SetZsource);
-            inline const auto C44Matrix_Translate = reinterpret_cast<void(__fastcall*)(C44Matrix*, void*, const C3Vector &)>(::wxl::offsets::C44Matrix::Translate);
-            inline const auto C44Matrix_op_mul_set = reinterpret_cast<C44Matrix &(__fastcall*)(C44Matrix*, void*, const C44Matrix &)>(::wxl::offsets::C44Matrix::operator_mul_assign);
-            inline const auto C44Matrix_op_set = reinterpret_cast<C44Matrix &(__fastcall*)(C44Matrix*, void*, const C44Matrix &)>(::wxl::offsets::C44Matrix::operator_assign);
-            inline const auto op_mul_004C1F00 = reinterpret_cast<C44Matrix*(__cdecl*)(C44Matrix*, const C44Matrix &, const C44Matrix &)>(::wxl::offsets::operator_mul_4C1F00);
-            inline const auto CParticleEmitter2_Update = reinterpret_cast<void(__fastcall*)(CParticleEmitter2*, void*, float, const C44Matrix &, const C3Vector &, const C44Matrix *)>(::wxl::offsets::CParticleEmitter2::Update);
-            inline const auto CParticleEmitter2_GetNumParticleModels = reinterpret_cast<uint32_t(__fastcall*)(CParticleEmitter2*, void*)>(::wxl::offsets::CParticleEmitter2::GetNumParticleModels);
-            inline const auto CParticleEmitter2_GetParticleModelInternal = reinterpret_cast<CM2Model *(__fastcall*)(CParticleEmitter2*, void*, uint32_t &)>(::wxl::offsets::CParticleEmitter2::GetParticleModelInternal);
-            inline const auto CM2Model_AnimateMT = reinterpret_cast<void(__fastcall*)(CM2Model*, void*, const C44Matrix *, const C3Vector &, const C3Vector &, float, float)>(::wxl::offsets::CM2Model::AnimateMT);
-            inline const auto CM2Model_AnimateST = reinterpret_cast<void(__fastcall*)(CM2Model*, void*)>(::wxl::offsets::CM2Model::AnimateST);
-            inline auto& CM2Model_s_emitterRotationBuilt = *reinterpret_cast<uint32_t*>(::wxl::offsets::CM2Model::s_emitterRotationBuilt);
-            inline auto& CM2Model_s_emitterRotation = *reinterpret_cast<C44Matrix*>(::wxl::offsets::CM2Model::s_emitterRotation);
+            kSetWidth = 6,
+            kSetHeight = 7,
+            kSetLatitude = 8,
+            kSetLongitude = 9,
+            kSetEmissionRate = 10,
+        };
+        using SetterFn = void(__fastcall*)(CParticleEmitter2*, void*, float);
+
+        // The client's functions called (thiscall but for the matrix product, cdecl: result, left, right).
+        using SetZsourceFn = void(__fastcall*)(CParticleEmitter2*, void*, float);
+        using UpdateFn = void(__fastcall*)(CParticleEmitter2*, void*, float deltaTime, const C44Matrix& emitter,
+                                           const C3Vector& camera, const C44Matrix* frameOfReference);
+        using ModelCountFn = uint32_t(__fastcall*)(CParticleEmitter2*, void*);
+        using ModelAtFn = CM2Model*(__fastcall*)(CParticleEmitter2*, void*, uint32_t& index);
+        using AnimateMTFn = decltype(&CM2Model_AnimateMT);
+        using AnimateSTFn = decltype(&CM2Model_AnimateST);
+        using TranslateFn = C44Matrix*(__fastcall*)(C44Matrix*, void*, const C3Vector&);
+        using MultiplyAssignFn = C44Matrix&(__fastcall*)(C44Matrix*, void*, const C44Matrix&);
+        using MultiplyFn = C44Matrix*(__cdecl*)(C44Matrix* result, const C44Matrix& left, const C44Matrix& right);
+
+        /// The quarter turn about z an emitter's matrix starts from (row vectors: x goes to y, y to -x). The matrices handed
+        /// to the client's matrix functions are 16-aligned, whatever loads they use.
+        alignas(16) constexpr C44Matrix kQuarterTurn{0.0f, 1.0f, 0.0f, 0.0f,  -1.0f, 0.0f, 0.0f, 0.0f,
+                                         0.0f, 0.0f, 1.0f, 0.0f,  0.0f, 0.0f, 0.0f, 1.0f};
+
+        /// Whether a record's track is applied: more than one sequence, or one of more keys than `pass` counts.
+        bool Animated(const M2TrackBase& track, uint32_t pass)
+        {
+            const uint32_t sequences = track.m_sequenceTimes.m_count;
+            if (sequences != 1)
+                return sequences > 1;
+            const auto* times = reinterpret_cast<const M2Array_unsignedint*>(static_cast<uintptr_t>(track.m_sequenceTimes.m_offset));
+            return times->m_count > pass;
+        }
+
+        void Set(CParticleEmitter2* emitter, Setter entry, float value)
+        {
+            reinterpret_cast<SetterFn>(emitter->vftable[entry])(emitter, nullptr, value);
+        }
+
+        /// The model's effective alpha as an emitter's alpha scale: below 0 is 0, from 1 on is 1 (NaN and -0 kept).
+        float AlphaScale(float alpha)
+        {
+            if (alpha < 0.0f)
+                return 0.0f;
+            return alpha >= 1.0f ? 1.0f : alpha;
+        }
+
+        /// The emitter's emission: continuous, or a burst pending once each time it is armed.
+        void Emission(const CM2Shared* shared, const M2Particle& record, M2ModelParticle& state, CParticleEmitter2* emitter)
+        {
+            if (!(record.m_flags & kBurst))
+            {
+                if (state.m_emitting == 1)
+                    emitter->m_flags |= kDataEmitting;
+                else
+                    emitter->m_flags &= ~kDataEmitting;
+                return;
+            }
+            const bool armed = state.m_visibilityTrack.m_currentValue != 0 && state.m_emissionRateTrack.m_currentValue > 0.0f &&
+                               !bind::HiddenRefraction(shared, record);
+            if (!armed)
+            {
+                state.m_burstFired = 0;
+                return;
+            }
+            if (!state.m_burstFired)
+                emitter->m_flags |= kBurstPending;
+            state.m_burstFired = 1;
+        }
+
+        /// Each animated parameter track's value to the emitter, then the alpha scale.
+        void Parameters(const CM2Model* self, uint32_t index, const M2Particle& record, const M2ModelParticle& state,
+                        CParticleEmitter2* emitter)
+        {
+            const uint32_t pass = self->m_uint90;
+            CParticleEmitter2_Params& params = emitter->m_params;
+            if (Animated(record.m_speedTrack, pass))
+                params.m_speed = state.m_speedTrack.m_currentValue;
+            if (Animated(record.m_variationTrack, pass))
+                params.m_variation = state.m_variationTrack.m_currentValue;
+            if (Animated(record.m_gravityTrack, pass))
+                params.m_gravity = state.m_gravityTrack.m_currentValue;
+            if (Animated(record.m_lifeTrack, pass))
+                params.m_life = state.m_lifeTrack.m_currentValue;
+            if (Animated(record.m_widthTrack, pass))
+                Set(emitter, kSetWidth, state.m_widthTrack.m_currentValue);
+            if (Animated(record.m_lengthTrack, pass))
+                Set(emitter, kSetHeight, state.m_lengthTrack.m_currentValue);
+            if (Animated(record.m_latitudeTrack, pass))
+                Set(emitter, kSetLatitude, state.m_latitudeTrack.m_currentValue);
+            if (Animated(record.m_longitudeTrack, pass))
+                Set(emitter, kSetLongitude, state.m_longitudeTrack.m_currentValue);
+            // OwnZSource looks the model's side up: asked of an animated track only.
+            if (Animated(record.m_zsourceTrack, pass) && !bind::OwnZSource(self->m_shared, index))
+                reinterpret_cast<SetZsourceFn>(off::CParticleEmitter2::SetZsource)(emitter, nullptr, state.m_zsourceTrack.m_currentValue);
+            emitter->m_alphaScale = AlphaScale(self->m_effectiveAlpha);
+        }
+
+        /// The emitter's matrix: quarter turn x (record's position x bone matrix) x inverse view, by the client's functions.
+        C44Matrix Placement(const CM2Model* self, const M2Particle& record)
+        {
+            const auto* bone = reinterpret_cast<const C44Matrix*>(reinterpret_cast<uintptr_t>(self->m_boneMatrices) +
+                                                                  sizeof(C44Matrix) * record.m_boneIndex);
+            alignas(16) C44Matrix inBone = *bone;
+            reinterpret_cast<TranslateFn>(off::C44Matrix::Translate)(&inBone, nullptr, record.m_position);
+            reinterpret_cast<MultiplyAssignFn>(off::C44Matrix::operator_mul_assign)(&inBone, nullptr, self->m_scene->m_viewInv);
+            alignas(16) C44Matrix placed;
+            reinterpret_cast<MultiplyFn>(off::operator_mul_4C1F00)(&placed, kQuarterTurn, inBone);
+            return placed;
+        }
+
+        /// Each model the emitter carries as particles, animated as the model is and given its lighting.
+        void ParticleModels(CM2Model* self, CParticleEmitter2* emitter)
+        {
+            const uint32_t count = reinterpret_cast<ModelCountFn>(off::CParticleEmitter2::GetNumParticleModels)(emitter, nullptr);
+            for (uint32_t k = 0; k < count; ++k)
+            {
+                uint32_t asked = k; // the call may write it: k itself is kept
+                CM2Model* model = reinterpret_cast<ModelAtFn>(off::CParticleEmitter2::GetParticleModelInternal)(emitter, nullptr, asked);
+                reinterpret_cast<AnimateMTFn>(off::CM2Model::AnimateMT)(model, nullptr, &self->m_scene->m_view, self->m_diffuseColor,
+                                                                        self->m_emissiveColor, self->m_effectiveAlpha, self->m_alpha);
+                reinterpret_cast<AnimateSTFn>(off::CM2Model::AnimateST)(model, nullptr);
+                model->m_currentLighting = self->m_currentLighting;
+            }
+        }
+
+        /// A missing emitter's flags read through its address: it faults there, as the client does.
+        void FaultOnMissing(const CParticleEmitter2* emitter)
+        {
+            (void)*reinterpret_cast<const volatile uint32_t*>(reinterpret_cast<uintptr_t>(emitter) + kEmitterFlagsAt);
         }
     }
 
-    // C44Matrix::C44Matrix, inlined in Wow.exe: a function of its own here.
-    static void __cdecl C44Matrix_ctor(C44Matrix* self, float a0, float a1, float a2, float a3, float b0, float b1, float b2, float b3, float c0, float c1, float c2, float c3, float d0, float d1, float d2, float d3)
+    void __fastcall CM2Model_AnimateParticleST(CM2Model* self, void* /*edx*/, float deltaTime, uint32_t index)
     {
-        self->a0 = a0;
-        self->a1 = a1;
-        self->a2 = a2;
-        self->a3 = a3;
-        self->b0 = b0;
-        self->b1 = b1;
-        self->b2 = b2;
-        self->b3 = b3;
-        self->c0 = c0;
-        self->c1 = c1;
-        self->c2 = c2;
-        self->c3 = c3;
-        self->d0 = d0;
-        self->d1 = d1;
-        self->d2 = d2;
-        self->d3 = d3;
-    }
-
-    // M2Array<M2Particle>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Particle * __cdecl M2Array_M2Particle_Data(M2Array_M2Particle* self)
-    {
-        using T [[maybe_unused]] = M2Particle;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Particle>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Particle & __cdecl M2Array_M2Particle_operator(M2Array_M2Particle* self, uint32_t index)
-    {
-        return format::ParticleAt(self, index); // at the model's stride
-    }
-
-    // M2Array<M2Array<unsigned int>>::Data, inlined in Wow.exe: a function of its own here.
-    static M2Array_unsignedint * __cdecl M2Array_M2Array_Data(M2Array_M2Array_unsignedint* self)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(self->m_offset));
-    }
-
-    // M2Array<M2Array<unsigned int>>::operator[], inlined in Wow.exe: a function of its own here.
-    static M2Array_unsignedint & __cdecl M2Array_M2Array_operator(M2Array_M2Array_unsignedint* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = M2Array_unsignedint;
-        return M2Array_M2Array_Data(const_cast<M2Array_M2Array_unsignedint*>(self))[index];
-    }
-
-    // CM2Model::AnimateParticleST, Wow.exe 0x008309C0 (thiscall).
-    void __fastcall CM2Model_AnimateParticleST(CM2Model* self, void* /* edx */, float deltaTime, uint32_t index)
-    {
-        if (!(self->m_fFlags & 1)) {
+        if (!(self->m_fFlags & kInitialized))
             return;
-        }
-
-        float rate = 0.0f;
-        M2Particle* particleData = &M2Array_M2Particle_operator(&(self->m_shared->m_data->m_particles), index);
         CParticleEmitter2* emitter = self->m_particleEmitters[index];
-        M2ModelParticle* particle = &self->m_particles[index];
-
-        if (!emitter && bind::g_switches.emitterGuard) {
-            return; // left out by AnimateParticlesMT (EmitterGuard)
-        }
-
-        if (!(particleData->m_flags & 0x8000)) {
-            if (particle->m_emitting) {
-                emitter->m_flags |= 1;
-            } else {
-                emitter->m_flags &= ~1u;
-            }
-        } else if (particle->m_visibilityTrack.m_currentValue && particle->m_emissionRateTrack.m_currentValue > 0.0f &&
-                   !bind::HiddenRefraction(self->m_shared, *particleData)) {
-            if (!particle->m_burstFired) {
-                emitter->m_flags |= 0x40;
-            }
-
-            particle->m_burstFired = 1;
-        } else {
-            particle->m_burstFired = 0;
-        }
-
-        if (particle->m_emitting) {
-            rate = particle->m_emissionRateTrack.m_currentValue;
-        }
-
-        [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[10])(wxl_o, nullptr, rate); }(emitter);
-
-        if (particle->m_visibilityTrack.m_currentValue || !self->m_uint90) {
-            uint32_t count = particleData->m_speedTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_speedTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                emitter->m_params.m_speed = particle->m_speedTrack.m_currentValue;
-            }
-
-            count = particleData->m_variationTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_variationTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                emitter->m_params.m_variation = particle->m_variationTrack.m_currentValue;
-            }
-
-            count = particleData->m_latitudeTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_latitudeTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[8])(wxl_o, nullptr, particle->m_latitudeTrack.m_currentValue); }(emitter);
-            }
-
-            count = particleData->m_longitudeTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_longitudeTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[9])(wxl_o, nullptr, particle->m_longitudeTrack.m_currentValue); }(emitter);
-            }
-
-            count = particleData->m_gravityTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_gravityTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                emitter->m_params.m_gravity = particle->m_gravityTrack.m_currentValue;
-            }
-
-            count = particleData->m_lifeTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_lifeTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                emitter->m_params.m_life = particle->m_lifeTrack.m_currentValue;
-            }
-
-            count = particleData->m_widthTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_widthTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[6])(wxl_o, nullptr, particle->m_widthTrack.m_currentValue); }(emitter);
-            }
-
-            count = particleData->m_lengthTrack.m_sequenceTimes.m_count;
-
-            if (count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_lengthTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
-                [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[7])(wxl_o, nullptr, particle->m_lengthTrack.m_currentValue); }(emitter);
-            }
-
-            count = particleData->m_zsourceTrack.m_sequenceTimes.m_count;
-
-            // The track's test first: the extras' lookup (the newer models' table) only for an animated source height.
-            if ((count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_zsourceTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) &&
-                !bind::OwnZSource(self->m_shared, index)) {
-                stock::CParticleEmitter2_SetZsource(emitter, nullptr, particle->m_zsourceTrack.m_currentValue);
-            }
-
-            float alpha = self->m_effectiveAlpha;
-
-            if (alpha < 0.0f) {
-                alpha = 0.0f;
-            } else if (alpha >= 1.0f) {
-                alpha = 1.0f;
-            }
-
-            emitter->m_alphaScale = alpha;
-        }
-
-        if (!particle->m_active) {
+        if (!emitter)
+        {
+            // Left out by CM2Model_AnimateParticlesMT while EmitterGuard is on; the client's fault otherwise.
+            if (!bind::g_switches.emitterGuard)
+                FaultOnMissing(emitter);
             return;
         }
+        CM2Shared* shared = self->m_shared;
+        M2ModelParticle& state = self->m_particles[index];
+        const M2Particle& record = format::ParticleAt(&shared->m_data->m_particles, index);
 
-        C44Matrix transform = self->m_boneMatrices[particleData->m_boneIndex];
-        stock::C44Matrix_Translate(&(transform), nullptr, particleData->m_position);
-        stock::C44Matrix_op_mul_set(&(transform), nullptr, self->m_scene->m_viewInv);
+        Emission(shared, record, state, emitter);
+        Set(emitter, kSetEmissionRate, state.m_emitting == 1 ? state.m_emissionRateTrack.m_currentValue : 0.0f);
+        if (state.m_visibilityTrack.m_currentValue != 0 || !self->m_uint90)
+            Parameters(self, index, record, state, emitter);
 
-        if (!(stock::CM2Model_s_emitterRotationBuilt & 0x1)) { stock::CM2Model_s_emitterRotationBuilt |= 0x1; C44Matrix_ctor(&stock::CM2Model_s_emitterRotation, 0.0f, 1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f); }
-
-        stock::C44Matrix_op_set(&(transform), nullptr, [&] { C44Matrix wxl_r; stock::op_mul_004C1F00(&wxl_r, stock::CM2Model_s_emitterRotation, transform); return wxl_r; }());
-        stock::CParticleEmitter2_Update(emitter, nullptr, deltaTime, transform, *reinterpret_cast<const C3Vector*>(&self->m_scene->m_viewInv.d0), static_cast<const C44Matrix*>(self->m_frameOfReference));
-
-        uint32_t modelCount = stock::CParticleEmitter2_GetNumParticleModels(emitter, nullptr);
-
-        for (uint32_t i = 0; i < modelCount; i++) {
-            uint32_t modelIndex = i;
-            CM2Model* model = stock::CParticleEmitter2_GetParticleModelInternal(emitter, nullptr, modelIndex);
-            stock::CM2Model_AnimateMT(model, nullptr, &self->m_scene->m_view, self->m_diffuseColor, self->m_emissiveColor, self->m_effectiveAlpha, self->m_alpha);
-            stock::CM2Model_AnimateST(model, nullptr);
-            model->m_currentLighting = self->m_currentLighting;
-        }
+        if (state.m_active != 1)
+            return;
+        alignas(16) const C44Matrix placed = Placement(self, record);
+        CM2Scene* scene = self->m_scene;
+        const auto& camera = *reinterpret_cast<const C3Vector*>(&scene->m_viewInv.d0);
+        reinterpret_cast<UpdateFn>(off::CParticleEmitter2::Update)(emitter, nullptr, deltaTime, placed, camera,
+                                                                   static_cast<const C44Matrix*>(self->m_frameOfReference));
+        ParticleModels(self, emitter);
     }
 }
