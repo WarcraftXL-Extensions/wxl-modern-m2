@@ -11,9 +11,12 @@
 //   then turned to face the view for the billboard bones.
 //
 // It also counts the procedural transforms applied and tells whether a bone record carries the physics flag 0x400.
+// A bone another extension poses (wxl.m2.bone-pose, native/BonePoses.hpp) is built as an animated bone, its local
+// transform the pose's (or the tracks' then the pose's); the provider is asked once a model, before the walk.
 // Values written from two operations or more are computed in double and rounded once to single.
 
 #include "native/CM2Model_AnimateMT.hpp"
+#include "native/BonePoses.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -248,9 +251,16 @@ namespace wxl_modern_m2::native::detail::model_animate
             c.d2 = static_cast<float>(q.z - ((c.c2 * pz + c.a2 * px) + c.b2 * py));
         }
 
-        /// The bone's local transform about its pivot from its tracks; `products` counts a procedural transform.
-        void LocalMatrix(C44Matrix& local, CM2Model* model, const M2CompBone& record, M2ModelBone& bone, uint32_t flags, uint32_t& products)
+        /// The bone's local transform about its pivot from its tracks, or from its pose (`pose`, null when it has none);
+        /// `products` counts a procedural transform.
+        void LocalMatrix(C44Matrix& local, CM2Model* model, const M2CompBone& record, M2ModelBone& bone, uint32_t flags,
+                         const WXL_BonePoseEntry* pose, uint32_t& products)
         {
+            if (pose && !(pose->flags & WXL_BONE_POSE_ADDITIVE))
+            {
+                bonepose::Replace(local, record.m_pivot, *pose); // the tracks are not read
+                return;
+            }
             const uint32_t pass = model->m_uint90;
             if (!record.m_rotationTrack.m_sequenceTimes.m_count)
             {
@@ -275,16 +285,26 @@ namespace wxl_modern_m2::native::detail::model_animate
                 MultiplyBy(local, *bone.m_proceduralTransform);
                 ++products;
             }
+            if (pose)
+                bonepose::Rotate(local, *pose);
             const C3Vector& p = record.m_pivot;
             if (record.m_translationTrack.m_sequenceTimes.m_count)
             {
                 if (Evaluated(record.m_translationTrack, pass))
                     EvaluateTrack(off::M2AnimateTrack_C3Vector_C3Vector, model, &bone, record.m_translationTrack, bone.m_translation,
                                   C3Vector{0.0f, 0.0f, 0.0f});
-                const C3Vector& t = bone.m_translation.m_currentValue;
+                C3Vector t = bone.m_translation.m_currentValue;
+                if (pose)
+                    t = {t.x + pose->d[0], t.y + pose->d[1], t.z + pose->d[2]};
                 local.d0 = static_cast<float>(local.d0 + (static_cast<double>(p.x) + t.x));
                 local.d1 = static_cast<float>(local.d1 + (static_cast<double>(p.y) + t.y));
                 local.d2 = static_cast<float>(local.d2 + (static_cast<double>(p.z) + t.z));
+            }
+            else if (pose)
+            {
+                local.d0 = static_cast<float>(local.d0 + (static_cast<double>(p.x) + pose->d[0]));
+                local.d1 = static_cast<float>(local.d1 + (static_cast<double>(p.y) + pose->d[1]));
+                local.d2 = static_cast<float>(local.d2 + (static_cast<double>(p.z) + pose->d[2]));
             }
             else
             {
@@ -365,8 +385,10 @@ namespace wxl_modern_m2::native::detail::model_animate
             m.d3 = 1.0f;
         }
 
-        /// Bone i's matrix (and billboard) from its parent's; `products` counts a procedural transform.
-        void BoneMatrix(CM2Model* model, uint32_t i, const M2CompBone& record, M2ModelBone& bone, uint32_t& products)
+        /// Bone i's matrix (and billboard) from its parent's; `pose`: its pose, null when it has none; `products` counts a
+        /// procedural transform.
+        void BoneMatrix(CM2Model* model, uint32_t i, const M2CompBone& record, M2ModelBone& bone, const WXL_BonePoseEntry* pose,
+                        uint32_t& products)
         {
             const uint32_t flags = record.m_flags | bone.m_flags;
             const C44Matrix* parent = &model->m_matrixF4;
@@ -384,10 +406,10 @@ namespace wxl_modern_m2::native::detail::model_animate
 
             C44Matrix& out = model->m_boneMatrices[i];
             C44Matrix local;
-            const bool animated = (flags & (kTransformed | kProcedural)) != 0;
+            const bool animated = (flags & (kTransformed | kProcedural)) != 0 || pose;
             if (animated)
             {
-                LocalMatrix(local, model, record, bone, flags, products);
+                LocalMatrix(local, model, record, bone, flags, pose, products);
                 C44Matrix product; // the parent may be this very bone's matrix
                 Multiply(product, local, *parent);
                 out = product;
@@ -398,23 +420,39 @@ namespace wxl_modern_m2::native::detail::model_animate
             if (flags & kBillboards)
                 Billboard(out, record.m_pivot, flags, animated ? &local : nullptr);
         }
+
+        /// Every bone, in index order; `poses`: the model's poses this pass, null without a provider.
+        BonePass Walk(CM2Model* model, M2Data* data, uint32_t freeze, bonepose::Poses* poses)
+        {
+            BonePass pass;
+            const uint32_t count = data->m_bones.m_count;
+            const uint32_t now = model->m_scene->m_time;
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                const M2CompBone& record = RecordAt<const M2CompBone>(data->m_bones, i);
+                M2ModelBone& bone = model->m_bones[i];
+                const M2ModelBone* parent = record.m_parentIndex < count ? &model->m_bones[record.m_parentIndex] : nullptr;
+                pass.physicsBone = pass.physicsBone || (record.m_flags & kPhysics) != 0;
+                Sequences(model, data, i, bone, parent, now, freeze);
+                bone.m_blendFactor = BlendFactor(model, i, bone, parent, now);
+                BoneMatrix(model, i, record, bone, poses ? poses->Next(i) : nullptr, pass.products);
+            }
+            return pass;
+        }
+
+        /// The walk with the provider's poses, asked once for the model. Out of line: the entries' room is on the
+        /// stack only when a provider is there.
+        __declspec(noinline) BonePass PosedWalk(const WXL_BonePoseApi& api, CM2Model* model, M2Data* data, uint32_t freeze)
+        {
+            bonepose::Poses poses(api, model, data->m_bones.m_count, model->m_scene->m_time);
+            return Walk(model, data, freeze, poses.Count() ? &poses : nullptr);
+        }
     }
 
     BonePass AnimateBones(CM2Model* model, M2Data* data, uint32_t freeze)
     {
-        BonePass pass;
-        const uint32_t count = data->m_bones.m_count;
-        const uint32_t now = model->m_scene->m_time;
-        for (uint32_t i = 0; i < count; ++i)
-        {
-            const M2CompBone& record = RecordAt<const M2CompBone>(data->m_bones, i);
-            M2ModelBone& bone = model->m_bones[i];
-            const M2ModelBone* parent = record.m_parentIndex < count ? &model->m_bones[record.m_parentIndex] : nullptr;
-            pass.physicsBone = pass.physicsBone || (record.m_flags & kPhysics) != 0;
-            Sequences(model, data, i, bone, parent, now, freeze);
-            bone.m_blendFactor = BlendFactor(model, i, bone, parent, now);
-            BoneMatrix(model, i, record, bone, pass.products);
-        }
-        return pass;
+        if (const WXL_BonePoseApi* api = bonepose::Provider())
+            return PosedWalk(*api, model, data, freeze);
+        return Walk(model, data, freeze, nullptr);
     }
 }

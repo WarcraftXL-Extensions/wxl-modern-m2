@@ -137,7 +137,8 @@ namespace wxl_modern_m2::native::detail::model_animate
     };
 
     /// Every bone of the model, in index order: its sequences' times, its blend factor, then its matrix and its
-    /// billboard (CM2Model_AnimateMTBones.cpp). `freeze`: the time the model was frozen since its last animation.
+    /// billboard (CM2Model_AnimateMTBones.cpp); the provider of bone poses, when there is one, asked once before
+    /// (native/BonePoses.hpp). `freeze`: the time the model was frozen since its last animation.
     BonePass AnimateBones(CM2Model* model, M2Data* data, uint32_t freeze);
 
     /// The colour, texture weight, texture transform, light, camera and ribbon tracks of the model, its bones

@@ -15,6 +15,7 @@
 #include "lod/LodSettings.settings.hpp"
 #include "memory/Arena.hpp"
 #include "memory/MemorySettings.settings.hpp"
+#include "native/BonePoses.hpp"
 #include "native/HitTestGuard.hpp"
 #include "native/Install.hpp"
 #include "native/NativeSettings.settings.hpp"
@@ -38,6 +39,7 @@
 #include "wind/Wind.hpp"
 #include "wind/WindSettings.settings.hpp"
 
+#include "wxl/BonePose.hpp"
 #include "wxl/wxl.hpp"
 
 using namespace wxl;
@@ -59,6 +61,7 @@ class ModernM2 : public Extension
     Settings<ModernM2NativeSettings> nativeSettings;
     Listener follow;
     Service<WXL_LuaApi> lua;
+    Service<BonePose> bonePoses;
 
     void OnStart() override
     {
@@ -104,6 +107,8 @@ class ModernM2 : public Extension
         wxl_modern_m2::render::InstallSwitches(*renderSettings);
         wxl_modern_m2::diagnostics::Configure(*diagnosticsSettings);
         const bool loadGroup = wxl_modern_m2::native::Install(*nativeSettings);
+        // Another extension's bone poses (wxl.m2.bone-pose): once published, asked once a model in each animation pass.
+        bonePoses.OnReady([](auto& poses) { wxl_modern_m2::native::bonepose::Use(poses.Table()); });
         // A unit's animation past 505 its model has kept (animate/RetailAnimIds.hpp): the hooks go in whatever the
         // setting, which is followed live.
         wxl_modern_m2::animate::Install(*animateSettings);

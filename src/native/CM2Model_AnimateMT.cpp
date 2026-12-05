@@ -7,8 +7,8 @@
 //
 // Beside that, a character's model fades in after it is composed (character::spawnfade), a 3D cloak of a skeleton of
 // its own follows its character's animation (character::items::collections), a character's skinned models take its
-// bone matrices (character::skinned), bones of flag 0x400 are driven by the physics, and the face's procedural bone
-// products are counted.
+// bone matrices (character::skinned), bones of flag 0x400 are driven by the physics, the face's procedural bone
+// products are counted, and the bones another extension poses (wxl.m2.bone-pose) take its poses.
 //
 // Values written from two operations or more are computed in double from the floats read and rounded once to single
 // on the write, as the client's x87 code does at 53 bits.

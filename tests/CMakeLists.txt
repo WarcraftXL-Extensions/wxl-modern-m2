@@ -28,6 +28,10 @@ wxl_add_unit_test(wxl-modern-m2-retail-anim-ids SOURCES RetailAnimIdsTest.cpp IN
 # job, idle workers costing no processor time.
 wxl_add_unit_test(wxl-modern-m2-animate-pool SOURCES AnimatePoolTest.cpp "${src}/animate/AnimatePool.cpp" INCLUDE "${src}"
     LINK WarcraftXL::sdk synchronization)
+# The bone poses another extension gives a model (native/BonePoses.hpp), device-free, with a made-up provider: none asked
+# without one, the request, the entries met in bone order, a replacing and an additive pose's transform.
+wxl_add_unit_test(wxl-modern-m2-bone-poses SOURCES BonePoseTest.cpp "${src}/native/BonePoses.cpp" INCLUDE "${src}"
+    LINK WarcraftXL::sdk)
 # A ribbon's curve without the client: through every edge, straight on a straight trail, by the circle on a turning one.
 wxl_add_unit_test(wxl-modern-m2-ribbon-curve SOURCES RibbonCurveTest.cpp INCLUDE "${src}")
 wxl_add_unit_test(wxl-modern-m2-skin-split SOURCES SkinSplitTest.cpp "${src}/bind/SkinSplit.cpp" INCLUDE "${src}"
