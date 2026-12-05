@@ -7,7 +7,7 @@
 // again, taken into the decal's space, discarded outside its shape). Compiled to vs_3_0 and ps_3_0.
 //
 // Vertex rows: c0-c3 the client's projection (CShaderEffect::UpdateProjMatrix's rows: clip = dot(row, view)).
-// Pixel rows: c0 the depth's row (viewZ = x / (raw - y); z, w one over the depth's width and height: render/SceneDepth);
+// Pixel rows: c0 the depth's row (viewZ = x / (raw - y); z, w one over the depth's width and height: wxl::d3d9::DepthRow);
 // c1-c3 the sheet's frame from the view (u, v across the target, h the height over the sheet in reaches);
 // c4 (xyz the sheet's up in the view, w 1 when the target's alpha was blended over itself: its square root is the
 // coverage); c5 (the up-facing ramp's start and one over its span, the height fade's span in reaches, 0).

@@ -12,8 +12,8 @@ struct WXL_SETTINGS("ModernM2") ModernM2LodSettings
     /// cross-fade, and a doodad's fade by size and distance, keep their screen door. Off: the old screen door for every
     /// model alpha (for comparison). Followed live; the log's "fade source" line says what was drawn either way.
     WXL_SETTING() bool InvisibilityFadeBlend = true;
-    /// 1: the levels follow the end of the view's fog (wxl-modern-adt's ramp, RetailViewFogStart x the far clip in use,
-    /// read from its settings and from World::s_farClip): each level's near term is LodFog1 to LodFog3 x where that fog
+    /// 1: the levels follow the end of the view's fog (where the scene's fog state, wxl.scene.fog, starts it; without
+    /// it, 0.7 x the far clip in use, World::s_farClip): each level's near term is LodFog1 to LodFog3 x where that fog
     /// starts, in place of LodMin1 to LodMin3 (the radii's term stays), and no level starts past it: the coarsest is
     /// reached at the latest where the fog begins. 0: the fixed yards. The map objects' rule (wxl-modern-wmo). Followed
     /// at once; the log gives the levels' starts each time the fog's start moves by 10 yards. Needs Lod.

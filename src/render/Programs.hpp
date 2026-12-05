@@ -52,8 +52,10 @@ namespace wxl_modern_m2::programs
     /// then).
     void* const* PixelFamily(const char* family, FadeMiss* why = nullptr, const char* refusal = nullptr);
 
-    /// The depth fade's pixel constant registers (ModelPixel.hlsl, DEPTH): c17 the fade (scale, exponent, the alpha's
-    /// share, the colour's share), c18 the colour it goes toward; c16, the depth's row, is render/SceneDepth.hpp's.
+    /// The depth fade's pixel constant registers (ModelPixel.hlsl, DEPTH): c16 the depth's row (wxl::d3d9::DepthRow:
+    /// yards = x / (raw - y); z, w one over the depth's width and height), c17 the fade (scale, exponent, the alpha's
+    /// share, the colour's share), c18 the colour it goes toward.
+    inline constexpr uint32_t kDepthRowRegister = 16;
     inline constexpr uint32_t kDepthFadeRegister = 17;
     inline constexpr uint32_t kDepthNeutralRegister = 18;
 

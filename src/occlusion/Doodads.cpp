@@ -57,6 +57,9 @@ namespace wxl_modern_m2::occlusion
         uint64_t                     g_lastLog = 0;
         uint32_t                     g_lastVerified = 0, g_lastMisses = 0, g_lastReadings = 0;
         float                        g_lastGpu = 0.0f;
+        // What the scene said of its occlusion at the last period's reading (WXL_OCCLUSION_STATUS_*), kNoStatus before.
+        constexpr uint32_t           kNoStatus = 0xFFFFFFFFu;
+        uint32_t                     g_status = kNoStatus;
         // With the levels of detail on, the decision is taken at their hook (CM2Scene::Animate, lod/Occlusion.hpp), once
         // a model a frame: the doodads put in the model scene this frame are remembered by their model, the others (units,
         // game objects) are not asked about.
@@ -181,6 +184,23 @@ namespace wxl_modern_m2::occlusion
             return Judge(static_cast<const CM2Model*>(query.model), query.worldCentre, query.radius, it->second);
         }
 
+        /// The scene's occlusion as its last reading said.
+        const char* StatusName()
+        {
+            if (!g_scene) return "wxl.scene.occlusion not published";
+            switch (g_status)
+            {
+            case WXL_OCCLUSION_STATUS_OFF: return "the scene's occlusion switched off by its setting";
+            case WXL_OCCLUSION_STATUS_NO_SCENE: return "the scene has no readable depth";
+            case WXL_OCCLUSION_STATUS_NO_CAMERA: return "no perspective camera";
+            case WXL_OCCLUSION_STATUS_WAITING: return "no snapshot handed back yet";
+            case WXL_OCCLUSION_STATUS_STALE: return "the snapshot too old or the camera jumped";
+            case WXL_OCCLUSION_STATUS_READY: return "ready";
+            case WXL_OCCLUSION_STATUS_UNSUPPORTED: return "the device lacks a format, a query or the programs";
+            default: return "not read yet";
+            }
+        }
+
         void Write(const char* what, const Counters& c)
         {
             if (!c.frames)
@@ -188,7 +208,7 @@ namespace wxl_modern_m2::occlusion
                 // Off the whole session: one line says so, and that nothing was asked.
                 if (std::strcmp(what, "the session") == 0 && Mode() <= 0)
                     wxl::Log::Info("doodad occlusion (the session): off (Occlusion 0): no doodad asked about, nothing timed nor "
-                                   "remembered; 1 counts, 2 leaves out (with wxl-modern-wmo's Occlusion 3, or 1 or 2, for its depth)");
+                                   "remembered; 1 counts, 2 leaves out (the depth taken by the scene itself, wxl.scene.occlusion)");
                 return;
             }
             const double f   = static_cast<double>(c.frames);
@@ -196,13 +216,13 @@ namespace wxl_modern_m2::occlusion
             const auto   v   = [&](Verdict k) { return per(c.verdicts[static_cast<int>(k)]); };
             wxl::Log::Info("doodad occlusion ({}, {:.0f} s, {} frames; {}): doodads put in the model scene {:.1f} a frame, hidden {:.1f} "
                            "a frame; kept because: seen {:.1f}, particles/ribbons/lights {:.1f}, no model yet {:.1f}, found seen not "
-                           "long ago {:.1f}, nothing known {:.1f} ({} of the frames with an occlusion); the world's model pass takes "
+                           "long ago {:.1f}, nothing known {:.1f} ({} of the frames with an occlusion; the scene: {}); the world's model pass takes "
                            "{:.3f} ms of CPU a frame, the occlusion {:.1f} us; its GPU time {} ({} readings); hidden boxes checked {}, "
                            "found seen {} (misses handed back {})",
                            what, c.seconds, c.frames,
                            Mode() >= 2 ? "doodads left out" : Mode() == 1 ? "counted only, every doodad drawn" : "off",
                            per(c.doodads), per(c.hidden), v(Verdict::Seen), v(Verdict::Effects), v(Verdict::NoModel), v(Verdict::Missed),
-                           v(Verdict::Unknown), c.readyFrames, c.drawMicroseconds / f / 1000.0, c.ownMicroseconds / f,
+                           v(Verdict::Unknown), c.readyFrames, StatusName(), c.drawMicroseconds / f / 1000.0, c.ownMicroseconds / f,
                            c.gpuReadings ? std::to_string(c.gpuMilliseconds / static_cast<double>(c.gpuReadings)) + " ms" : std::string("not measured"),
                            c.gpuReadings, c.verified, c.missed, c.missesTaken);
         }
@@ -219,6 +239,7 @@ namespace wxl_modern_m2::occlusion
             if (g_scene)
             {
                 const WXL_OcclusionStats s = g_scene->Stats();
+                g_status = s.status;
                 g_period.verified        = s.channels[kChannel].verified - g_lastVerified;
                 g_period.missed          = s.channels[kChannel].missed - g_lastMisses;
                 g_period.gpuMilliseconds = s.gpuMilliseconds[kGpuSlot] - g_lastGpu;

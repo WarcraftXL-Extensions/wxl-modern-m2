@@ -105,7 +105,7 @@ float4 Fade : register(c15);
 #endif
 #if DEPTH
 // The scene's depth: x / (raw - y) yards along the view axis (wxl.scene's projection: projA (zMax - zMin) and zMin +
-// projB (zMax - zMin)); z, w one over the depth texture's width and height (src/render/SceneDepth.hpp, kRowRegister).
+// projB (zMax - zMin)); z, w one over the depth texture's width and height (src/render/Programs.hpp, kDepthRowRegister).
 float4 DepthRow : register(c16);
 // The fade: x one over the distance it spans (retail's cb0[25].x), y its exponent (cb0[25].y), z how much of it goes to
 // the alpha, w how much to the colour (src/render/DepthFade.hpp, KindOf).
@@ -131,7 +131,7 @@ sampler2D Shadow2 : register(s6);
 sampler2D Shadow3 : register(s7);
 #endif
 #if DEPTH
-// wxl.scene's INTZ, point-sampled (src/render/SceneDepth.hpp, kSampler).
+// wxl.scene's INTZ, point-sampled (wxl/d3d9/SceneDepth.hpp, kSceneDepthSampler).
 sampler2D SceneDepth : register(s13);
 #endif
 

@@ -8,8 +8,8 @@
 #include "render/DepthFadeRule.hpp"
 #include "render/GroundConform.hpp"
 #include "render/Programs.hpp"
-#include "render/SceneDepth.hpp"
 #include "render/Twin.hpp"
+#include "render/WorldPass.hpp"
 
 #include "client/Types.hpp"
 
@@ -17,10 +17,12 @@
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CGxDeviceD3d.hpp"
 #include "wxl/offsets/CGxShader.hpp"
+#include "wxl/offsets/CGxTex.hpp"
 #include "wxl/offsets/CShaderEffect.hpp"
 #include "wxl/offsets/free/G.hpp"
 
 #include <windows.h>
+#include <d3d9.h>
 
 #include <algorithm>
 #include <cstring>
@@ -225,6 +227,54 @@ namespace wxl_modern_m2::render::depthfade
                 (*reinterpret_cast<void* const* const*>(device))[70])(device, nullptr, GxSh_Pixel, at, rows, count);
         }
 
+        CGxDevice* Gx() { return *reinterpret_cast<CGxDevice**>(off::g_theGxDevicePtr); }
+
+        /// The Direct3D texture of a client texture as CGxDeviceD3d::ISetTexture binds it (CGxTex +0x38), none while it
+        /// waits to be made again after a Reset (+0x5B: +0x38 is then the device's default CGxTex, no Direct3D texture).
+        IDirect3DBaseTexture9* D3dTexture(const void* texture)
+        {
+            const auto* bytes = static_cast<const uint8_t*>(texture);
+            if (!bytes || bytes[off::CGxTex::fields::m_needsCreation])
+                return nullptr;
+            return *reinterpret_cast<IDirect3DBaseTexture9* const*>(bytes + off::CGxTex::fields::m_apiSpecificData);
+        }
+
+        /// The client's sent state of the depth's sampler.
+        EGxRenderState DepthSamplerState() { return static_cast<EGxRenderState>(GxRs_Texture0 + wxl::d3d9::kSceneDepthSampler); }
+
+        /// Whether the client's cache holds the depth's sampler's texture as sent (not waiting for the next draw).
+        bool SlotSettled(CGxDevice* gx)
+        {
+            const EGxRenderState which = DepthSamplerState();
+            const CGxAppRenderState& app = gx->m_appRenderStates.m_data[which];
+            return !app.m_dirty && app.m_value.m_data.p == gx->m_hwRenderStates.m_data[which].m_data.p;
+        }
+
+        /// The depth's row at programs::kDepthRowRegister (through the client's device, whose cache of pixel rows then holds
+        /// it) and, under Direct3D 9, the texture on the SDK's sampler. False, nothing bound, without a device or a texture,
+        /// or when the client has a texture for that sampler not sent yet (left to it).
+        bool BindDepth(const wxl::d3d9::SceneDepthReading& at)
+        {
+            CGxDevice* gx = Gx();
+            auto* device = static_cast<IDirect3DDevice9*>(worldpass::Device());
+            if (!gx || (device && !at.texture) || !SlotSettled(gx))
+                return false;
+            PixelRows(programs::kDepthRowRegister, at.row, 1);
+            return !device || wxl::d3d9::BindSceneDepth(device, at.texture);
+        }
+
+        /// The depth's sampler given back as the client's cache holds it (Direct3D 9 only: the stream renderer binds its own).
+        void GiveBackDepth()
+        {
+            CGxDevice* gx = Gx();
+            auto* device = static_cast<IDirect3DDevice9*>(worldpass::Device());
+            if (!gx || !device)
+                return;
+            // The texture the client's sent state names (a texture released before a Reset holds none: the slot left empty).
+            const void* sent = gx->m_hwRenderStates.m_data[DepthSamplerState()].m_data.p;
+            wxl::d3d9::GiveBackSampler(device, D3dTexture(sent), wxl::d3d9::ClientSamplerStates(gx));
+        }
+
         void Skipped(Skip why) { ++g_minute.skipped[static_cast<uint32_t>(why)]; }
 
         void __fastcall DrawBatch(CM2SceneRender* self, void* edx)
@@ -268,12 +318,14 @@ namespace wxl_modern_m2::render::depthfade
                 g_minute.ticks += Now() - start;
                 return g_drawBatch(self, edx);
             }
-            scenedepth::Reading at;
-            if (!scenedepth::Readable(self->m_scene, at)) {
+            wxl::d3d9::SceneDepthReading at;
+            bool world = false;
+            const char* why = nullptr;
+            if (!worldpass::ReadDepth(self->m_scene, at, world, why)) {
                 // An interface model is no world batch: not counted.
-                if (at.miss != scenedepth::Miss::NotWorld)
+                if (world)
                     Skipped(Skip::NoDepth);
-                Trace(shared, element, material, pass, state, scenedepth::MissName(at.miss));
+                Trace(shared, element, material, pass, state, why);
                 g_minute.ticks += Now() - start;
                 return g_drawBatch(self, edx);
             }
@@ -285,7 +337,7 @@ namespace wxl_modern_m2::render::depthfade
                 g_minute.ticks += Now() - start;
                 return g_drawBatch(self, edx);
             }
-            if (!scenedepth::Bind(at)) {
+            if (!BindDepth(at)) {
                 Skipped(Skip::SlotBusy);
                 Trace(shared, element, material, pass, state, "not faded: sampler 13 busy");
                 g_minute.ticks += Now() - start;
@@ -315,7 +367,7 @@ namespace wxl_modern_m2::render::depthfade
             g_drawBatch(self, edx);
             const uint64_t after = Now();
             element->m_effect = original;
-            scenedepth::Restore();
+            GiveBackDepth();
             g_minute.ticks += (before - start) + (Now() - after);
         }
     }
@@ -384,9 +436,8 @@ namespace wxl_modern_m2::render::depthfade
         return g_installed;
     }
 
-    void NewFrame(void* device)
+    void NewFrame()
     {
-        scenedepth::NewFrame(device);
         if (!g_installed)
             return;
         const uint64_t now = Now();

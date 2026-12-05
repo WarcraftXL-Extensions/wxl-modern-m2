@@ -28,7 +28,4 @@ namespace wxl_modern_m2::render::drawtag
         float alpha = 1.0f;   ///< the model's own fade, kept by the same screen door (1: the whole model)
     };
     Tagged Untag(uint32_t tag);
-
-    /// The level of an element's index, for the late fog's kinds.
-    using ::wxl::m2::drawtag::LevelOfIndex;
 }

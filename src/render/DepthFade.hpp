@@ -8,7 +8,7 @@
 // and 2), a batch whose material writes no depth (flag 0x10) and whose blend state is blended is drawn by a twin of its
 // effect: the client's vertex programs of shadow 1 (they write the view position after the texture coordinates) and our
 // pixel programs (programs/ModelPixel.hlsl, DEPTH: the client's combiner, then the fade), with the world's depth on
-// sampler 13 for that draw (render/SceneDepth.hpp). Every other batch is drawn as before.
+// sampler 13 for that draw (wxl/d3d9/SceneDepth.hpp, render/WorldPass.hpp). Every other batch is drawn as before.
 //
 // Not confirmed (retail's processor code that picks the batches and the values is not readable): which batches retail
 // fades, the fade's span and exponent (its cb0[25].xy, DepthFadeScale and DepthFadeExponent), cb0[6].x (1 here), and
@@ -31,6 +31,7 @@ namespace wxl_modern_m2::render::depthfade
     /// The hook on CM2SceneRender::DrawBatch; false when the core refused it.
     bool Install();
 
-    /// At the start of the world pass (OnWorldRender, with its device): the frame's counts, the minute's line.
-    void NewFrame(void* device);
+    /// At the start of the world pass (OnWorldRender, after render::worldpass::NewFrame): the frame's counts, the minute's
+    /// line.
+    void NewFrame();
 }

@@ -130,6 +130,10 @@ set_tests_properties(wxl-modern-m2-programs PROPERTIES SKIP_RETURN_CODE 77)
 # the twin's vertex permutations and its hold on the programs, the depth's row against a projection.
 wxl_add_unit_test(wxl-modern-m2-depth-fade SOURCES DepthFadeTest.cpp INCLUDE "${src}")
 
+# The scene's fog state on a made-up wxl.scene.fog (present, absent, neutral, an older provider): where the view's fog
+# starts for the levels' fog rule, what a late batch is given in place of the client's fog, the colour as the client packs it.
+wxl_add_unit_test(wxl-modern-m2-scene-fog SOURCES SceneFogTest.cpp "${src}/lod/ViewFog.cpp" INCLUDE "${src}")
+
 # The ground conform's rules and geometry, device-free: the spell sheets taken and left, the blends carried over, the
 # offscreen projection and the lay frame against each other, the box's faces covering each ray once.
 wxl_add_unit_test(wxl-modern-m2-ground-conform SOURCES GroundConformTest.cpp INCLUDE "${src}")

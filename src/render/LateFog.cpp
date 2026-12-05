@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The minute's count of the world's mesh draws by kind and pass, and their trace (render/LateFog.hpp).
+// The late batches fogged by the scene's fog state, the minute's count of the world's mesh draws by kind and pass, and
+// their trace (render/LateFog.hpp).
 
 #include "render/LateFog.hpp"
 
 #include "render/DrawTag.hpp"
+#include "render/LateFogRule.hpp"
 
+#include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
+#include "wxl/SceneFog.hpp"
+#include "wxl/Service.hpp"
+#include "wxl/offsets/CShaderEffect.hpp"
 #include "wxl/offsets/CWorldScene.hpp"
 #include "wxl/offsets/World.hpp"
 #include "wxl/offsets/free/G.hpp"
@@ -36,13 +42,6 @@ namespace wxl_modern_m2::render::latefog
             return scene && *reinterpret_cast<CM2Scene* const*>(off::World::s_m2Scene) == scene;
         }
 
-        Kind KindOf(const M2Element& e)
-        {
-            if (e.m_type == 0 && render::drawtag::Untag(e.m_doodadKey).role != render::drawtag::Role::kNone)
-                return Kind::kFade;
-            return render::drawtag::LevelOfIndex(static_cast<uint32_t>(e.m_index)) ? Kind::kLevel : Kind::kBase;
-        }
-
         /// The minute's counts: [kind][pass].
         struct PassCount
         {
@@ -53,6 +52,7 @@ namespace wxl_modern_m2::render::latefog
             PassCount pass[3][3];
             uint64_t models[3] = {}, foreign[3] = {};
             uint64_t frames = 0, dithered = 0, ditherRefused = 0;
+            uint64_t sceneFogged = 0, clientFogged = 0;   ///< Draw(1) batches given the scene's fog, left with the client's
         };
         Minute g_minute;
 
@@ -134,7 +134,7 @@ namespace wxl_modern_m2::render::latefog
             const float distance = Distance(model);
             if (!named && distance < 30.0f)
                 return;
-            const uint64_t level = render::drawtag::LevelOfIndex(static_cast<uint32_t>(e->m_index));
+            const uint64_t level = wxl::m2::drawtag::LevelOfIndex(static_cast<uint32_t>(e->m_index));
             const uint64_t key = (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(model->m_shared)) << 24) ^
                                  (static_cast<uint64_t>(kind) | level << 2 | static_cast<uint64_t>(pass) << 5 |
                                   static_cast<uint64_t>(self->m_curFogMode) << 7 | static_cast<uint64_t>(depthless) << 10 |
@@ -198,10 +198,85 @@ namespace wxl_modern_m2::render::latefog
                 text += line;
             }
             wxl::Log::Info("model fog and light: last minute, the world's mesh draws a frame ({} frames; opaque batches faded by their "
-                           "model drawn screen-door in Draw(0) a frame {:.1f}, left blended (no twin) {:.1f}): {}",
-                           m.frames, m.dithered / f, m.ditherRefused / f, text);
+                           "model drawn screen-door in Draw(0) a frame {:.1f}, left blended (no twin) {:.1f}; fogged batches of "
+                           "Draw(1) a frame given wxl.scene.fog's fog {:.1f}, left with the client's {:.1f}): {}",
+                           m.frames, m.dithered / f, m.ditherRefused / f, m.sceneFogged / f, m.clientFogged / f, text);
+        }
+
+        // --- The late fog: Draw(1)'s fogged batches given the scene's fog state ---
+
+        using SetupLightingFn = void(__fastcall*)(CM2SceneRender* self, void* edx);
+        using SetFogParamsFn = void(__cdecl*)(float start, float end, float density, const uint32_t* colour);
+        wxl::Hook<SetupLightingFn> g_setupLighting;
+        wxl::Service<wxl::SceneFog> g_fog;
+        WXL_SceneFogState g_state = StateOf(nullptr);
+        bool g_stale = true;      ///< the state is read again at the frame's first late batch
+        int g_toldFog = -1;       ///< what was last told: 0 the client's fog, 1 the scene's
+
+        /// The state read once a world frame, at its first late batch (Draw(1) comes after the scene's state is made, at the
+        /// world frame's start); a change between the client's fog and the scene's told once.
+        const WXL_SceneFogState& FrameState()
+        {
+            if (!g_stale)
+                return g_state;
+            g_stale = false;
+            const wxl::SceneFog* fog = g_fog.Get();
+            g_state = StateOf(fog);
+            const int scene = LateOf(g_state, kFogLightingColour).row ? 1 : 0;
+            if (scene != g_toldFog) {
+                g_toldFog = scene;
+                if (scene)
+                    wxl::Log::Info("models: late fog: the fogged batches of Draw(1) given the ramp row and colour of wxl.scene.fog "
+                                   "(LightParams {})", g_state.paramsId);
+                else
+                    wxl::Log::Info("models: late fog: the fogged batches of Draw(1) keep the client's fog ({})",
+                                   !fog ? "wxl.scene.fog not published" : !g_state.active ? "the retail fog is not the world's"
+                                                                                           : "wxl.scene.fog gives no ramp this frame");
+            }
+            return g_state;
+        }
+
+        /// After the client's setup: a fogged batch of the world's Draw(1) under the client's programs gets the state's row
+        /// in CShaderEffect::s_fogParams, sent by the client's own SetFogEnabled (vertex c30), and, when it fogs toward the
+        /// lighting's colour, the state's colour through the client's own SetFogParams (pixel c2 or the device's fog colour,
+        /// as the device's caps say). Every other batch keeps what the client set.
+        void __fastcall SetupLighting(CM2SceneRender* self, void* edx)
+        {
+            g_setupLighting(self, edx);
+            if (!self || self->m_pass != M2PASS_1 || !self->m_curFogMode || !WorldScene(self->m_scene))
+                return;
+            if (!*reinterpret_cast<const int32_t*>(off::CShaderEffect::s_enableShaders))
+                return;
+            const Late late = LateOf(FrameState(), self->m_curFogMode);
+            if (!late.row) {
+                ++g_minute.clientFogged;
+                return;
+            }
+            if (late.colour && self->m_curLighting) {
+                const CM2Lighting* l = self->m_curLighting;
+                const uint32_t colour = PackColour(late.rgb);
+                reinterpret_cast<SetFogParamsFn>(off::CShaderEffect::SetFogParams)(l->m_fogStart, l->m_fogEnd, l->m_fogDensity, &colour);
+            }
+            float* params = reinterpret_cast<float*>(off::CShaderEffect::s_fogParams);
+            for (uint32_t k = 0; k < 4; ++k)
+                params[k] = late.ramp[k];
+            reinterpret_cast<off::CShaderEffect::SetFogEnabledFn>(off::CShaderEffect::SetFogEnabled)(1u);
+            ++g_minute.sceneFogged;
         }
     }
+
+    bool Install()
+    {
+        if (g_setupLighting.Original())
+            return true;
+        if (!g_setupLighting.Attach("CM2SceneRender::SetupLighting", &SetupLighting)) {
+            wxl::Log::Warn("models: late fog: CM2SceneRender::SetupLighting not followed: the batches of Draw(1) keep the client's fog");
+            return false;
+        }
+        return true;
+    }
+
+    void NewFrame() { g_stale = true; }
 
     void SetTrace(int lines)
     {

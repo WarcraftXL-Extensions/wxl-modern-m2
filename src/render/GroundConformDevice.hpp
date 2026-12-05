@@ -8,7 +8,6 @@
 #include "render/Configuration.hpp"
 #include "render/GroundConformRule.hpp"
 #include "render/Programs.hpp"
-#include "render/SceneDepth.hpp"
 
 #include "wxl/offsets/CGxDeviceD3d.hpp"
 #include "wxl/offsets/CGxDeviceD3d9Ex.hpp"

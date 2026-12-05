@@ -9,7 +9,7 @@
 #include "render/GroundConformDevice.hpp"
 #include "render/GroundConformRule.hpp"
 #include "render/Programs.hpp"
-#include "render/SceneDepth.hpp"
+#include "render/WorldPass.hpp"
 
 #include "client/Types.hpp"
 
@@ -206,14 +206,16 @@ namespace wxl_modern_m2::render::groundconform
                 return g_drawBatch(self, edx);
             }
 
-            scenedepth::Reading at;
-            if (!scenedepth::Readable(scene, at)) {
-                if (at.miss != scenedepth::Miss::NotWorld)
+            wxl::d3d9::SceneDepthReading at;
+            bool world = false;
+            const char* missing = nullptr;
+            if (!worldpass::ReadDepth(scene, at, world, missing)) {
+                if (world)
                     Drawn(Flat::NoDepth);
                 g_minute.ticks += Now() - start;
                 return g_drawBatch(self, edx);
             }
-            auto* device = static_cast<IDirect3DDevice9*>(scenedepth::Device());
+            auto* device = static_cast<IDirect3DDevice9*>(worldpass::Device());
             CGxDevice* gx = Gx();
             const bool nativeMode = !device && configuration::NativeRenderer();
             const char* why = nullptr;
@@ -343,7 +345,7 @@ namespace wxl_modern_m2::render::groundconform
                                               {passes.up[0], passes.up[1], passes.up[2], lay == Lay::Over ? 1.0f : 0.0f},
                                               {0.3f, 1.0f / 0.25f, 0.25f, 0.0f}};
                     device->SetPixelShaderConstantF(0, &rows[0][0], 6);
-                    device->SetTexture(0, static_cast<IDirect3DBaseTexture9*>(at.texture));
+                    device->SetTexture(0, at.texture);
                     device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
                     device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
                     device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);

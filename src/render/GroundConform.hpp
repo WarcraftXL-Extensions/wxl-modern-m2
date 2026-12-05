@@ -12,7 +12,7 @@
 //      (CGxDeviceD3d::IXformSetViewport 0x006A99E0) and its projection rows written again
 //      (CShaderEffect::UpdateProjMatrix 0x00872C10);
 //   2. laid: a box about the sheet reaching GroundConformReach under and above it, drawn over the scene by our programs
-//      (programs/GroundConform.hlsl): each pixel reads the world's depth (wxl.scene's INTZ, render/SceneDepth), finds the
+//      (programs/GroundConform.hlsl): each pixel reads the world's depth (wxl.scene's INTZ, render/WorldPass.hpp), finds the
 //      world's point there, and reads the target where that point lies over or under the sheet; faded on what faces
 //      sideways and toward the reach's ends (ramps chosen by measurement). As retail's screen-space decals (12.1.7 pixel\decal.bls).
 //      Drawn between a captured and applied state block (CreateStateBlock D3DSBT_ALL, Capture, Apply; no

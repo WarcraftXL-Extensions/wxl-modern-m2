@@ -28,9 +28,11 @@
 #include "render/DiagnosticsSettings.settings.hpp"
 #include "render/GroundConform.hpp"
 #include "render/Install.hpp"
+#include "render/LateFog.hpp"
 #include "render/Programs.hpp"
 #include "render/RenderSettings.settings.hpp"
 #include "render/WideIndices.hpp"
+#include "render/WorldPass.hpp"
 #include "wind/Wind.hpp"
 #include "wind/WindSettings.settings.hpp"
 
@@ -143,7 +145,9 @@ class ModernM2 : public Extension
     void OnWorldRender(void* device) override
     {
         wxl_modern_m2::render::configuration::Settle();
-        wxl_modern_m2::render::depthfade::NewFrame(device);
+        wxl_modern_m2::render::worldpass::NewFrame(device);
+        wxl_modern_m2::render::depthfade::NewFrame();
+        wxl_modern_m2::render::latefog::NewFrame();
         wxl_modern_m2::render::groundconform::NewFrame();
         wxl_modern_m2::occlusion::NewFrame();
         wxl_modern_m2::lod::fadesource::NewFrame();

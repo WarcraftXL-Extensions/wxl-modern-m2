@@ -132,9 +132,10 @@ namespace wxl_modern_m2::render
 
     void InstallRuns(const ModernM2RenderSettings& s, const ModernM2DiagnosticsSettings& diagnostics)
     {
-        // The world's mesh draws counted and traced (render/LateFog.hpp).
+        // The world's mesh draws counted and traced, Draw(1)'s fogged batches given the scene's fog (render/LateFog.hpp).
         render::latefog::SetTrace(diagnostics.FogTrace);
         render::latefog::SetTraceModels(diagnostics.FogTraceModels.c_str());
+        render::latefog::Install();
         bind::g_switches.ditherFade = true;
         wxl::Log::Info("models: opaque batches faded by their model's alpha drawn opaque, screen-door, before the fog passes");
         // Instanced doodads lit by their own point lights (render/InstanceLights.hpp), counted at their draw.

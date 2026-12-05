@@ -35,7 +35,7 @@ namespace wxl_modern_m2::lod
     void Configure(const ModernM2LodSettings& s, bool drawHook);
     const Config& Current();
     /// The world scene's frame begins (main thread, before its models are animated and their levels chosen):
-    /// LodDistanceMode and the shares read from the live settings, where the view's fog starts from the client and
-    /// wxl-modern-adt (lod/ViewFog.hpp).
+    /// LodDistanceMode and the shares read from the live settings, where the view's fog starts from the scene's fog state
+    /// or the client's far clip (lod/ViewFog.hpp).
     void Refresh();
 }

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The depth fade's rules, device-free (render/DepthFadeRule.hpp, render/SceneDepth.hpp): which batch is faded and how,
+// The depth fade's rules, device-free (render/DepthFadeRule.hpp, wxl/d3d9/SceneDepth.hpp): which batch is faded and how,
 // the pixel family for a vertex program and a combiner, the twin's vertex permutations and its hold on the programs,
 // and the depth's row against a projection.
 
 #include "Check.hpp"
 
 #include "render/DepthFadeRule.hpp"
-#include "render/SceneDepth.hpp"
+
+#include "wxl/d3d9/SceneDepth.hpp"
 
 #include <cmath>
 #include <string>
@@ -148,7 +149,7 @@ namespace
         // it: a point z yards away writes raw = zMin + (b + a / z) (zMax - zMin); the row gives z back.
         const float n = 0.2f, f = 1000.0f, b = f / (f - n), a = -f * n / (f - n), zMin = 0.0f, zMax = 0.99f;
         float row[4];
-        render::scenedepth::RowOf(a, b, zMin, zMax, 1920, 1080, row);
+        wxl::d3d9::DepthRow(a, b, zMin, zMax, 1920, 1080, row);
         float worst = 0.0f;
         for (float z : {0.5f, 1.0f, 3.0f, 10.0f, 50.0f, 200.0f, 900.0f}) {
             const float raw = zMin + (b + a / z) * (zMax - zMin);

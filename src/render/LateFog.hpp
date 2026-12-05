@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The world's model mesh draws counted by kind and pass, and traced.
+// The late batches fogged by the scene's fog state; the world's model mesh draws counted by kind and pass, and traced.
 //
 // The newer client's height fog is drawn as one full-screen pass over the scene's depth at the client's second liquid
 // pass (CGWorldFrame::OnWorldRender, Wow.exe 0x004F8EA0: CM2Scene::Draw(0), the detail doodads, CM2Scene::Draw(2), then
@@ -9,9 +9,16 @@
 // ramp. A model at a level of detail or in a cross-fade is no other: its transparent batches are those of its profile (a
 // level's batch records are the profile's to the byte, format/Lod.cpp MatchRecords).
 //
+// The late fog: at CM2SceneRender::SetupLighting (0x0081FB10) of a batch of the world's Draw(1) that the client fogs, under
+// its programs, the fog row it sends (CShaderEffect::s_fogParams, vertex c30: the share left at view depth z is
+// min(pow(max(row.y + z row.x, 0), row.z), 1)) becomes the retail fog's row the scene's fog state gives (wxl.scene.fog,
+// rampRow), and a batch fogged toward the lighting's colour fogs toward the state's colour; a batch fogged toward black,
+// white or grey keeps its colour. Without the service, or while the state gives no ramp (the retail fog not the world's,
+// an opaque distance under about 10 yards), every batch keeps the client's fog (render/LateFogRule.hpp).
+//
 // The draws are counted each minute by kind (the base, a level, a cross-fade) and pass: without depth, unfogged, unlit;
-// the instanced runs' models lit by another model's sun (lod/Draw.cpp). This module gives no fog of its own to any draw
-// (the scene's fog contract is not read here).
+// the instanced runs' models lit by another model's sun (lod/Draw.cpp); Draw(1)'s fogged batches given the scene's fog or
+// left with the client's.
 
 #pragma once
 
@@ -21,6 +28,12 @@
 
 namespace wxl_modern_m2::render::latefog
 {
+    /// The late fog's link on CM2SceneRender::SetupLighting; false (logged) when the core refused it.
+    bool Install();
+
+    /// At the start of the world pass (OnWorldRender): the scene's fog state is read again at the frame's first late batch.
+    void NewFrame();
+
     /// FogTrace: at most this many lines (0: off), each case once: a world mesh draw past 30 yards the newer fog's pass
     /// does not fog by its depth (after it, or before it writing no depth with the client's fog off) or unlit, with the
     /// model, its level, pass, blend, material flags, alphas, fog mode, the lighting's fog, sun and flags, its lighting
