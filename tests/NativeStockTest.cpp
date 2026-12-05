@@ -14,7 +14,7 @@
 #include "format/Walk.hpp"
 #include "native/Natives.hpp"
 #include "format/Records.hpp"
-#include "native/Records.hpp"
+#include "bind/Records.hpp"
 #include "character/looks/CharacterGeosets.hpp"
 #include "character/sheet/SheetCompose.hpp"
 #include "character/sheet/SkinSheet.hpp"

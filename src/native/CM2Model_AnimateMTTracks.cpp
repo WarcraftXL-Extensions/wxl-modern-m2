@@ -4,7 +4,7 @@
 #include "native/CM2Model_AnimateMT.hpp"
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
-#include "native/Records.hpp"
+#include "bind/Records.hpp"
 #include "render/LightAttenuation.hpp"
 
 namespace wxl_modern_m2::native::detail::model_animate
@@ -121,7 +121,7 @@ namespace wxl_modern_m2::native::detail::model_animate
 
         for (uint32_t i = 0; i < data->m_cameras.m_count; i++) {
             M2Camera cameraLocal{};
-            M2Camera* cameraData = CameraAt(self->m_shared, data, i, cameraLocal); // the client's layout
+            M2Camera* cameraData = bind::CameraAt(self->m_shared, data, i, cameraLocal); // the client's layout
             M2ModelCamera* camera = &self->m_cameras[i];
             uint32_t count = cameraData->m_positions.m_sequenceTimes.m_count;
 

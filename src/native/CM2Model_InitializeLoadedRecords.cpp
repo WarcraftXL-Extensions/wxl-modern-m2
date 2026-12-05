@@ -3,7 +3,7 @@
 // transforms, attachments, lights and cameras.
 
 #include "native/CM2Model_InitializeLoaded.hpp"
-#include "native/Records.hpp"
+#include "bind/Records.hpp"
 
 #include <new>
 
@@ -140,7 +140,7 @@ namespace wxl_modern_m2::native
 
             for (uint32_t i = 0; i < data->m_cameras.m_count; i++) {
                 M2Camera cameraLocal{};
-            M2Camera* cameraData = CameraAt(self->m_shared, data, i, cameraLocal); // the client's layout
+            M2Camera* cameraData = bind::CameraAt(self->m_shared, data, i, cameraLocal); // the client's layout
                 CCamera* camera = stock::CameraCreate();
 
                 if (!(cameraData->m_fieldOfView > 0.0f) || cameraData->m_fieldOfView >= 3.1415927f) {

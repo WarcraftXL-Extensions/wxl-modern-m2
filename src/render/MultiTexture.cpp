@@ -20,7 +20,7 @@
 // (not available).
 //
 // Ribbons (RibbonTextures 2): a newer ribbon with more textures than materials is made with the passes that have one
-// (native/Records.hpp, RibbonLayers): its first texture. Its draw (CM2SceneRender::DrawRibbon, 0x00820F40, followed)
+// (native/Records.hpp, bind::RibbonLayers): its first texture. Its draw (CM2SceneRender::DrawRibbon, 0x00820F40, followed)
 // binds its second and third textures at stages 1 and 2 with our ribbon effect: retail's ribbon program of three
 // textures (12.1.7 pixel\gpuribbon.bls, permutations 2 and 3: t0 t1 t2 colour times 4, the alpha saturated). The three
 // read the ribbon's one coordinate set (retail scales and offsets each by a row of its own, cb0[8..10], whose values

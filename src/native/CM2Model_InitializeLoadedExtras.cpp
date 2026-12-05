@@ -2,7 +2,7 @@
 // CM2Model::InitializeLoaded, extras phase: the ribbon and particle emitters of a model.
 
 #include "native/CM2Model_InitializeLoaded.hpp"
-#include "native/Records.hpp"
+#include "bind/Records.hpp"
 #include "render/BlendModes.hpp"
 
 #include <new>
@@ -42,7 +42,7 @@ namespace wxl_modern_m2::native
                 // materials past the record's array (zeros there: material 0, opaque and lit), and draws those passes as
                 // opaque bands. Retail combines the textures in one pass (render/MultiTexture.cpp). RibbonTextures 1 and 2:
                 // only the passes that have a material (2 binds the others in the combine at the draw); 0: the client's.
-                const uint32_t ribbonLayers = RibbonLayers(self->m_shared, *ribbonData);
+                const uint32_t ribbonLayers = bind::RibbonLayers(self->m_shared, *ribbonData);
                 TSGrowableArray_CTexture_SetCount(&(stock::CM2Model_s_ribbonTextures), ribbonLayers);
                 stock::TSGrowableArray_CRibbonMat_SetCount(&(stock::CM2Model_s_ribbonMaterials), nullptr, ribbonLayers);
                 TSGrowableArray_unsigned_int_SetCount(&(stock::CM2Model_s_ribbonTextureTypes), ribbonLayers);
@@ -76,8 +76,8 @@ namespace wxl_modern_m2::native
                 color.r = 0xFF;
                 color.a = 0xFF;
 
-                stock::CRibbonEmitter_Initialize(self->m_ribbonEmitters[i], nullptr, RibbonEdgesPerSecond(self->m_shared, *ribbonData), ribbonData->m_edgeLifetime, color, stock::CM2Model_s_ribbonTextures, stock::CM2Model_s_ribbonMaterials, stock::CM2Model_s_ribbonTextureTypes, texCoords, ribbonData->m_textureRows, ribbonData->m_textureCols);
-                RibbonLifetime(self->m_shared, *ribbonData, *self->m_ribbonEmitters[i]);
+                stock::CRibbonEmitter_Initialize(self->m_ribbonEmitters[i], nullptr, bind::RibbonEdgesPerSecond(self->m_shared, *ribbonData), ribbonData->m_edgeLifetime, color, stock::CM2Model_s_ribbonTextures, stock::CM2Model_s_ribbonMaterials, stock::CM2Model_s_ribbonTextureTypes, texCoords, ribbonData->m_textureRows, ribbonData->m_textureCols);
+                bind::RibbonLifetime(self->m_shared, *ribbonData, *self->m_ribbonEmitters[i]);
                 stock::CRibbonEmitter_SetGravity(self->m_ribbonEmitters[i], nullptr, ribbonData->m_gravity);
                 stock::CRibbonEmitter_SetDataEnabled(self->m_ribbonEmitters[i], nullptr, 0);
                 self->m_ribbons[i].m_visibilityTrack.m_currentValue = 1;
@@ -138,7 +138,7 @@ namespace wxl_modern_m2::native
                     [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[9])(wxl_o, nullptr, M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_longitudeTrack.m_sequenceKeys), 0)), 0)); }(emitter);
                 }
 
-                M2Track_float& gravityTrack = GravityTrack(self->m_shared, i, *particleData);
+                M2Track_float& gravityTrack = bind::GravityTrack(self->m_shared, i, *particleData);
 
                 if (M2Array_M2Array_operator(&(gravityTrack.m_sequenceKeys), 0).m_count) {
                     emitter->m_params.m_gravity = M2Array_float_operator(&(M2Array_M2Array_operator(&(gravityTrack.m_sequenceKeys), 0)), 0);
@@ -158,7 +158,7 @@ namespace wxl_modern_m2::native
                     [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[7])(wxl_o, nullptr, M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_lengthTrack.m_sequenceKeys), 0)), 0)); }(emitter);
                 }
 
-                if (const bind::ParticleExtra* extra = ExtraOf(self->m_shared, i); extra && extra->hasZSource) {
+                if (const bind::ParticleExtra* extra = bind::ExtraOf(self->m_shared, i); extra && extra->hasZSource) {
                     stock::CParticleEmitter2_SetZsource(emitter, nullptr, extra->zSource);
                 } else if (M2Array_M2Array_operator(&(particleData->m_zsourceTrack.m_sequenceKeys), 0).m_count) {
                     stock::CParticleEmitter2_SetZsource(emitter, nullptr, M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_zsourceTrack.m_sequenceKeys), 0)), 0));
@@ -224,7 +224,7 @@ namespace wxl_modern_m2::native
                 material.m_flags = 7;
                 material.m_blendMode = 0;
 
-                switch (ParticleBlend(self->m_shared, particleData->m_blendMode)) {
+                switch (bind::ParticleBlend(self->m_shared, particleData->m_blendMode)) {
                     case 0:
                         material.m_blendMode = 0;
                         material.m_flags |= 4;
@@ -261,7 +261,7 @@ namespace wxl_modern_m2::native
                         break;
 
                     // Ours: a newer model's blend 7 (retail's BlendAdd), the premultiplied state, writing no depth as
-                    // every blended particle (ParticleBlend gives 7 only once render/BlendAdd.cpp's reads are in).
+                    // every blended particle (bind::ParticleBlend gives 7 only once render/BlendAdd.cpp's reads are in).
                     case 7:
                         material.m_blendMode = blend::kParticleStateBlendAdd;
                         material.m_flags &= ~4u;
@@ -285,9 +285,9 @@ namespace wxl_modern_m2::native
                     stock::CParticleEmitter2_SetChooseRandomTexture(emitter, nullptr, 1);
                 }
 
-                stock::CParticleEmitter2_SetMaterial(emitter, nullptr, material, self->m_shared->m_textures[ParticleTexture(self->m_shared, *particleData)]);
+                stock::CParticleEmitter2_SetMaterial(emitter, nullptr, material, self->m_shared->m_textures[bind::ParticleTexture(self->m_shared, *particleData)]);
 
-                if (RefractionParticle(*particleData)) {
+                if (bind::RefractionParticle(*particleData)) {
                     if (bind::ModelSide* side = bind::Newer(self->m_shared)) {
                         bind::NoteOnce(*side, bind::kNoteRefraction, self->m_shared->m_fileName,
                                  bind::g_switches.refractionParticles
@@ -350,11 +350,11 @@ namespace wxl_modern_m2::native
                 // A newer particle names its models by FileDataID.
                 char modelName[bind::kNameSize];
 
-                if (const char* geometry = ParticleModel(self->m_shared, "GPID", i, modelName)) {
+                if (const char* geometry = bind::ParticleModel(self->m_shared, "GPID", i, modelName)) {
                     stock::CParticleEmitter2_SetModel(emitter, nullptr, self->m_scene, geometry);
                 }
 
-                if (const char* recursion = ParticleModel(self->m_shared, "RPID", i, modelName)) {
+                if (const char* recursion = bind::ParticleModel(self->m_shared, "RPID", i, modelName)) {
                     stock::CParticleEmitter2_CreateChildEmittersFromModel(emitter, nullptr, self->m_scene, recursion);
                 }
 

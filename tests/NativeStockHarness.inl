@@ -376,7 +376,7 @@
     /// MD20 block, offsets).
     void DigestModel(const CM2Shared& shared, std::span<const uint8_t> file)
     {
-        namespace native = wxl_modern_m2::native;
+        namespace bind = wxl_modern_m2::bind;
         Digest& d = g_digest;
         const std::span<const uint8_t> block = wxl_modern_m2::format::ModelBlock(file);
         M2Data* data = shared.m_data;
@@ -397,7 +397,7 @@
             // Compressed gravity: every key the client animates is the file's key read as its gravity.
             if (flags & 0x800000)
             {
-                M2Track_float& g = native::GravityTrack(&shared, i, p);
+                M2Track_float& g = bind::GravityTrack(&shared, i, p);
                 const uint32_t outer = U32At(block, rec + 0x84 + 12), outerAt = U32At(block, rec + 0x84 + 16);
                 d.gravityWrong += g.m_sequenceKeys.m_count != outer;
                 const auto* values = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(g.m_sequenceKeys.m_offset));
@@ -434,15 +434,15 @@
                 {
                     float z;
                     std::memcpy(&z, exp2.data.data() + entries + 0x1C * i, 4);
-                    const wxl_modern_m2::bind::ParticleExtra* e = native::ExtraOf(&shared, i);
+                    const wxl_modern_m2::bind::ParticleExtra* e = bind::ExtraOf(&shared, i);
                     ++d.zFromExp;
                     d.zWrong += !e || !e->hasZSource || e->zSource != z;
                 }
             }
             d.multiTexture += (flags & 0x10000000) != 0;
-            d.texturesOut += native::ParticleTexture(&shared, p) >= std::max<uint32_t>(1, data->m_textures.m_count);
+            d.texturesOut += bind::ParticleTexture(&shared, p) >= std::max<uint32_t>(1, data->m_textures.m_count);
             if (p.m_blendMode == 7)
-                d.blend7 += native::ParticleBlend(&shared, 7) == 4;
+                d.blend7 += bind::ParticleBlend(&shared, 7) == 4;
         }
         // Cameras: the client's layout read from the newer record.
         const uint32_t cameras = U32At(block, 0x110), camerasAt = U32At(block, 0x114);
@@ -450,14 +450,14 @@
         {
             ++d.cameras;
             M2Camera local{};
-            const M2Camera* c = native::CameraAt(&shared, data, i, local);
+            const M2Camera* c = bind::CameraAt(&shared, data, i, local);
             const uint32_t rec = camerasAt + 0x74 * i;
             bool same = c == &local && std::memcmp(&c->m_farClip, parsed + rec + 4, 8) == 0 &&
                         std::memcmp(&c->m_positions, parsed + rec + 0x0C, 0x14) == 0 &&
                         std::memcmp(&c->m_targetPositions, parsed + rec + 0x2C, 0x14) == 0 &&
                         std::memcmp(&c->m_roll, parsed + rec + 0x4C, 0x14) == 0;
             d.camerasWrong += !same;
-            d.fovKeyed += c->m_fieldOfView != native::kDefaultFov;
+            d.fovKeyed += c->m_fieldOfView != bind::kDefaultFov;
         }
         // Blend times: in and out from the file's two halves.
         const uint32_t sequences = U32At(block, 0x1C), sequencesAt = U32At(block, 0x20);
@@ -468,7 +468,7 @@
             const auto* s = reinterpret_cast<const M2Sequence*>(parsed + sequencesAt) + i;
             const uint32_t prev = i ? i - 1 : 0xFFFF;
             const uint32_t out = i ? U32At(block, sequencesAt + 0x40 * (i - 1) + 0x1E) & 0xFFFF : 0;
-            d.blendWrong += native::BlendTime(*data, *s, prev) != std::max(in, out);
+            d.blendWrong += bind::BlendTime(*data, *s, prev) != std::max(in, out);
         }
     }
 

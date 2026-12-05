@@ -4,7 +4,7 @@
 
 #include "diagnostics/RibbonTrace.hpp"
 #include "client/Types.hpp"
-#include "native/Records.hpp"
+#include "bind/Records.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -160,7 +160,7 @@ namespace wxl_modern_m2::native
         for (uint32_t i = 0; i < data->m_cameras.m_count; i++) {
             M2ModelCamera* camera = &self->m_cameras[i];
             M2Camera cameraLocal{};
-            M2Camera* cameraData = CameraAt(self->m_shared, data, i, cameraLocal); // the client's layout
+            M2Camera* cameraData = bind::CameraAt(self->m_shared, data, i, cameraLocal); // the client's layout
 
             C3Vector position = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t); return wxl_t; }();
             position.x = camera->m_positionTrack.m_currentValue.x + cameraData->m_positionBase.x;

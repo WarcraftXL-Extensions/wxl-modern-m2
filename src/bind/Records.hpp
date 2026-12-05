@@ -14,7 +14,7 @@
 #include <cstddef>
 #include <cstring>
 
-namespace wxl_modern_m2::native
+namespace wxl_modern_m2::bind
 {
     /// The default field of view of a newer camera without a key (the client's own fixed value range is (0, pi)).
     inline constexpr float kDefaultFov = 0.785398f;
@@ -47,43 +47,43 @@ namespace wxl_modern_m2::native
                 std::memcpy(&local.m_fieldOfView, reinterpret_cast<const void*>(static_cast<uintptr_t>(inner[1])), 4), keyed = true;
         }
         if (!keyed)
-            if (bind::ModelSide* side = bind::Newer(shared))
-                bind::NoteOnce(*side, bind::kNoteCameraFov, shared->m_fileName, "a camera without a field of view key takes 45 degrees");
+            if (ModelSide* side = Newer(shared))
+                NoteOnce(*side, kNoteCameraFov, shared->m_fileName, "a camera without a field of view key takes 45 degrees");
         return &local;
     }
 
     /// Particle i's extras, or null (the client's models, or a particle that needs none).
-    inline const bind::ParticleExtra* ExtraOf(const client::CM2Shared* shared, uint32_t i)
+    inline const ParticleExtra* ExtraOf(const client::CM2Shared* shared, uint32_t i)
     {
-        const bind::ModelSide* side = bind::Newer(shared);
+        const ModelSide* side = Newer(shared);
         return side && side->extras && i < side->extras->particles ? &side->extras->particle[i] : nullptr;
     }
 
     /// The gravity track the client animates: compressed keys read as its gravity, else the record's own.
     inline client::M2Track_float& GravityTrack(const client::CM2Shared* shared, uint32_t i, client::M2Particle& record)
     {
-        const bind::ParticleExtra* e = ExtraOf(shared, i);
+        const ParticleExtra* e = ExtraOf(shared, i);
         return e && e->compressedGravity ? const_cast<client::M2Track_float&>(e->gravity) : record.m_gravityTrack;
     }
 
     /// Whether particle i's source height comes from its EXP2/EXPT entry (its record's track is then not used).
     inline bool OwnZSource(const client::CM2Shared* shared, uint32_t i)
     {
-        const bind::ParticleExtra* e = ExtraOf(shared, i);
+        const ParticleExtra* e = ExtraOf(shared, i);
         return e && e->hasZSource;
     }
 
     /// The texture a particle draws: a newer multi-texture particle's first (5 bits each), within the model's.
     inline uint32_t ParticleTexture(const client::CM2Shared* shared, const client::M2Particle& p)
     {
-        bind::ModelSide* side = bind::Newer(shared);
+        ModelSide* side = Newer(shared);
         if (!side)
             return p.m_textureIndex;
         uint32_t index = p.m_textureIndex;
         if (p.m_flags & 0x10000000)
         {
-            bind::NoteOnce(*side, bind::kNoteMultiTexture, shared->m_fileName,
-                           bind::g_switches.multiTextureParticles
+            NoteOnce(*side, kNoteMultiTexture, shared->m_fileName,
+                           g_switches.multiTextureParticles
                          ? "particles of several textures draw them combined as retail (MultiTextureParticles), their first alone where our programs are missing"
                          : "particles of several textures draw with their first (MultiTextureParticles off)");
             index &= 0x1F;
@@ -102,7 +102,7 @@ namespace wxl_modern_m2::native
     /// refraction program, and its plain particle draws the distortion map as flat cyan squares.
     inline bool HiddenRefraction(const client::CM2Shared* shared, const client::M2Particle& p)
     {
-        return !bind::g_switches.refractionParticles && RefractionParticle(p) && bind::Newer(shared);
+        return !g_switches.refractionParticles && RefractionParticle(p) && Newer(shared);
     }
 
     /// The particle blend a record's is drawn with: a newer model's 7 kept as 7 (retail's BlendAdd, One, InvSrcAlpha:
@@ -112,10 +112,10 @@ namespace wxl_modern_m2::native
     inline uint8_t ParticleBlend(const client::CM2Shared* shared, uint8_t blend)
     {
         if (blend == 7)
-            if (bind::ModelSide* side = bind::Newer(shared))
+            if (ModelSide* side = Newer(shared))
             {
                 const bool own = blend::g_blendAddInstalled;
-                bind::NoteOnce(*side, bind::kNoteParticleBlend, shared->m_fileName,
+                NoteOnce(*side, kNoteParticleBlend, shared->m_fileName,
                                own ? "particle blend 7 kept as retail's blend add (One, InvSrcAlpha; ParticleBlendAdd chooses at each draw)"
                              : "particle blend 7 draws as additive (the blend add reads are not in)");
                 return own ? 7 : 4;
@@ -129,7 +129,7 @@ namespace wxl_modern_m2::native
     inline uint32_t RibbonLayers(const client::CM2Shared* shared, const client::M2Ribbon& r)
     {
         const uint32_t textures = r.m_textureIndices.m_count, materials = r.m_materialIndices.m_count;
-        if (!bind::Newer(shared) || bind::g_switches.ribbonTextures == 0 || materials >= textures)
+        if (!Newer(shared) || g_switches.ribbonTextures == 0 || materials >= textures)
             return textures;
         return materials;
     }
@@ -142,7 +142,7 @@ namespace wxl_modern_m2::native
     /// enough); its life and the inverse its edges age by are the record's (0.15 s for light trails).
     inline void RibbonLifetime(const client::CM2Shared* shared, const client::M2Ribbon& r, client::CRibbonEmitter& emitter)
     {
-        if (!bind::Newer(shared) || bind::g_switches.ribbonTextures != 2 || !(r.m_edgeLifetime > 0.0f) || r.m_edgeLifetime >= kClientRibbonLife)
+        if (!Newer(shared) || g_switches.ribbonTextures != 2 || !(r.m_edgeLifetime > 0.0f) || r.m_edgeLifetime >= kClientRibbonLife)
             return;
         emitter.m_edgeLifetime = r.m_edgeLifetime;
         emitter.m_invEdgeLifetime = 1.0f / r.m_edgeLifetime;
@@ -163,9 +163,9 @@ namespace wxl_modern_m2::native
     /// keep their record's rate.
     inline float RibbonEdgesPerSecond(const client::CM2Shared* shared, const client::M2Ribbon& r)
     {
-        if (!bind::Newer(shared) || !bind::g_switches.ribbonEdges)
+        if (!Newer(shared) || !g_switches.ribbonEdges)
             return r.m_edgesPerSecond;
-        const float life = bind::g_switches.ribbonTextures == 2 && r.m_edgeLifetime > 0.0f && r.m_edgeLifetime < kClientRibbonLife
+        const float life = g_switches.ribbonTextures == 2 && r.m_edgeLifetime > 0.0f && r.m_edgeLifetime < kClientRibbonLife
                                ? r.m_edgeLifetime
                                : (r.m_edgeLifetime > kClientRibbonLife ? r.m_edgeLifetime : kClientRibbonLife);
         const float least = std::ceil(kRibbonEdgesPerLife / life);
@@ -173,14 +173,14 @@ namespace wxl_modern_m2::native
     }
 
     /// A newer particle's geometry (GPID) or recursion (RPID) model named by FileDataID, else null.
-    inline const char* ParticleModel(const client::CM2Shared* shared, const char (&tag)[5], uint32_t i, char (&out)[bind::kNameSize])
+    inline const char* ParticleModel(const client::CM2Shared* shared, const char (&tag)[5], uint32_t i, char (&out)[kNameSize])
     {
-        bind::ModelSide* side = bind::Newer(shared);
-        const uint32_t id = side ? bind::IdAt(bind::ChunkOf(*side, tag), i) : 0;
+        ModelSide* side = Newer(shared);
+        const uint32_t id = side ? IdAt(ChunkOf(*side, tag), i) : 0;
         if (!id)
             return nullptr;
-        if (!bind::NameOf(id, "m2", out))
-            bind::NoteOnce(*side, bind::kNoteNames, shared->m_fileName, "a particle model FileDataID no pack names takes its fallback name");
+        if (!NameOf(id, "m2", out))
+            NoteOnce(*side, kNoteNames, shared->m_fileName, "a particle model FileDataID no pack names takes its fallback name");
         return out;
     }
 

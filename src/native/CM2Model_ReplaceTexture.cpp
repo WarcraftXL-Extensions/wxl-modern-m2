@@ -4,7 +4,7 @@
 
 #include "format/Records.hpp"
 #include "client/Types.hpp"
-#include "native/Records.hpp"
+#include "bind/Records.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -116,7 +116,7 @@ namespace wxl_modern_m2::native
         }
 
         for (uint32_t i = 0; i < data->m_particles.m_count; i++) {
-            if (M2Array_M2Texture_operator(&(data->m_textures), ParticleTexture(self->m_shared, M2Array_M2Particle_operator(&(data->m_particles), i))).m_type == type) {
+            if (M2Array_M2Texture_operator(&(data->m_textures), bind::ParticleTexture(self->m_shared, M2Array_M2Particle_operator(&(data->m_particles), i))).m_type == type) {
                 stock::CParticleEmitter2_SetTexture(self->m_particleEmitters[i], nullptr, texture);
             }
         }

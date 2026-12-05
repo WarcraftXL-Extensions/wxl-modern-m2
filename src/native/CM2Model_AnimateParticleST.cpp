@@ -4,7 +4,7 @@
 
 #include "format/Records.hpp"
 #include "client/Types.hpp"
-#include "native/Records.hpp"
+#include "bind/Records.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -107,7 +107,7 @@ namespace wxl_modern_m2::native
                 emitter->m_flags &= ~1u;
             }
         } else if (particle->m_visibilityTrack.m_currentValue && particle->m_emissionRateTrack.m_currentValue > 0.0f &&
-                   !HiddenRefraction(self->m_shared, *particleData)) {
+                   !bind::HiddenRefraction(self->m_shared, *particleData)) {
             if (!particle->m_burstFired) {
                 emitter->m_flags |= 0x40;
             }
@@ -176,7 +176,7 @@ namespace wxl_modern_m2::native
 
             // The track's test first: the extras' lookup (the newer models' table) only for an animated source height.
             if ((count > 1 || (count == 1 && M2Array_M2Array_operator(&(particleData->m_zsourceTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) &&
-                !OwnZSource(self->m_shared, index)) {
+                !bind::OwnZSource(self->m_shared, index)) {
                 stock::CParticleEmitter2_SetZsource(emitter, nullptr, particle->m_zsourceTrack.m_currentValue);
             }
 

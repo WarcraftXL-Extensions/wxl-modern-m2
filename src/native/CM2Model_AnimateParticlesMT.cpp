@@ -4,7 +4,7 @@
 
 #include "format/Records.hpp"
 #include "client/Types.hpp"
-#include "native/Records.hpp"
+#include "bind/Records.hpp"
 
 #include <new>
 #include <typeinfo>
@@ -78,7 +78,7 @@ namespace wxl_modern_m2::native
 
             // A newer refraction emitter (RefractionParticles off) emits nothing: the particles it has live out their life.
             particle->m_emitting = particle->m_visibilityTrack.m_currentValue && (emitter->m_flags & 2) &&
-                                   !HiddenRefraction(self->m_shared, *particleData);
+                                   !bind::HiddenRefraction(self->m_shared, *particleData);
             particle->m_active = particle->m_emitting || stock::CParticleEmitter2_HasLiveParticles(emitter, nullptr);
             self->m_fFlags |= static_cast<uint32_t>(particle->m_active) << 10;
 
@@ -108,7 +108,7 @@ namespace wxl_modern_m2::native
 
             if (particleData->m_gravityTrack.m_sequenceTimes.m_count > 1 || (particleData->m_gravityTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_gravityTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {
                 float value = 0.0f;
-                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], GravityTrack(self->m_shared, i, *particleData), particle->m_gravityTrack, value);
+                stock::M2AnimateTrack_0082B340(self, &self->m_bones[particleData->m_boneIndex], bind::GravityTrack(self->m_shared, i, *particleData), particle->m_gravityTrack, value);
             }
 
             if (particleData->m_lifeTrack.m_sequenceTimes.m_count > 1 || (particleData->m_lifeTrack.m_sequenceTimes.m_count == 1 && M2Array_M2Array_operator(&(particleData->m_lifeTrack.m_sequenceTimes), 0).m_count > self->m_uint90)) {

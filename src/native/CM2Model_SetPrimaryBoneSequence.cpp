@@ -4,7 +4,7 @@
 #include "client/Types.hpp"
 #include "format/Newer.hpp"
 #include "native/Natives.hpp"
-#include "native/Records.hpp"
+#include "bind/Records.hpp"
 
 #include <cstring>
 
@@ -13,7 +13,7 @@ namespace wxl_modern_m2::native
     using namespace wxl_modern_m2::client;
 
     // CM2Model::SetPrimaryBoneSequence, Wow.exe 0x00826C40 (thiscall): the client's own, then a crossfade it starts on
-    // a newer model timed by the two blend times of its sequences (BlendTime) instead of the entered sequence's field
+    // a newer model timed by the two blend times of its sequences (bind::BlendTime) instead of the entered sequence's field
     // read whole.
     void __fastcall CM2Model_SetPrimaryBoneSequence(CM2Model* self, void* /* edx */, uint16_t sequenceIndex, uint16_t boneIndex,
                                                     M2SequenceFallback fallback, uint32_t time, float speed, int32_t blend)
@@ -33,7 +33,7 @@ namespace wxl_modern_m2::native
         if (std::memcmp(&bone.m_secondarySequence, &left, sizeof left) != 0 || bone.m_blendEndTime != entered.m_blendTime + now ||
             bone.m_blendWeightMax != 1.0f)
             return;
-        const uint32_t blendTime = BlendTime(data, entered, left.m_sequenceIndex);
+        const uint32_t blendTime = bind::BlendTime(data, entered, left.m_sequenceIndex);
         bone.m_blendEndTime = blendTime + now;
         bone.m_invBlendDuration = blendTime ? 1.0f / blendTime : 1.0f;
     }
