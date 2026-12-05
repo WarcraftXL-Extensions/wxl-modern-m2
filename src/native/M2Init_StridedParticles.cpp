@@ -54,9 +54,12 @@ namespace wxl_modern_m2::native
             return *reinterpret_cast<M2Array_unsignedint*>(static_cast<uintptr_t>(outer.m_offset) + sizeof(M2Array_unsignedint) * j);
         }
 
-        /// The flags of the block's sequence j (its array already an address; j is not checked against its count).
+        /// The flags of the block's sequence j (its array already an address); none past the block's sequences, whose
+        /// entries a track may list but no sequence plays.
         uint32_t SequenceFlags(const M2Data& data, uint32_t j)
         {
+            if (j >= data.m_sequences.m_count)
+                return 0;
             return reinterpret_cast<const M2Sequence*>(static_cast<uintptr_t>(data.m_sequences.m_offset) + sizeof(M2Sequence) * j)->m_flags;
         }
 

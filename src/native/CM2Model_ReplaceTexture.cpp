@@ -104,7 +104,9 @@ namespace wxl_modern_m2::native
         for (uint32_t i = 0; i < data.m_ribbons.m_count; ++i)
             ribbonReplace(self->m_ribbonEmitters[i], nullptr, type, texture);
         const auto setTexture = reinterpret_cast<SetTextureFn>(off::CParticleEmitter2::SetTexture);
-        for (uint32_t i = 0; i < data.m_particles.m_count; ++i)
+        // A newer model without textures has none for its particles to draw: they are left alone.
+        const bool none = data.m_textures.m_count == 0 && bind::Newer(shared);
+        for (uint32_t i = 0; i < data.m_particles.m_count && !none; ++i)
             if (TextureAt(data, bind::ParticleTexture(shared, format::ParticleAt(&data.m_particles, i))).m_type == type)
                 setTexture(self->m_particleEmitters[i], nullptr, texture);
         self->m_fFlags &= ~kFlag10;
