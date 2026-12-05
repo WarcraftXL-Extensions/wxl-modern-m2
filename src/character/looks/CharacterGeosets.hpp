@@ -205,10 +205,10 @@ namespace wxl_modern_m2::character
     /// to 1519).
     void ConfigureItemGeosets(bool on);
 
-    /// Lays the natives over CCharacterComponent::GeosRenderPrep and ApplyMonsterGeosets (false: not all in).
+    /// Lays the native over CCharacterComponent::GeosRenderPrep and the wrapper over ApplyMonsterGeosets (false: not all in).
     bool Install();
 
-    // The natives.
+    // The native and the wrapper.
     void __fastcall CCharacterComponent_GeosRenderPrep(void* self, void* edx);
     void __cdecl CCharacterComponent_ApplyMonsterGeosets(client::CM2Model* model, const void* displayRec);
 }

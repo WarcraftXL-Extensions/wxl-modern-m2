@@ -102,7 +102,7 @@
             if (verbose)
                 std::printf("  stock Initialize %d, %zu textures\n", ia, texA.size());
             g_textures.clear();
-            const int ib = WithoutDevice([&] { return wxl_modern_m2::native::CM2Shared_Initialize(b.shared, nullptr); });
+            const int ib = WithoutDevice([&] { return NativeInitialize(b.shared); });
             stock::Unstub(off::CM2Shared::LoadSkinProfile);
             if (verbose)
                 std::printf("  native Initialize %d, %zu textures\n", ib, g_textures.size());

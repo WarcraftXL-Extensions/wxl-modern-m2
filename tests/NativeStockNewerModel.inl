@@ -53,7 +53,7 @@
         ++t.textures;
         g_textures.clear();
         stock::Stub(off::CM2Shared::LoadSkinProfile, reinterpret_cast<const void*>(&NoSkin));
-        const int init = WithoutDevice([&] { return wxl_modern_m2::native::CM2Shared_Initialize(m.shared, nullptr); });
+        const int init = WithoutDevice([&] { return NativeInitialize(m.shared); });
         stock::Unstub(off::CM2Shared::LoadSkinProfile);
         const std::span<const uint8_t> txid = [&] {
             wxl::formats::Chunk c;
@@ -387,7 +387,7 @@
             Check((reinterpret_cast<uintptr_t>(m.shared->m_data) & 15) == 0, "its MD20 block 16-aligned");
             g_textures.clear();
             stock::Stub(off::CM2Shared::LoadSkinProfile, reinterpret_cast<const void*>(&NoSkin));
-            WithoutDevice([&] { return wxl_modern_m2::native::CM2Shared_Initialize(m.shared, nullptr); });
+            WithoutDevice([&] { return NativeInitialize(m.shared); });
             stock::Unstub(off::CM2Shared::LoadSkinProfile);
             Check(g_textures.size() == 2 && g_textures[0] == "byid\\123456.blp" && g_textures[1] == "<solid 4294967295>",
                   "its textures named by TXID, an id 0 white");

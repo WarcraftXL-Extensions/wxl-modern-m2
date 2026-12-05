@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The native copies of the client's model functions, with Wow.exe's own conventions and parameters.
+// The natives of the client's model functions, with Wow.exe's own conventions and parameters: copies laid over
+// them, or wrappers that call them (g_original).
 
 #pragma once
 
@@ -55,4 +56,16 @@ namespace wxl_modern_m2::native
     int32_t __cdecl M2Init_NewerCameras(uint8_t* base, uint32_t size, const client::M2Data& data, client::M2Array_M2Camera& array);
     int32_t __cdecl M2Init_StridedParticles(uint8_t* base, uint32_t size, const client::M2Data& data,
                                             client::M2Array_M2Particle& array, uint32_t stride);
+
+    /// The client's functions the wrappers call: their entry points in Wow.exe until the hooks are in (through them a
+    /// harness calls the client's code), then the hooks' trampolines (native/Install.cpp, character/looks/CharacterGeosets.cpp).
+    struct Originals
+    {
+        decltype(&CM2Shared_dtor) sharedDtor;
+        decltype(&CM2Shared_Initialize) initialize;
+        decltype(&CM2Shared_SubstituteSimpleShaders) substituteSimpleShaders;
+        decltype(&CM2Model_SetPrimaryBoneSequence) setPrimaryBoneSequence;
+        void(__cdecl* applyMonsterGeosets)(client::CM2Model* model, const void* displayRec);
+    };
+    extern Originals g_original;
 }

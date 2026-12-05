@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The native model functions beside Wow.exe's own, through Wow.exe's entry points (each native laid over its
-// function): load and parse, textures, skin names, skin set-up and effects. The client's models must give
-// Wow.exe's results byte for byte; newer models (WXL_NEWER_MODELS, folders separated by ';' or '|') must load,
+// function): load and parse, textures, skin names, skin set-up and effects, a bone's primary sequence. The client's
+// models must give Wow.exe's results byte for byte; newer models (WXL_NEWER_MODELS, folders separated by ';' or '|') must load,
 // relocate only pointer fields, keep their memory budget, and set up their skins.
 
 #include "StockImage.hpp"
@@ -63,6 +63,7 @@ namespace
     using namespace wxl_modern_m2::client;
     using stock::Check;
 
+#include "NativeStockRelays.inl"
 #include "NativeStockHarness.inl"
 #include "NativeStockClientModel.inl"
 #include "NativeStockSkeleton.inl"
@@ -71,6 +72,7 @@ namespace
 #include "NativeStockRaceComponent.inl"
 #include "NativeStockSkinSheet.inl"
 #include "NativeStockNewerModel.inl"
+#include "NativeStockBoneSequence.inl"
 }
 
 int main(int argc, char** argv)
@@ -112,6 +114,7 @@ int main(int argc, char** argv)
     cache->m_flags = 8; // shaders: effects, no vertex rebuild
 
     MadeUpModels(cache);
+    PrimaryBoneSequences();
     SkinSheetUpload();
 
     if (const char* dir = std::getenv("WXL_STOCK_MODELS"); dir && *dir)

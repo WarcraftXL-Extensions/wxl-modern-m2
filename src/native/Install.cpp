@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The client's model functions replaced whole by the native ones, group by group (low_level).
+// The client's model functions replaced whole by the native ones, or wrapped by them, group by group (low_level).
 
 #include "native/Install.hpp"
 
@@ -32,7 +32,20 @@ namespace wxl_modern_m2::native
             wxl::Log::Warn("{}: not replaced", name);
             return false;
         }
-        // Each replacement is the whole function: the hooks' next links are never called.
+        /// A wrapper laid over the client's function, which it calls through `original` (the hook's trampoline once in).
+        template <class H, class F>
+        bool Wrap(H& hook, const char* name, uintptr_t address, F* with, F*& original)
+        {
+            if (!hook.Attach(name, address, with))
+            {
+                wxl::Log::Warn("{}: not wrapped", name);
+                return false;
+            }
+            original = reinterpret_cast<F*>(hook.Original());
+            return true;
+        }
+        // Each replacement is the whole function: its hook's next link is never called. A wrapper calls the client's
+        // function through native::g_original.
         wxl::Hook<decltype(&native::CM2Shared_Load)> g_load;
         wxl::Hook<decltype(&native::CM2Shared_FinishLoading)> g_finishLoading;
         wxl::Hook<decltype(&native::CM2Shared_dtor)> g_dtor;
@@ -75,8 +88,8 @@ namespace wxl_modern_m2::native
                    Replace(g_replaceTexture, "CM2Model::ReplaceTexture", off::CM2Model::ReplaceTexture, &native::CM2Model_ReplaceTexture) &&
                    Replace(g_replaceParticleColor, "CM2Model::ReplaceParticleColor", off::CM2Model::ReplaceParticleColor,
                            &native::CM2Model_ReplaceParticleColor) &&
-                   Replace(g_primarySequence, "CM2Model::SetPrimaryBoneSequence", off::CM2Model::SetPrimaryBoneSequence,
-                           &native::CM2Model_SetPrimaryBoneSequence);
+                   Wrap(g_primarySequence, "CM2Model::SetPrimaryBoneSequence", off::CM2Model::SetPrimaryBoneSequence,
+                        &native::CM2Model_SetPrimaryBoneSequence, g_original.setPrimaryBoneSequence);
         }
     }
 
@@ -93,14 +106,15 @@ namespace wxl_modern_m2::native
             wxl::Log::Warn("models: the record readers are not all in: newer models with particles or cameras stay unread");
         // The load group goes together: a model the native load reads is only freed, parsed and drawn by natives.
         const bool all =
-            Replace(g_dtor, "CM2Shared::~CM2Shared", off::CM2Shared::CancelAllDeferredSequences::CM2Shared::dtor, &native::CM2Shared_dtor) &&
+            Wrap(g_dtor, "CM2Shared::~CM2Shared", off::CM2Shared::CancelAllDeferredSequences::CM2Shared::dtor, &native::CM2Shared_dtor,
+                 g_original.sharedDtor) &&
             Replace(g_finishLoading, "CM2Shared::FinishLoading", off::CM2Shared::FinishLoading, &native::CM2Shared_FinishLoading) &&
-            Replace(g_initialize, "CM2Shared::Initialize", off::CM2Shared::Initialize, &native::CM2Shared_Initialize) &&
+            Wrap(g_initialize, "CM2Shared::Initialize", off::CM2Shared::Initialize, &native::CM2Shared_Initialize, g_original.initialize) &&
             Replace(g_loadSkin, "CM2Shared::LoadSkinProfile", off::CM2Shared::LoadSkinProfile, &native::CM2Shared_LoadSkinProfile) &&
             Replace(g_initializeSkin, "CM2Shared::InitializeSkinProfile", off::CM2Shared::InitializeSkinProfile,
                     &native::CM2Shared_InitializeSkinProfile) &&
-            Replace(g_simpleShaders, "CM2Shared::SubstituteSimpleShaders", off::CM2Shared::SubstituteSimpleShaders,
-                    &native::CM2Shared_SubstituteSimpleShaders) &&
+            Wrap(g_simpleShaders, "CM2Shared::SubstituteSimpleShaders", off::CM2Shared::SubstituteSimpleShaders,
+                 &native::CM2Shared_SubstituteSimpleShaders, g_original.substituteSimpleShaders) &&
             Replace(g_batchEffect, "CM2Shared::GetEffect (batch)", off::CM2Shared::GetEffect_836C90, &native::CM2Shared_GetEffect_00836C90) &&
             Replace(g_countEffect, "CM2Shared::GetEffect (count)", off::CM2Shared::GetEffect, &native::CM2Shared_GetEffect_00836600) &&
             // Every reader of the merged-layer mark: a newer model's effect 0 drawn, counted and shadowed.

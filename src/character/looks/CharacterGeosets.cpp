@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Retail character models' geosets (character/looks/CharacterGeosets.hpp).
 
-// baseline: CCharacterComponent::GeosRenderPrep (Wow.exe 0x004ED900) and CCharacterComponent::ApplyMonsterGeosets
-// (0x004E7790), copied whole; the retail branch added.
+// baseline: CCharacterComponent::GeosRenderPrep (Wow.exe 0x004ED900), copied whole, the retail branch added;
+// CCharacterComponent::ApplyMonsterGeosets (0x004E7790) wrapped, the retail branches before the client's own.
 
 #include "character/looks/CharacterGeosets.hpp"
 
@@ -15,6 +15,7 @@
 
 #include "bind/Newer.hpp"
 #include "format/Newer.hpp"
+#include "native/Natives.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
@@ -296,7 +297,8 @@ namespace wxl_modern_m2::character
         c.Flags() &= ~0x4u;
     }
 
-    // CCharacterComponent::ApplyMonsterGeosets, Wow.exe 0x004E7790 (cdecl).
+    // CCharacterComponent::ApplyMonsterGeosets, Wow.exe 0x004E7790 (cdecl): a model its component draws, a retail ChrModel
+    // or a retail creature's geosets decided here, else the client's own.
     void __cdecl CCharacterComponent_ApplyMonsterGeosets(CM2Model* model, const void* displayRec)
     {
         const auto* display = static_cast<const uint32_t*>(displayRec);
@@ -344,20 +346,7 @@ namespace wxl_modern_m2::character
             return;
         }
 
-        if (!model || !display || !data) {
-            return;
-        }
-
-        for (uint32_t group = 100, shift = 0; group < 900; group += 100, shift += 4) {
-            const uint32_t geoset = (data >> shift) & 0xF;
-
-            if (geoset) {
-                Show(model, group, group + 99, 0);
-                Show(model, group + geoset, group + geoset, 1);
-            }
-        }
-
-        stock::OptimizeVisibleGeometry(model, nullptr);
+        native::g_original.applyMonsterGeosets(model, displayRec);
     }
 
     bool Install()
@@ -366,6 +355,7 @@ namespace wxl_modern_m2::character
         if (!g_prep.Attach("CCharacterComponent::GeosRenderPrep", o::GeosRenderPrep, &CCharacterComponent_GeosRenderPrep) ||
             !g_monster.Attach("CCharacterComponent::ApplyMonsterGeosets", o::ApplyMonsterGeosets, &CCharacterComponent_ApplyMonsterGeosets))
             return false;
+        native::g_original.applyMonsterGeosets = reinterpret_cast<decltype(native::g_original.applyMonsterGeosets)>(g_monster.Original());
         // Every component's model known (Init, FreeComponent); an NPC of a race CharSections lacks (RetailRaceNpcs): its
         // component made from its baked skin.
         const bool init = g_init.Attach("CCharacterComponent::Init", o::Init, &CCharacterComponent_Init);

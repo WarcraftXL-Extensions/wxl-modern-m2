@@ -41,16 +41,24 @@
         return p;
     }
     int32_t __stdcall SMemFreeStub(void* p, const char*, int32_t, uint32_t) { return std::free(p), 1; }
+    /// A 16-aligned block as the client's allocator lays it out: the byte before the block holds its distance to the
+    /// allocation, which frees from there (a newer model's destructor moves that distance in front of its MD20 block).
     void* __cdecl AllocA16(uint32_t size, const char*, int32_t)
     {
         ++g_liveA16;
         g_largestA16 = std::max(g_largestA16, size);
-        return _aligned_malloc(size ? size : 1, 16);
+        auto* p = static_cast<uint8_t*>(std::malloc(size + 16));
+        if (!p)
+            return nullptr;
+        const uint8_t pad = static_cast<uint8_t>(16 - (reinterpret_cast<uintptr_t>(p) & 15));
+        p += pad;
+        p[-1] = pad;
+        return p;
     }
     void __cdecl FreeA16(void* p)
     {
         if (p)
-            --g_liveA16, _aligned_free(p);
+            --g_liveA16, std::free(static_cast<uint8_t*>(p) - static_cast<uint8_t*>(p)[-1]);
     }
     uint32_t __stdcall FileSize(SFileImpl* f, uint32_t* high)
     {
@@ -109,6 +117,12 @@
         o->m_isRead = 1;
     }
     int32_t __fastcall InitializeStub(CM2Shared*, void*) { return ++g_initializeCalls, 1; }
+    /// The native Initialize, the client's own (stood in for by InitializeStub while models are parsed) given back for it.
+    int32_t NativeInitialize(CM2Shared* shared)
+    {
+        return Unstubbed(off::CM2Shared::Initialize, reinterpret_cast<const void*>(&InitializeStub),
+                         [&] { return wxl_modern_m2::native::CM2Shared_Initialize(shared, nullptr); });
+    }
     void __fastcall NoBuffers(CM2Shared*, void*) {}
     /// The texture flags as given (the client's reads the device's anisotropy).
     void* __fastcall TexFlagsStub(void* self, void*, uint32_t filter, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
@@ -209,11 +223,11 @@
     const Native kLoadGroup[] = {
         {off::CM2Shared::Load, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_Load)},
         {off::CM2Shared::FinishLoading, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_FinishLoading)},
-        {off::CM2Shared::CancelAllDeferredSequences::CM2Shared::dtor, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_dtor)},
+        {off::CM2Shared::CancelAllDeferredSequences::CM2Shared::dtor, reinterpret_cast<const void*>(&DtorRelay)},
     };
     const Native kSkinGroup[] = {
         {off::CM2Shared::InitializeSkinProfile, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_InitializeSkinProfile)},
-        {off::CM2Shared::SubstituteSimpleShaders, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_SubstituteSimpleShaders)},
+        {off::CM2Shared::SubstituteSimpleShaders, reinterpret_cast<const void*>(&SimpleShadersRelay)},
         {off::CM2Shared::GetEffect_836C90, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_GetEffect_00836C90)},
         {off::CM2Shared::GetEffect, reinterpret_cast<const void*>(&wxl_modern_m2::native::CM2Shared_GetEffect_00836600)},
     };
