@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the pieces of the retail skin sheet compositor share (SkinSheet.cpp, SkinSheetFrame.cpp, SkinSheetJobs.cpp,
-// SkinSheetRecipe.cpp): the client's natives it calls, the component and sheet records, the state the hooks keep.
+// What the pieces of the retail skin sheet compositor share (SkinSheet.cpp, SkinSheetFrame.cpp, SkinSheetInputs.cpp,
+// SkinSheetJobs.cpp, SkinSheetRecipe.cpp): the client's natives it calls, the component and sheet records, the state the
+// hooks keep.
 
 #pragma once
 
@@ -142,6 +143,16 @@ namespace wxl_modern_m2::character::skin
             }
         };
 
+        /// A recipe file the jobs read (SkinSheetInputs.cpp).
+        struct File
+        {
+            std::string name;
+            std::shared_ptr<std::vector<uint8_t>> bytes;
+            void* async = nullptr;
+            bool ready = false, failed = false;
+            uint64_t used = 0;
+        };
+
         // ---- state ----
 
         extern Config g_config;
@@ -186,12 +197,14 @@ namespace wxl_modern_m2::character::skin
 
         // ---- the pieces ----
 
-        /// The layout of a ChrModel's sheet (SkinSheetJobs.cpp); false when it has none.
+        /// The layout of a ChrModel's sheet (SkinSheetInputs.cpp); false when it has none.
         bool LayoutOf(uint32_t chrModel, Layout& out);
         /// A warning told once for a (what, key) pair, at most 256 pairs (SkinSheetJobs.cpp).
         void LogOnce(const char* what, uint32_t key, const std::string& line);
-        /// Read files no job holds dropped past the budget (SkinSheetJobs.cpp).
+        /// Read files no job holds dropped past the budget (SkinSheetInputs.cpp).
         void Trim();
+        /// A recipe file, its read started the first time it is asked (SkinSheetInputs.cpp).
+        File* Want(const std::string& name);
         /// Asks a component's composition (SkinSheetJobs.cpp).
         bool Ask(const Component& c, Sheet& s);
         /// The model hidden before the first sheet shown again (SkinSheetFrame.cpp).

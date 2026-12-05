@@ -132,7 +132,7 @@ target_include_directories(wxl-modern-m2-hand-rows PRIVATE "${PROJECT_SOURCE_DIR
 # texture transform pivot as its only writable address (skipped without $WXL_WOW_EXE).
 wxl_add_stock_test(wxl-modern-m2-animate-threads SOURCES AnimateThreadsStockTest.cpp LINK WarcraftXL::sdk)
 
-# The model programs (ModelProgramsTest.cpp, ModelProgramsEffects.inl, ProgramMachine.hpp): the family table, the compiled
+# The model programs (ModelProgramsTest.cpp, ModelPrograms*.inl, ProgramMachine.hpp): the family table, the compiled
 # code's form and the cache on disk, then every family compiled from programs/*.hlsl as the extension compiles them (with
 # the tests' copies of the client's combiners) and run; given the client's Shaders folder (WXL_STOCK_SHADERS: its
 # vertex\vs_3_0 and pixel\ps_3_0), each held to the client's own programs. Skipped (77) without d3dcompiler_47.dll or
@@ -179,7 +179,7 @@ set(WXL_PHYSICS_MODELS "$ENV{WXL_PHYSICS_MODELS}" CACHE PATH "A folder of more m
 set(WXL_PHYSICS_CHAINS "$ENV{WXL_PHYSICS_CHAINS}" CACHE FILEPATH "A model of chains (a helmet's) for the physics solver test")
 wxl_add_unit_test(wxl-modern-m2-physics-solver SOURCES PhysicsSolverTest.cpp "${src}/physics/Solver.cpp"
                   "${src}/physics/SolverContacts.cpp" "${src}/physics/SolverJoints.cpp" "${src}/physics/SolverMath.cpp"
-                  "${src}/physics/SolverStep.cpp" INCLUDE "${src}"
+                  "${src}/physics/SolverShapes.cpp" "${src}/physics/SolverStep.cpp" INCLUDE "${src}"
                   LINK wxl-modern-m2-format ARGS "${WXL_PHYSICS_CAPES}" "${WXL_PHYSICS_MODELS}" "${WXL_PHYSICS_CHAINS}")
 
 # The wind field (wind/Field.hpp), device-free: a WindSettings row walked within its variances and steps, the
@@ -227,8 +227,8 @@ wxl_add_unit_test(wxl-modern-m2-look-store SOURCES LookStoreTest.cpp "${src}/cha
 
 # A skeleton's parent's sequences made the model's too (bind/SkeletonParent.hpp), device-free, on made-up arrays: the
 # merged sequences, tables, links, lookup, bounds and events, and what is refused.
-wxl_add_unit_test(wxl-modern-m2-skeleton-parent SOURCES SkeletonParentTest.cpp "${src}/bind/SkeletonParent.cpp" INCLUDE "${src}"
-                  LINK WarcraftXL::sdk)
+wxl_add_unit_test(wxl-modern-m2-skeleton-parent SOURCES SkeletonParentTest.cpp "${src}/bind/SkeletonParent.cpp"
+                  "${src}/bind/SkeletonParentTracks.cpp" INCLUDE "${src}" LINK WarcraftXL::sdk)
 
 # A character's skinned model's bones as its character's (by name, nearest pivot, nearest named ancestor) and the
 # matrices copied, device-free, on made-up bones.

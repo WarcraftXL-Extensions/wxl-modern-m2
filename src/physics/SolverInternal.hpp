@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The solver's internal pieces (physics/Solver*.cpp): vector, quaternion and tensor arithmetic, the bodies' inverse
-// masses and constraint corrections, shape placement and crossing. Not the solver's interface (physics/Solver.hpp).
+// masses and constraint corrections, shape placement and crossing, a shape's mass and a box fitted to points. Not the
+// solver's interface (physics/Solver.hpp).
 
 #pragma once
 
 #include "physics/Solver.hpp"
 
 #include <cmath>
+#include <vector>
 
 namespace wxl_modern_m2::physics::detail
 {
@@ -75,4 +77,8 @@ namespace wxl_modern_m2::physics::detail
     Placed PlaceObstacle(const Obstacle& c);
     float Depth(const Placed& A, const Placed& B, V3& ca, V3& n);
     bool Separate(BodyState& A, const Inverse& ia, const Placed& sa, BodyState& B, const Inverse& ib, const Placed& sb);
+
+    // SolverShapes.cpp
+    bool ShapeMass(const format::phys::Rig& rig, const format::phys::Shape& s, float& mass, V3& centre, M3& inertia);
+    void BoxOf(const std::vector<V3>& points, CollisionShape& out);
 }

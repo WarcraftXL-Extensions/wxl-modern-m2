@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the three units of the native CM2Scene_Animate share: the client's functions they call, with the conventions
+// What the units of the native CM2Scene_Animate share: the client's functions they call, with the conventions
 // each one takes (thiscall as fastcall with a dummy edx), the growth of the scene's element and index arrays, the water
 // side of a model, and the frame's running counts handed from one part to the next (no state of its own here).
 //

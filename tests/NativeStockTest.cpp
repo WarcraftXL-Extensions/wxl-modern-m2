@@ -98,6 +98,7 @@ namespace
 
 #include "NativeStockRelays.inl"
 #include "NativeStockHarness.inl"
+#include "NativeStockParsedModel.inl"
 #include "NativeStockFileNames.inl"
 #include "NativeStockClientModel.inl"
 #include "NativeStockSkeleton.inl"
