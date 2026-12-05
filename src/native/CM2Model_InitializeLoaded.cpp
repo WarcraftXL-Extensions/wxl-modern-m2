@@ -1,223 +1,255 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Model::InitializeLoaded: newer particles and cameras at their layout.
-
+// CM2Model_InitializeLoaded: finishes a model once its shared model is parsed and its skin loaded. One block of the
+// client's allocator holds the model's own states (bones, loops, skin sections, colours, textures, texture weights and
+// transforms, attachments, lights, cameras, ribbons and particles, then their emitters); the bone and texture matrices
+// are two 16-aligned arrays of their own. Then the model's flags are set, the model it was copied from is let go, its
+// attached children are matched to its attachments (or detached), its rest sequence is set, and the calls asked while
+// it was loading are replayed in order through the client's entry points. A shared model not ready yet leaves
+// everything untouched (1); a failed allocation returns 0.
+//
+// A newer model's records are read through bind:: (particles at their stride, cameras into the client's layout); a
+// retail character's face layer is told of copies and of the finished load (character::face).
 
 #include "native/CM2Model_InitializeLoaded.hpp"
+#include "native/Natives.hpp"
+
 #include "character/looks/FaceBones.hpp"
+#include "client/Types.hpp"
+#include "format/Records.hpp"
+
+#include <bit>
+#include <cstdint>
 
 namespace wxl_modern_m2::native
 {
-    using namespace wxl_modern_m2::client;
-    using namespace detail;
-
-    // CM2Model::InitializeLoaded, Wow.exe 0x00832EA0 (thiscall).
-    int32_t __fastcall CM2Model_InitializeLoaded(CM2Model* self, void* /* edx */)
+    namespace
     {
-        CM2Shared* shared = self->m_shared;
+        using namespace client;
+        using namespace loaded;
 
-        if (!(shared->m_flags & 1) || !(shared->m_flags & 2)) {
-            return 1;
+        /// The record counts the block is sized by.
+        struct Counts
+        {
+            uint32_t bones, loops, sections, colors, textures, weights, transforms, attachments, lights, cameras, ribbons, particles;
+        };
+
+        Counts CountsOf(const CM2Shared& shared)
+        {
+            const M2Data& d = *shared.m_data;
+            return {d.m_bones.m_count,       d.m_loops.m_count,           shared.m_skinData->m_skinSections.m_count,
+                    d.m_colors.m_count,      d.m_textures.m_count,        d.m_textureWeights.m_count,
+                    d.m_textureTransforms.m_count, d.m_attachments.m_count, d.m_lights.m_count,
+                    d.m_cameras.m_count,     d.m_ribbons.m_count,         d.m_particles.m_count};
         }
 
-        M2Data* data = shared->m_data;
-        M2SkinProfile* skin = shared->m_skinData;
-        uint32_t emitterBytes = 0;
+        /// The block's size in 32 bits: every zone, the ribbons' emitters, then each particle's emitter by its kind.
+        uint32_t BlockSize(M2Data& data, const Counts& n)
+        {
+            uint32_t size = n.sections * 4u + n.textures * 4u + n.loops * 4u + n.bones * uint32_t{sizeof(M2ModelBone)} +
+                            n.particles * (uint32_t{sizeof(M2ModelParticle)} + 4u) + n.lights * uint32_t{sizeof(M2ModelLight)} +
+                            n.weights * uint32_t{sizeof(M2ModelTrack_float)} + n.attachments * uint32_t{sizeof(M2ModelTrack_unsignedchar)} +
+                            n.ribbons * (uint32_t{sizeof(M2ModelRibbon)} + 4u) + n.colors * uint32_t{sizeof(M2ModelColor)} +
+                            n.transforms * uint32_t{sizeof(M2ModelTextureTransform)} + n.cameras * uint32_t{sizeof(M2ModelCamera)};
+            size += n.ribbons * kRibbonEmitterSize;
+            for (uint32_t i = 0; i < n.particles; ++i)
+                size += EmitterSize(format::ParticleAt(&data.m_particles, i).m_emitterType);
+            return size;
+        }
 
-        for (uint32_t i = 0; i < data->m_particles.m_count; i++) {
-            switch (M2Array_M2Particle_operator(&(data->m_particles), i).m_emitterType) {
-                case 1:
-                    emitterBytes += sizeof(CPlaneParticleEmitter);
-                    break;
+        /// The block cut into its zones, each right after the one before; a zone of count 0 takes no room and leaves its
+        /// pointer as it was. Offsets are counted in 32 bits from the block's address.
+        struct Cutter
+        {
+            uintptr_t base;
+            uint32_t used = 0;
 
-                case 2:
-                    emitterBytes += sizeof(CSphereParticleEmitter);
-                    break;
-
-                case 3:
-                    emitterBytes += sizeof(CSplineParticleEmitter);
-                    break;
+            template <class T>
+            void Zone(T*& field, uint32_t count, uint32_t itemSize)
+            {
+                if (!count)
+                    return;
+                field = reinterpret_cast<T*>(base + used);
+                used += count * itemSize;
             }
+            uint8_t* Here() const { return reinterpret_cast<uint8_t*>(base + used); }
+        };
+
+        /// Whether the model never moves: one bone and one sequence, the bone of none of the flags 0x280 and 0x78, and
+        /// no light, camera, ribbon, particle or colour.
+        bool Still(const M2Data& d)
+        {
+            if (d.m_bones.m_count != 1 || d.m_sequences.m_count != 1)
+                return false;
+            const auto* bone = reinterpret_cast<const M2CompBone*>(static_cast<uintptr_t>(d.m_bones.m_offset));
+            return !(bone->m_flags & (0x280u | 0x78u)) && !d.m_lights.m_count && !d.m_cameras.m_count && !d.m_ribbons.m_count &&
+                   !d.m_particles.m_count && !d.m_colors.m_count;
         }
 
-        uint32_t ribbonCount = data->m_ribbons.m_count;
-        uint32_t ribbonOffset = skin->m_skinSections.m_count * sizeof(uint32_t)
-            + data->m_textures.m_count * sizeof(CTexture*)
-            + data->m_loops.m_count * sizeof(int32_t)
-            + data->m_bones.m_count * sizeof(M2ModelBone)
-            + data->m_particles.m_count * (sizeof(M2ModelParticle) + sizeof(CParticleEmitter2*))
-            + data->m_lights.m_count * sizeof(M2ModelLight)
-            + data->m_textureWeights.m_count * sizeof(M2ModelTrack_float)
-            + data->m_attachments.m_count * sizeof(M2ModelTrack_unsignedchar)
-            + ribbonCount * (sizeof(M2ModelRibbon) + sizeof(CRibbonEmitter*))
-            + data->m_colors.m_count * sizeof(M2ModelColor)
-            + data->m_textureTransforms.m_count * sizeof(M2ModelTextureTransform)
-            + data->m_cameras.m_count * sizeof(M2ModelCamera);
-        uint32_t emitterOffset = ribbonOffset + ribbonCount * sizeof(CRibbonEmitter);
-
-        uint8_t* memory = static_cast<uint8_t*>(stock::SMemAlloc(emitterBytes + emitterOffset, ".\\M2Model.cpp", 0, 0));
-
-        if (!memory) {
-            return 0;
-        }
-
-        uint8_t* cursor = memory;
-
-        if (!InitRecords(self, data, skin, cursor)) {
-            return 0;
-        }
-
-        InitExtras(self, data, memory, ribbonOffset, emitterOffset, cursor);
-
-        uint32_t optimize = 0;
-
-        if (self->m_shared->m_maxInstances > 1 && (!self->m_model30 || (self->m_model30->m_fFlags & 0x10))) {
-            optimize = 1;
-        }
-
-        CM2Model* source = self->m_model30;
-        self->m_fFlags = (self->m_fFlags & ~0x10u) | (optimize << 4);
-
-        if (source) {
-            // A copy of a retail character's model (character/looks/FaceBones.hpp): its source's bone pose, while the
-            // source is held.
+        /// The model it was copied from: the face layer told while it is held, then released (destroyed and freed at
+        /// its last reference).
+        void LetGoOfSource(CM2Model* self)
+        {
+            CM2Model* source = self->m_model30;
+            if (!source)
+                return;
             character::face::Copied(self, source);
-
-            if (source->m_refCount-- == 1) {
-                CM2ModelHeap_Delete(stock::g_modelPool, source);
+            if (--source->m_refCount == 0)
+            {
+                stock::ModelDtor(source, nullptr);
+                stock::ObjectFree(stock::ModelPool()->m_heapId, source->m_handle);
             }
-
             self->m_model30 = nullptr;
         }
 
-        CM2Model** link = &self->m_attachList;
-
-        while (*link) {
-            CM2Model* child = *link;
-            uint32_t id = child->m_attachmentId;
-            M2Data* current = self->m_shared->m_data;
-            uint16_t index = id < current->m_attachmentIndicesById.m_count ? M2Array_unsigned_short_operator(&(current->m_attachmentIndicesById), id) : 0xFFFF;
-
-            // A character's skinned model the client copied with it has no attachment of its id: kept at the root.
-            if (index == 0xFFFF && !(child->m_fFlags & 0x40000) && character::face::KeepCopiedChild(id)) {
-                child->m_fFlags |= 0x40000;
-            }
-
-            if (index != 0xFFFF || (child->m_fFlags & 0x40000)) {
+        /// Each attached child given its attachment's index, or detached when the model has no attachment of its id
+        /// (unless it is kept at the root). A detached child leaves the list: the walk goes on from the same link.
+        void MatchChildren(CM2Model* self)
+        {
+            const M2Data& d = *self->m_shared->m_data;
+            const auto* byId = reinterpret_cast<const uint16_t*>(static_cast<uintptr_t>(d.m_attachmentIndicesById.m_offset));
+            CM2Model** link = &self->m_attachList;
+            for (CM2Model* child = *link; child; child = *link)
+            {
+                const uint16_t index = child->m_attachmentId < d.m_attachmentIndicesById.m_count ? byId[child->m_attachmentId] : uint16_t{0xFFFF};
+                if (index == 0xFFFF && !(child->m_fFlags & kKeptAtRoot) && character::face::KeepCopiedChild(child->m_attachmentId))
+                    child->m_fFlags |= kKeptAtRoot;
+                if (index == 0xFFFF && !(child->m_fFlags & kKeptAtRoot))
+                {
+                    stock::DetachFromParent(child, nullptr);
+                    continue;
+                }
                 child->m_attachmentIndex = index;
-                link = &(*link)->m_attachNext;
-            } else {
-                stock::CM2Model_DetachFromParent(child, nullptr);
+                link = &child->m_attachNext;
             }
         }
 
-        CM2Shared* currentShared = self->m_shared;
-        M2Data* currentData = currentShared->m_data;
+        /// The rest sequence on every bone: sequence id 0 when the model has the fallback of id 0, else its first
+        /// sequence's id.
+        void RestSequence(CM2Model* self)
+        {
+            M2SequenceFallback fallback{};
+            stock::SequenceFallbackById(self, nullptr, &fallback, 0);
+            M2Data* data = self->m_shared->m_data;
+            const bool has = stock::HasSequence(self, nullptr, data, fallback.m_id) != 0;
+            const auto* first = reinterpret_cast<const M2Sequence*>(static_cast<uintptr_t>(data->m_sequences.m_offset));
+            const uint32_t sequence = has ? 0u : first->m_id;
+            stock::SetBoneSequence(self, nullptr, 0xFFFFFFFFu, sequence, 0xFFFFFFFFu, 0, 1.0f, 0, 1);
+        }
 
-        if (currentData->m_bones.m_count == 1 && currentData->m_sequences.m_count == 1) {
-            uint32_t boneFlags = M2Array_M2CompBone_operator(&(currentData->m_bones), 0).m_flags;
-
-            if (!(boneFlags & 0x280) && !(boneFlags & 0x78) && !currentData->m_lights.m_count && !currentData->m_cameras.m_count && !currentData->m_ribbons.m_count && !currentData->m_particles.m_count && !currentData->m_colors.m_count) {
-                self->m_fFlags |= 0x1000;
+        /// One deferred call made at the client's entry point of its kind; a kind past 14 calls nothing.
+        void Replay(CM2Model* self, const CM2ModelCall& call)
+        {
+            const uintptr_t* a = call.m_args;
+            const auto u = [a](int i) { return static_cast<uint32_t>(a[i]); };
+            const auto color = [a](int i) { return std::bit_cast<CImVector>(static_cast<uint32_t>(a[i])); };
+            // The float argument of kinds 5 and 8, from the bits of its word. The client loads it on the x87 stack, which
+            // quiets a signalling NaN (its quiet bit set, sign and payload kept).
+            float value = 0.0f;
+            if (call.m_type == 5 || call.m_type == 8)
+            {
+                uint32_t bits = static_cast<uint32_t>(a[call.m_type == 5 ? 4 : 1]);
+                if ((bits & 0x7F800000u) == 0x7F800000u && (bits & 0x007FFFFFu) != 0)
+                    bits |= 0x00400000u;
+                CopyFloat(value, &bits);
+            }
+            switch (call.m_type)
+            {
+            case 0: stock::ReplaceTexture(self, nullptr, u(0), reinterpret_cast<CTexture*>(a[1])); break;
+            case 1: stock::SetGeometryVisible(self, nullptr, u(0), u(1), static_cast<int32_t>(u(2))); break;
+            case 2: stock::SetGeosetVisibilityRange(self, nullptr, u(0), u(1), u(2)); break;
+            case 3: stock::OptimizeVisibleGeometry(self, nullptr); break;
+            case 4: stock::SetBoneFlags(self, nullptr, u(0), u(1), u(2)); break;
+            case 5: stock::SetBoneSequence(self, nullptr, u(0), u(1), u(2), u(3), value, u(5), u(6)); break;
+            case 6: stock::UnsetBoneSequence(self, nullptr, u(0), u(1), u(2)); break;
+            case 7: stock::SetBoneSequenceTime(self, nullptr, u(0), u(1)); break;
+            case 8: stock::SetBoneSequenceSpeed(self, nullptr, u(0), value); break;
+            case 9: stock::SetBoneProceduralTransform(self, nullptr, u(0), reinterpret_cast<const C44Matrix*>(&a[1])); break;
+            case 10: stock::SetLightEnabled(self, nullptr, u(0), u(1)); break;
+            case 11: stock::ReplaceParticleColor(self, nullptr, u(0), color(1), color(2), color(3)); break;
+            case 12: stock::SetEmittersEnabled(self, nullptr, u(0)); break;
+            case 13: stock::SetRibbonsEnabled(self, nullptr, u(0)); break;
+            case 14: stock::LoadSequence(self, nullptr, u(0)); break;
+            default: break;
             }
         }
 
-        self->m_fFlags = (self->m_fFlags & 0xFFFFF7FC) | 0x801;
-
-        M2SequenceFallback fallback;
-        uint16_t standId = stock::CM2Model_SequenceFallbackById(self, nullptr, &fallback, 0)->m_id;
-
-        if (!(self->m_fFlags & 1)) {
-            CM2Model_WaitForLoad(self, nullptr);
-        }
-
-        uint32_t sequenceId = stock::CM2Model_HasSequence(self, nullptr, self->m_shared->m_data, standId) ? 0 : M2Array_M2Sequence_operator(&(data->m_sequences), 0).m_id;
-        stock::CM2Model_SetBoneSequence(self, nullptr, 0xFFFFFFFF, sequenceId, 0xFFFFFFFF, 0, 1.0f, 0, 1);
-
-        if (self->m_sequenceCallback || data->m_sequences.m_count > 1 || (self->m_eventCallback && data->m_events.m_count)) {
-            self->m_fFlags |= 0x400000;
-        }
-
-        uint32_t time = self->m_scene->m_time;
-
-        while (self->m_modelCallList) {
-            CM2ModelCall* call = self->m_modelCallList;
-            self->m_scene->m_time = call->m_time;
-
-            switch (call->m_type) {
-                case 0:
-                    stock::CM2Model_ReplaceTexture(self, nullptr, call->m_args[0], reinterpret_cast<CTexture*>(call->m_args[1]));
-                    break;
-
-                case 1:
-                    stock::CM2Model_SetGeometryVisible(self, nullptr, call->m_args[0], call->m_args[1], call->m_args[2]);
-                    break;
-
-                case 2:
-                    stock::CM2Model_SetGeosetVisibilityRange(self, nullptr, call->m_args[0], call->m_args[1], call->m_args[2]);
-                    break;
-
-                case 3:
-                    stock::CM2Model_OptimizeVisibleGeometry(self, nullptr);
-                    break;
-
-                case 4:
-                    stock::CM2Model_SetBoneFlags(self, nullptr, call->m_args[0], call->m_args[1], call->m_args[2]);
-                    break;
-
-                case 5:
-                    stock::CM2Model_SetBoneSequence(self, nullptr, call->m_args[0], call->m_args[1], call->m_args[2], call->m_args[3], *reinterpret_cast<float*>(&call->m_args[4]), call->m_args[5], call->m_args[6]);
-                    break;
-
-                case 6:
-                    stock::CM2Model_UnsetBoneSequence(self, nullptr, call->m_args[0], call->m_args[1], call->m_args[2]);
-                    break;
-
-                case 7:
-                    stock::CM2Model_SetBoneSequenceTime(self, nullptr, call->m_args[0], call->m_args[1]);
-                    break;
-
-                case 8:
-                    stock::CM2Model_SetBoneSequenceSpeed(self, nullptr, call->m_args[0], *reinterpret_cast<float*>(&call->m_args[1]));
-                    break;
-
-                case 9:
-                    stock::CM2Model_SetBoneProceduralTransform(self, nullptr, call->m_args[0], *reinterpret_cast<C44Matrix*>(&call->m_args[1]));
-                    break;
-
-                case 10:
-                    stock::CM2Model_SetLightEnabled(self, nullptr, call->m_args[0], call->m_args[1]);
-                    break;
-
-                case 11:
-                    stock::CM2Model_ReplaceParticleColor(self, nullptr, call->m_args[0], *reinterpret_cast<CImVector*>(&call->m_args[1]), *reinterpret_cast<CImVector*>(&call->m_args[2]), *reinterpret_cast<CImVector*>(&call->m_args[3]));
-                    break;
-
-                case 12:
-                    stock::CM2Model_SetEmittersEnabled(self, nullptr, call->m_args[0]);
-                    break;
-
-                case 13:
-                    stock::CM2Model_SetRibbonsEnabled(self, nullptr, call->m_args[0]);
-                    break;
-
-                case 14:
-                    stock::CM2Model_LoadSequence(self, nullptr, call->m_args[0]);
-                    break;
+        /// The calls asked while the model was loading, each at the scene time it was asked at, then freed; the scene's
+        /// time put back after the last.
+        void ReplayDeferred(CM2Model* self)
+        {
+            const uint32_t now = self->m_scene->m_time;
+            while (CM2ModelCall* call = self->m_modelCallList)
+            {
+                self->m_scene->m_time = call->m_time;
+                Replay(self, *call);
+                self->m_modelCallList = call->m_next;
+                if (call->m_type == 0 && call->m_args[1])
+                    stock::HandleClose(reinterpret_cast<HOBJECT__*>(call->m_args[1]));
+                stock::SMemFree(call, "delete", -1, 0);
             }
-
-            self->m_modelCallList = call->m_next;
-
-            if (!call->m_type && call->m_args[1]) {
-                stock::HandleClose(reinterpret_cast<HOBJECT__ *>(call->m_args[1]));
-            }
-
-            [&](void* wxl_d) { if (wxl_d) stock::SMemFree(wxl_d, "delete", -1, 0); }(call);
+            self->m_scene->m_time = now;
         }
+    }
 
-        self->m_scene->m_time = time;
-        stock::CM2Model_UpdateLoaded(self, nullptr);
-        self->m_fFlags &= ~0x800u;
-        // A retail character's face asked while the model loaded (character/looks/FaceBones.hpp): its bones exist now.
+    int32_t __fastcall CM2Model_InitializeLoaded(CM2Model* self, void* /*edx*/)
+    {
+        CM2Shared* shared = self->m_shared;
+        if ((shared->m_flags & kSharedReady) != kSharedReady)
+            return 1;
+        M2Data& data = *shared->m_data;
+        const Counts n = CountsOf(*shared);
+
+        void* block = stock::SMemAlloc(BlockSize(data, n), kAllocFile, kBlockLine, 0);
+        if (!block)
+            return 0;
+        Cutter cut{reinterpret_cast<uintptr_t>(block)};
+        // Each group of zones pointed just before it is filled: a failed matrix array leaves the later pointers as they were.
+        cut.Zone(self->m_bones, n.bones, sizeof(M2ModelBone));
+        if (!FillBoneRecords(self))
+            return 0;
+        cut.Zone(self->m_loops, n.loops, 4);
+        cut.Zone(self->m_skinSections, n.sections, 4);
+        cut.Zone(self->m_colors, n.colors, sizeof(M2ModelColor));
+        cut.Zone(self->m_textures, n.textures, 4);
+        cut.Zone(self->m_textureWeights, n.weights, sizeof(M2ModelTrack_float));
+        cut.Zone(self->m_textureTransforms, n.transforms, sizeof(M2ModelTextureTransform));
+        if (!FillTrackRecords(self))
+            return 0;
+        cut.Zone(self->m_attachments, n.attachments, sizeof(M2ModelTrack_unsignedchar));
+        cut.Zone(self->m_lights, n.lights, sizeof(M2ModelLight));
+        cut.Zone(self->m_cameras, n.cameras, sizeof(M2ModelCamera));
+        cut.Zone(self->m_ribbons, n.ribbons, sizeof(M2ModelRibbon));
+        cut.Zone(self->m_ribbonEmitters, n.ribbons, 4);
+        cut.Zone(self->m_particles, n.particles, sizeof(M2ModelParticle));
+        cut.Zone(self->m_particleEmitters, n.particles, 4);
+        uint8_t* ribbonRoom = cut.Here();
+        cut.used += n.ribbons * kRibbonEmitterSize;
+        uint8_t* particleRoom = cut.Here();
+
+        FillOtherRecords(self);
+        FillRibbons(self, ribbonRoom);
+        FillParticles(self, particleRoom);
+
+        CM2Model* source = self->m_model30;
+        if (shared->m_maxInstances >= 2 && (!source || (source->m_fFlags & kInstanced)))
+            self->m_fFlags |= kInstanced;
+        else
+            self->m_fFlags &= ~kInstanced;
+        LetGoOfSource(self);
+        MatchChildren(self);
+
+        if (Still(*self->m_shared->m_data))
+            self->m_fFlags |= kStill;
+        self->m_fFlags = (self->m_fFlags | kInitialized | kInitializing) & ~kLoadPending;
+
+        RestSequence(self);
+        const M2Data& d = *self->m_shared->m_data;
+        if (self->m_sequenceCallback || d.m_sequences.m_count > 1 || (self->m_eventCallback && d.m_events.m_count))
+            self->m_fFlags |= kSequenceEvents;
+
+        ReplayDeferred(self);
+        stock::UpdateLoaded(self, nullptr);
+        self->m_fFlags &= ~kInitializing;
         character::face::ModelLoaded(self);
         return 1;
     }

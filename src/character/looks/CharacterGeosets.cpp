@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Retail character models' geosets (character/looks/CharacterGeosets.hpp).
 
-// baseline: CCharacterComponent::GeosRenderPrep (Wow.exe 0x004ED900), copied whole, the retail branch added;
-// CCharacterComponent::ApplyMonsterGeosets (0x004E7790) wrapped, the retail branches before the client's own.
-
 #include "character/looks/CharacterGeosets.hpp"
 
 #include "character/items/RetailItems.hpp"
@@ -20,7 +17,6 @@
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CCharacterComponent.hpp"
-#include "wxl/offsets/CharSectionsRec.hpp"
 
 #include <mutex>
 #include <set>
@@ -45,7 +41,6 @@ namespace wxl_modern_m2::character
     namespace
     {
         bool g_creatures = true;
-        bool g_npcLooks = true;
         bool g_hairColorTextures = true;
         wxl::Hook<decltype(&CCharacterComponent_GeosRenderPrep)> g_prep;
         wxl::Hook<decltype(&CCharacterComponent_ApplyMonsterGeosets)> g_monster;
@@ -60,39 +55,6 @@ namespace wxl_modern_m2::character
         wxl::Hook<decltype(&CCharacterComponent_ReplaceHairTexture)> g_replaceHairTexture;
 
         bool g_freeSeen = false;
-
-        /// Whether a component draws a retail ChrModel, its look built when it does (logged once a kind when `tell`).
-        bool RetailLookOf(const Component& c, bool eyeGlow, Look& look, bool tell = true)
-        {
-            CM2Model* model = c.Model();
-            if (!g_on || !model || !bind::Newer(model->m_shared))
-                return false;
-            const LegacyBytes bytes{static_cast<uint8_t>(c.Skin()), static_cast<uint8_t>(c.Face()), static_cast<uint8_t>(c.HairStyle()),
-                                    static_cast<uint8_t>(c.HairColor()), static_cast<uint8_t>(c.FacialHair())};
-            // The client's glow (a death knight, or a face of CharSections flag 4) is the death knight's eyes.
-            const uint32_t cls = eyeGlow ? 6 : c.Class();
-            // The list set for the character this component is (wxl.character-look); an NPC's row names its own.
-            const uint32_t extra = g_npcLooks ? ExtraOf(c.p) : 0;
-            looks::Given given;
-            const bool listed = !extra && looks::For(c.p, given);
-            if (!BuildLook(c.Race(), c.Sex(), cls, &bytes, look, extra, MayForce(c.p), listed ? &given : nullptr))
-                return false;
-            if (tell)
-                Tell("character", c.Race(), c.Sex(), cls, &bytes, look);
-            return true;
-        }
-
-        /// The client's eye glow of a component (GeosRenderPrep 0x004ED900): a death knight, or a face of CharSections
-        /// flag 4 (CHARTEXTUREVAR_FACE of the face and skin, CharSectionsRec m_flags +0x1C).
-        bool EyeGlowOf(const Component& c)
-        {
-            if (c.Class() == 6)
-                return true;
-            const uint8_t* faceRec = stock::ComponentGetSectionsRecord(*reinterpret_cast<void**>(off::CCharacterComponent::s_chrVarArray),
-                                                                     static_cast<int32_t>(c.Race()), static_cast<int32_t>(c.Sex()), 1,
-                                                                     static_cast<int32_t>(c.Face()), static_cast<int32_t>(c.Skin()), nullptr);
-            return faceRec && (*reinterpret_cast<const uint32_t*>(faceRec + off::CharSectionsRec::fields::m_flags) & 0x4);
-        }
 
         // CCharacterComponent::ReplaceHairTexture, Wow.exe 0x004EA150 (thiscall). For a retail character the client's
         // CharSections hair texture is never bound: the look's texture slots are bound instead (BindLookTextures: the
@@ -149,153 +111,7 @@ namespace wxl_modern_m2::character
         g_hideCustom = hideCustom;
     }
 
-    // CCharacterComponent::GeosRenderPrep, Wow.exe 0x004ED900 (thiscall).
-    void __fastcall CCharacterComponent_GeosRenderPrep(void* self, void* /* edx */)
-    {
-        const Component c{static_cast<uint8_t*>(self)};
-        // CHARTEXTUREVAR_FACE (1) of the face and skin: flag 0x4 glows (CharSectionsRec m_flags +0x1C), a death knight's.
-        const bool eyeGlow = EyeGlowOf(c);
-
-        CM2Model* model = c.Model();
-        Look look;
-        const bool retail = RetailLookOf(c, eyeGlow, look);
-        bool fallback = false;
-
-        if (retail) {
-            // A retail ChrModel: every geoset hidden, its look shown (no group stands for itself past 2000 any more).
-            Show(model, 0, 0xFFFF, 0);
-            ShowLook(model, look);
-            // A retail helmet hides the groups HelmetGeosetData names for the race (RetailItems); any other, the
-            // client's HelmetGeosetVisData.
-            if (!items::HideUnderRetailHelm(model, c.Item(kHead), c.Race(), c.Sex()))
-                HideUnderHelm(model, c);
-            BindLookTextures(model, look);
-            face::Apply(model, look);
-            skinned::Apply(model, look);
-            looks::GeosetsDecided(c.p, look, skin::Composes(c.p));
-        } else {
-            Show(model, 0, 2000, 0);
-            Show(model, 0, 0, 1);
-
-            for (uint32_t i = 0; i < 19; i++) {
-                if (i == 17 && eyeGlow) {
-                    Show(model, 1703, 1703, 1);
-                } else {
-                    Show(model, c.Geoset(i), c.Geoset(i), 1);
-                }
-            }
-
-            fallback = FallbackPastStock(model, c);
-        }
-
-        // The equipment, as the client sets it (its geoset groups below 2000 are the retail ones too).
-        ItemDisplay rec;
-
-        if (ItemRecord(c.Item(kGloves), rec) && rec.Group(0)) {
-            ShowItemGeoset(model, 401, 499, rec.Group(0) + 401);
-        } else if (ItemRecord(c.Item(kChest), rec) && rec.Group(0)) {
-            Show(model, rec.Group(0) + 801, rec.Group(0) + 801, 1);
-        }
-
-        int32_t layer;
-
-        for (layer = 1; layer < 7; layer++) {
-            if ((1u << layer) & c.ArmLowerLayers()) {
-                break;
-            }
-        }
-
-        if (layer >= 7 && ItemRecord(c.Item(kShirt), rec) && rec.Group(0)) {
-            Show(model, rec.Group(0) + 801, rec.Group(0) + 801, 1);
-        }
-
-        bool robe = false;
-        bool dress = false;
-        bool tabard = false;
-
-        if (ItemRecord(c.Item(kChest), rec) && rec.Group(2)) {
-            Show(model, 501, 599, 0);
-            Show(model, 902, 999, 0);
-            Show(model, 1100, 1199, 0);
-            Show(model, 1300, 1399, 0);
-            Show(model, rec.Group(2) + 1301, rec.Group(2) + 1301, 1);
-            robe = true;
-        } else if (ItemRecord(c.Item(kPants), rec) && rec.Group(2) && !(c.Flags() & 0x20)) {
-            Show(model, 501, 599, 0);
-            Show(model, 902, 999, 0);
-            Show(model, 1100, 1199, 0);
-            Show(model, 1300, 1399, 0);
-            Show(model, rec.Group(2) + 1301, rec.Group(2) + 1301, 1);
-            dress = true;
-        } else {
-            if (ItemRecord(c.Item(kBoots), rec) && rec.Group(0)) {
-                Show(model, 901, 901, 1);
-                ShowItemGeoset(model, 501, 599, rec.Group(0) + 501);
-            } else if (ItemRecord(c.Item(kPants), rec) && rec.Group(1) && !(c.Flags() & 0x20)) {
-                Show(model, rec.Group(1) + 901, rec.Group(1) + 901, 1);
-            } else {
-                Show(model, 901, 901, 1);
-            }
-
-            if (ItemRecord(c.Item(kTabard), rec) && rec.Group(0)) {
-                Show(model, rec.Group(0) + 1201, rec.Group(0) + 1201, 1);
-                tabard = true;
-            }
-        }
-
-        if (c.Flags() & 0x40) {
-            Show(model, 1201, 1201, 1);
-
-            if (!robe && !dress) {
-                Show(model, 1202, 1202, 1);
-            }
-        }
-
-        if (!robe) {
-            if (!tabard && ItemRecord(c.Item(kShirt), rec) && rec.Group(1)) {
-                Show(model, rec.Group(1) + 1001, rec.Group(1) + 1001, 1);
-            }
-
-            if (!(c.Flags() & 0x20) && ItemRecord(c.Item(kPants), rec) && rec.Group(0)) {
-                if (rec.Group(0) > 2) {
-                    Show(model, 1300, 1399, 0);
-                    Show(model, rec.Group(0) + 1101, rec.Group(0) + 1101, 1);
-                } else if (!tabard) {
-                    Show(model, rec.Group(0) + 1101, rec.Group(0) + 1101, 1);
-                }
-            }
-        }
-
-        if (ItemRecord(c.Item(kCape), rec) && rec.Group(0)) {
-            // The cloak's geoset, as the look's choices change it (a retail undead's skin type).
-            const uint32_t cloak = 1500 + ItemGeosetValue(retail ? &look : nullptr, kCloakGroup, rec.Group(0) + 1);
-            ShowItemGeoset(model, 1500, 1599, cloak);
-        }
-
-        // A belt's geoset a model lacks (a retail mechagnome's 1802) leaves the look's (1801): else a gap at the waist.
-        if (ItemRecord(c.Item(kBelt), rec) && rec.Group(0)) {
-            ShowItemGeoset(model, 1800, 1899, rec.Group(0) + 1801);
-        }
-
-        // The retail feet (group 20, ItemDisplayInfo 8.3: 2001 bare, 2002 in boots of no second group;
-        // the client's boots have none): boots of a geoset group cover the toes.
-        if ((retail || fallback) && ItemRecord(c.Item(kBoots), rec) && rec.Group(0)) {
-            ShowItemGeoset(model, 2001, 2099, 2002);
-        }
-
-        // The retail items' geosets of the groups past 20 (the helm, the skull, the shoulders, the torso, the upper
-        // arms, the hand attachments, the feet), on a retail body (RetailItems).
-        if (retail)
-        {
-            uint32_t worn[12];
-            for (uint32_t slot = 0; slot < 12; ++slot)
-                worn[slot] = c.Item(slot);
-            items::ShowRetailGeosets(model, worn, c.Race(), c.Sex());
-        }
-
-        stock::OptimizeVisibleGeometry(model, nullptr);
-        c.Flags() &= ~0x4u;
-    }
+    // CCharacterComponent_GeosRenderPrep: written in CharacterGeosetsPrep.cpp.
 
     // CCharacterComponent::ApplyMonsterGeosets, Wow.exe 0x004E7790 (cdecl): a model its component draws, a retail ChrModel
     // or a retail creature's geosets decided here, else the client's own.

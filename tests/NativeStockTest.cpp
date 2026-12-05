@@ -16,10 +16,12 @@
 #include "format/Walk.hpp"
 #include "native/DeviceBones.hpp"
 #include "native/Natives.hpp"
+#include "native/CM2Model_InitializeLoaded.hpp"
 #include "format/Records.hpp"
 #include "bind/Records.hpp"
 #include "character/items/ItemCollections.hpp"
 #include "character/looks/CharacterGeosets.hpp"
+#include "character/looks/FaceBones.hpp"
 #include "character/looks/SkinnedModels.hpp"
 #include "character/sheet/SheetCompose.hpp"
 #include "character/sheet/SkinSheet.hpp"
@@ -35,6 +37,7 @@
 #include "render/InstanceLights.hpp"
 #include "render/LightAttenuation.hpp"
 #include "render/Programs.hpp"
+#include "render/BlendModes.hpp"
 #include "SplitCheck.hpp"
 #include "wxl/abi/Fdid.h"
 #include "wxl/corpus/Corpus.hpp"
@@ -50,10 +53,14 @@
 #include "wxl/offsets/CRibbonEmitter.hpp"
 #include "wxl/offsets/CShaderEffect.hpp"
 #include "wxl/offsets/CShaderEffectManager.hpp"
+#include "wxl/offsets/CharSectionsRec.hpp"
+#include "wxl/offsets/ItemDisplayInfoRec.hpp"
 #include "wxl/offsets/SFile.hpp"
 #include "wxl/offsets/SIMD.hpp"
 #include "wxl/offsets/TSFixedArray.hpp"
 #include "wxl/offsets/World.hpp"
+#include "wxl/offsets/WowClientDB.hpp"
+#include "wxl/offsets/WowClientDB_RLE.hpp"
 #include "wxl/offsets/free/A.hpp"
 #include "wxl/offsets/free/C.hpp"
 #include "wxl/offsets/free/G.hpp"
@@ -111,6 +118,10 @@ namespace
 #include "NativeStockScene.inl"
 #include "NativeStockEffects.inl"
 #include "NativeStockShadowBatch.inl"
+#include "NativeStockGeometryVisible.inl"
+#include "NativeStockGeosPrep.inl"
+#include "NativeStockInitLoaded.inl"
+#include "NativeStockInitLoadedCases.inl"
 }
 
 int main(int argc, char** argv)
@@ -167,6 +178,9 @@ int main(int argc, char** argv)
     DeviceBonesTests(cache);
     EffectChoices();
     ShadowBatches(cache);
+    GeometryVisibleTests();
+    GeosPrepTests();
+    InitializeLoadedTests();
 
     if (const char* dir = std::getenv("WXL_STOCK_MODELS"); dir && *dir)
     {

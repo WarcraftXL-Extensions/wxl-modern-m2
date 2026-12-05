@@ -6,12 +6,14 @@
 
 #include "character/looks/CharacterGeosets.hpp"
 
+#include "bind/Newer.hpp"
 #include "client/Types.hpp"
 
 #include "wxl/Hook.hpp"
 #include "wxl/offsets/CCharacterComponent.hpp"
 #include "wxl/offsets/CGUnit_C.hpp"
 #include "wxl/offsets/CGxTexFlags.hpp"
+#include "wxl/offsets/CharSectionsRec.hpp"
 #include "wxl/offsets/CM2Model.hpp"
 #include "wxl/offsets/ItemDisplayInfoRec.hpp"
 #include "wxl/offsets/WowClientDB_RLE.hpp"
@@ -98,6 +100,8 @@ namespace wxl_modern_m2::character
         extern bool g_itemGeosets;
         extern bool g_geosetGroups;
         extern bool g_condModels;
+        /// RetailNpcLooks (ConfigureLooks): an NPC's look from its extra row.
+        inline bool g_npcLooks = true;
         /// Whether ForcedChoices holds any choice.
         extern std::atomic<bool> g_anyForced;
         /// The component each live model is drawn by (see ComponentOfModel).
@@ -156,5 +160,38 @@ namespace wxl_modern_m2::character
         /// GeosetType, Original, Override, the geoset's value within its group), else the value itself. Told once a
         /// ChrModel and change.
         uint32_t ItemGeosetValue(const Look* look, uint32_t group, uint32_t value);
+
+        /// Whether a component draws a retail ChrModel, its look built when it does (logged once a kind when `tell`).
+        inline bool RetailLookOf(const Component& c, bool eyeGlow, Look& look, bool tell = true)
+        {
+            client::CM2Model* model = c.Model();
+            if (!g_on || !model || !bind::Newer(model->m_shared))
+                return false;
+            const LegacyBytes bytes{static_cast<uint8_t>(c.Skin()), static_cast<uint8_t>(c.Face()), static_cast<uint8_t>(c.HairStyle()),
+                                    static_cast<uint8_t>(c.HairColor()), static_cast<uint8_t>(c.FacialHair())};
+            // The client's glow (a death knight, or a face of CharSections flag 4) is the death knight's eyes.
+            const uint32_t cls = eyeGlow ? 6 : c.Class();
+            // The list set for the character this component is (wxl.character-look); an NPC's row names its own.
+            const uint32_t extra = g_npcLooks ? ExtraOf(c.p) : 0;
+            looks::Given given;
+            const bool listed = !extra && looks::For(c.p, given);
+            if (!BuildLook(c.Race(), c.Sex(), cls, &bytes, look, extra, MayForce(c.p), listed ? &given : nullptr))
+                return false;
+            if (tell)
+                Tell("character", c.Race(), c.Sex(), cls, &bytes, look);
+            return true;
+        }
+
+        /// The client's eye glow of a component (GeosRenderPrep 0x004ED900): a death knight, or a face of CharSections
+        /// flag 4 (CHARTEXTUREVAR_FACE of the face and skin, CharSectionsRec m_flags +0x1C).
+        inline bool EyeGlowOf(const Component& c)
+        {
+            if (c.Class() == 6)
+                return true;
+            const uint8_t* faceRec = stock::ComponentGetSectionsRecord(*reinterpret_cast<void**>(off::CCharacterComponent::s_chrVarArray),
+                                                                     static_cast<int32_t>(c.Race()), static_cast<int32_t>(c.Sex()), 1,
+                                                                     static_cast<int32_t>(c.Face()), static_cast<int32_t>(c.Skin()), nullptr);
+            return faceRec && (*reinterpret_cast<const uint32_t*>(faceRec + off::CharSectionsRec::fields::m_flags) & 0x4);
+        }
     }
 }

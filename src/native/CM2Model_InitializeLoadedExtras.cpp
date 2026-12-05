@@ -1,366 +1,407 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CM2Model::InitializeLoaded, extras phase: the ribbon and particle emitters of a model.
+// The ribbons and particles of a model's block, as CM2Model_InitializeLoaded fills them after its other zones.
+//
+// Ribbons: each state zeroed field by field (its padding left), the emitter pointers zeroed, then each emitter built in
+// the block and initialized from the client's three shared arrays (textures, materials, texture types: made once,
+// their end registered with the C runtime) resized to the ribbon's passes; a material blend past the client's seven
+// takes blend::StateOf. A newer ribbon's passes, rate and life come from bind::.
+//
+// Particles: each state built, the emitter pointers zeroed, then each emitter built in the block by its kind and set
+// from its record: first keys, flags, material, texture, tracks, replacement colours of the source model, twinkle,
+// tumble, spin, wind, follow, spline and models. A newer particle reads its gravity, source height, blend, texture and
+// models (by FileDataID) through bind::. A record of a kind past 1..3 has no emitter: the write through it faults, as
+// in the client.
 
 #include "native/CM2Model_InitializeLoaded.hpp"
+
+#include "bind/FileNames.hpp"
+#include "bind/Newer.hpp"
 #include "bind/Records.hpp"
+#include "client/Types.hpp"
+#include "format/Records.hpp"
 #include "render/BlendModes.hpp"
 
-#include <new>
+#include <bit>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
 
-namespace wxl_modern_m2::native
+#include <windows.h>
+
+namespace wxl_modern_m2::native::loaded
 {
-    using namespace wxl_modern_m2::client;
-
-    void detail::InitExtras(CM2Model* self, M2Data* data, uint8_t* memory, uint32_t ribbonOffset, uint32_t emitterOffset, uint8_t*& cursor)
+    namespace
     {
-        if (data->m_ribbons.m_count) {
-            self->m_ribbons = reinterpret_cast<M2ModelRibbon*>(cursor);
-            cursor += data->m_ribbons.m_count * sizeof(M2ModelRibbon);
+        using namespace client;
 
-            for (uint32_t i = 0; i < data->m_ribbons.m_count; i++) {
-                new (&self->m_ribbons[i]) M2ModelRibbon();
-            }
-
-            self->m_ribbonEmitters = reinterpret_cast<CRibbonEmitter**>(cursor);
-            cursor += data->m_ribbons.m_count * sizeof(CRibbonEmitter*);
-            memset(self->m_ribbonEmitters, 0, data->m_ribbons.m_count * sizeof(CRibbonEmitter*));
-
-            uint8_t* emitterMemory = memory + ribbonOffset;
-
-            for (uint32_t i = 0; i < data->m_ribbons.m_count; i++) {
-                M2Ribbon* ribbonData = &M2Array_M2Ribbon_operator(&(data->m_ribbons), i);
-                CRibbonEmitter* emitter = (stock::CRibbonEmitter_ctor(static_cast<CRibbonEmitter*>(static_cast<void*>(emitterMemory)), nullptr), static_cast<CRibbonEmitter*>(static_cast<void*>(emitterMemory)));
-                emitterMemory += sizeof(CRibbonEmitter);
-                self->m_ribbonEmitters[i] = emitter;
-
-                if (!(stock::CM2Model_s_ribbonStaticsBuilt & 0x1)) { stock::CM2Model_s_ribbonStaticsBuilt |= 0x1; TSGrowableArray_CTexture_TSGrowableArray(&stock::CM2Model_s_ribbonTextures); reinterpret_cast<int32_t(__cdecl*)(void*)>(::wxl::offsets::crt::atexit)(reinterpret_cast<void*>(::wxl::offsets::CM2Model::s_ribbonTextures_atexit)); }
-                if (!(stock::CM2Model_s_ribbonStaticsBuilt & 0x2)) { stock::CM2Model_s_ribbonStaticsBuilt |= 0x2; TSGrowableArray_CRibbonMat_TSGrowableArray(&stock::CM2Model_s_ribbonMaterials); reinterpret_cast<int32_t(__cdecl*)(void*)>(::wxl::offsets::crt::atexit)(reinterpret_cast<void*>(::wxl::offsets::CM2Model::s_ribbonMaterials_atexit)); }
-                if (!(stock::CM2Model_s_ribbonStaticsBuilt & 0x4)) { stock::CM2Model_s_ribbonStaticsBuilt |= 0x4; TSGrowableArray_unsigned_int_TSGrowableArray(&stock::CM2Model_s_ribbonTextureTypes); reinterpret_cast<int32_t(__cdecl*)(void*)>(::wxl::offsets::crt::atexit)(reinterpret_cast<void*>(::wxl::offsets::CM2Model::s_ribbonTextureTypes_atexit)); }
-
-                // The client draws one pass a texture, each with the material of the same rank. A newer ribbon may name
-                // more textures than materials (light trails: three textures, one material): the client then reads its
-                // materials past the record's array (zeros there: material 0, opaque and lit), and draws those passes as
-                // opaque bands. Retail combines the textures in one pass (render/MultiTexture.cpp). RibbonTextures 1 and 2:
-                // only the passes that have a material (2 binds the others in the combine at the draw); 0: the client's.
-                const uint32_t ribbonLayers = bind::RibbonLayers(self->m_shared, *ribbonData);
-                TSGrowableArray_CTexture_SetCount(&(stock::CM2Model_s_ribbonTextures), ribbonLayers);
-                stock::TSGrowableArray_CRibbonMat_SetCount(&(stock::CM2Model_s_ribbonMaterials), nullptr, ribbonLayers);
-                TSGrowableArray_unsigned_int_SetCount(&(stock::CM2Model_s_ribbonTextureTypes), ribbonLayers);
-
-                for (uint32_t j = 0; j < ribbonLayers; j++) {
-                    uint16_t textureIndex = M2Array_unsigned_short_operator(&(ribbonData->m_textureIndices), j);
-                    stock::CM2Model_s_ribbonTextures.m_data[j] = self->m_shared->m_textures[textureIndex];
-                    stock::CM2Model_s_ribbonTextureTypes.m_data[j] = M2Array_M2Texture_operator(&(self->m_shared->m_data->m_textures), textureIndex).m_type;
-
-                    M2Material* material = &M2Array_M2Material_operator(&(self->m_shared->m_data->m_materials), M2Array_unsigned_short_operator(&(ribbonData->m_materialIndices), j));
-                    CRibbonMat* ribbonMaterial = &stock::CM2Model_s_ribbonMaterials.m_data[j];
-                    ribbonMaterial->m_lit = !(material->m_flags & 1);
-                    ribbonMaterial->m_fogged = !(material->m_flags & 2);
-                    ribbonMaterial->m_depthTest = !(material->m_flags & 8);
-                    ribbonMaterial->m_depthWrite = !(material->m_flags & 0x10);
-                    ribbonMaterial->m_cull = !(material->m_flags & 4);
-                    // The client's table has seven entries: a newer model's mode 7 and past read what follows it.
-                    ribbonMaterial->m_blendMode = material->m_blendMode < 7 ? stock::s_ribbonBlendModes[material->m_blendMode]
-                                                                            : blend::StateOf(material->m_blendMode, blend::g_premultipliedState);
-                }
-
-                CAaRect texCoords;
-                texCoords.minX = 0.0f;
-                texCoords.minY = 0.0f;
-                texCoords.maxX = 1.0f;
-                texCoords.maxY = 1.0f;
-
-                CImVector color = [&] { CImVector wxl_t; CImVector_ctor(&wxl_t); return wxl_t; }();
-                color.b = 0xFF;
-                color.g = 0xFF;
-                color.r = 0xFF;
-                color.a = 0xFF;
-
-                stock::CRibbonEmitter_Initialize(self->m_ribbonEmitters[i], nullptr, bind::RibbonEdgesPerSecond(self->m_shared, *ribbonData), ribbonData->m_edgeLifetime, color, stock::CM2Model_s_ribbonTextures, stock::CM2Model_s_ribbonMaterials, stock::CM2Model_s_ribbonTextureTypes, texCoords, ribbonData->m_textureRows, ribbonData->m_textureCols);
-                bind::RibbonLifetime(self->m_shared, *ribbonData, *self->m_ribbonEmitters[i]);
-                stock::CRibbonEmitter_SetGravity(self->m_ribbonEmitters[i], nullptr, ribbonData->m_gravity);
-                stock::CRibbonEmitter_SetDataEnabled(self->m_ribbonEmitters[i], nullptr, 0);
-                self->m_ribbons[i].m_visibilityTrack.m_currentValue = 1;
-                self->m_ribbons[i].m_alphaTrack.m_currentValue = 1.0f;
-            }
+        template <class T>
+        T* ArrayOf(uint32_t offset)
+        {
+            return reinterpret_cast<T*>(static_cast<uintptr_t>(offset));
         }
 
-        if (data->m_particles.m_count) {
-            self->m_particles = reinterpret_cast<M2ModelParticle*>(cursor);
-            cursor += data->m_particles.m_count * sizeof(M2ModelParticle);
+        // ---- ribbons ----
 
-            for (uint32_t i = 0; i < data->m_particles.m_count; i++) {
-                [&]() -> M2ModelParticle* { M2ModelParticle* wxl_p = static_cast<M2ModelParticle*>(&self->m_particles[i]); if (wxl_p) stock::M2ModelParticle_ctor(wxl_p, nullptr); return wxl_p; }();
+        /// The step past which a resized array's room grows by 64 items.
+        constexpr uint32_t kChunkMax = 64;
+        /// CM2Model::s_ribbonStaticsBuilt: the shared textures, materials and texture types made.
+        constexpr uint8_t kTexturesBuilt = 1, kMaterialsBuilt = 2, kTypesBuilt = 4;
+
+        /// One of the shared arrays made at its first use: its bit set, its four words zeroed, its end registered.
+        template <class Array>
+        Array& Shared(uintptr_t array, uint8_t bit, uintptr_t atExit)
+        {
+            auto& built = *reinterpret_cast<uint8_t*>(off::CM2Model::s_ribbonStaticsBuilt);
+            auto& a = *reinterpret_cast<Array*>(array);
+            if (!(built & bit))
+            {
+                built = static_cast<uint8_t>(built | bit);
+                std::memset(&a, 0, sizeof a);
+                stock::AtExit(reinterpret_cast<void(__cdecl*)()>(atExit));
+            }
+            return a;
+        }
+
+        /// The array's count made `n`: past both its count and its room, its room grown first by the client's ReallocData
+        /// to `n` rounded up to its step (m_chunk; else 64 from 64 items on, kept in m_chunk; else the largest power of
+        /// two not above `n`). No item is built or destroyed.
+        template <class Array, class Realloc>
+        void Resize(Array& a, uint32_t n, Realloc realloc)
+        {
+            if (n > a.m_count && n > a.m_alloc)
+            {
+                uint32_t chunk = a.m_chunk;
+                if (!chunk)
+                {
+                    if (n >= kChunkMax)
+                        chunk = a.m_chunk = kChunkMax;
+                    else
+                        chunk = std::bit_floor(n); // n > m_alloc: at least 1
+                }
+                const uint32_t rest = n % chunk;
+                realloc(&a, nullptr, rest ? n + (chunk - rest) : n);
+            }
+            a.m_count = n;
+        }
+
+        /// A ribbon material's switches from its record's flags (lit, fogged, depth test, depth write, cull: each the
+        /// absence of its flag); the word's other bits kept.
+        void SetSwitches(CRibbonMat& mat, uint16_t flags)
+        {
+            uint32_t word;
+            std::memcpy(&word, &mat, sizeof word);
+            word &= ~0x1Fu;
+            word |= (flags & 0x1 ? 0u : 0x1u) | (flags & 0x2 ? 0u : 0x2u) | (flags & 0x8 ? 0u : 0x4u) | (flags & 0x10 ? 0u : 0x8u) |
+                    (flags & 0x4 ? 0u : 0x10u);
+            std::memcpy(&mat, &word, sizeof word);
+        }
+
+        void ZeroRibbon(M2ModelRibbon& r)
+        {
+            r.m_colorTrack.m_currentKey = r.m_colorTrack.m_secondaryKey = 0;
+            r.m_colorTrack.m_currentValue = C3Vector{};
+            for (M2ModelTrack_float* t : {&r.m_alphaTrack, &r.m_heightAboveTrack, &r.m_heightBelowTrack})
+            {
+                t->m_currentKey = t->m_secondaryKey = 0;
+                t->m_currentValue = 0.0f;
+            }
+            r.m_textureSlotTrack.m_currentKey = r.m_textureSlotTrack.m_secondaryKey = 0;
+            r.m_textureSlotTrack.m_currentValue = 0;
+            r.m_visibilityTrack.m_currentKey = r.m_visibilityTrack.m_secondaryKey = 0;
+            r.m_visibilityTrack.m_currentValue = 0;
+        }
+
+        void BuildRibbon(CM2Model* self, uint32_t i, CRibbonEmitter* emitter)
+        {
+            CM2Shared* shared = self->m_shared;
+            const M2Data& d = *shared->m_data;
+            const M2Ribbon& r = ArrayOf<const M2Ribbon>(d.m_ribbons.m_offset)[i];
+            stock::RibbonCtor(emitter, nullptr);
+            self->m_ribbonEmitters[i] = emitter;
+
+            auto& textures = Shared<TSGrowableArray_CTexture_ptr>(off::CM2Model::s_ribbonTextures, kTexturesBuilt,
+                                                                  off::CM2Model::s_ribbonTextures_atexit);
+            auto& materials = Shared<TSGrowableArray_CRibbonMat>(off::CM2Model::s_ribbonMaterials, kMaterialsBuilt,
+                                                                 off::CM2Model::s_ribbonMaterials_atexit);
+            auto& types = Shared<TSGrowableArray_unsignedint>(off::CM2Model::s_ribbonTextureTypes, kTypesBuilt,
+                                                              off::CM2Model::s_ribbonTextureTypes_atexit);
+
+            const uint32_t passes = bind::RibbonLayers(shared, r);
+            Resize(textures, passes, stock::TexturesRealloc);
+            stock::RibbonMatSetCount(&materials, nullptr, passes);
+            Resize(types, passes, stock::TypesRealloc);
+
+            const auto* textureIndices = ArrayOf<const uint16_t>(r.m_textureIndices.m_offset);
+            const auto* materialIndices = ArrayOf<const uint16_t>(r.m_materialIndices.m_offset);
+            const auto* textureRecords = ArrayOf<const M2Texture>(d.m_textures.m_offset);
+            const auto* materialRecords = ArrayOf<const M2Material>(d.m_materials.m_offset);
+            const auto* blendStates = reinterpret_cast<const uint32_t*>(off::s_ribbonBlendModes);
+            for (uint32_t j = 0; j < passes; ++j)
+            {
+                const uint16_t t = textureIndices[j];
+                textures.m_data[j] = shared->m_textures[t];
+                types.m_data[j] = textureRecords[t].m_type;
+                const M2Material& m = materialRecords[materialIndices[j]];
+                SetSwitches(materials.m_data[j], m.m_flags);
+                materials.m_data[j].m_blendMode = m.m_blendMode < blend::kStockColumns ? blendStates[m.m_blendMode]
+                                                                                       : blend::StateOf(m.m_blendMode, blend::g_premultipliedState);
             }
 
-            self->m_particleEmitters = reinterpret_cast<CParticleEmitter2**>(cursor);
-            memset(self->m_particleEmitters, 0, data->m_particles.m_count * sizeof(CParticleEmitter2*));
+            const CImVector white = std::bit_cast<CImVector>(0xFFFFFFFFu);
+            const CAaRect whole{0.0f, 0.0f, 1.0f, 1.0f};
+            float rate = bind::RibbonEdgesPerSecond(shared, r), life;
+            CopyFloat(life, &r.m_edgeLifetime);
+            stock::RibbonInitialize(emitter, nullptr, rate, life, &white, &textures, &materials, &types, &whole, r.m_textureRows,
+                                    r.m_textureCols);
+            bind::RibbonLifetime(shared, r, *emitter);
+            float gravity;
+            CopyFloat(gravity, &r.m_gravity);
+            stock::RibbonSetGravity(emitter, nullptr, gravity);
+            stock::RibbonSetDataEnabled(emitter, nullptr, 0);
+            self->m_ribbons[i].m_alphaTrack.m_currentValue = 1.0f;
+            self->m_ribbons[i].m_visibilityTrack.m_currentValue = 1;
+        }
 
-            uint8_t* emitterMemory = memory + emitterOffset;
+        // ---- particles ----
 
-            for (uint32_t i = 0; i < data->m_particles.m_count; i++) {
-                M2Particle* particleData = &M2Array_M2Particle_operator(&(data->m_particles), i);
-                M2ModelParticle* particle = &self->m_particles[i];
+        /// The first key of a track's first key array (read whatever the number of arrays), when that array has one.
+        bool FirstKey(const M2Track_float& track, float& out)
+        {
+            const M2Array_float& keys = ArrayOf<const M2Array_float>(track.m_sequenceKeys.m_offset)[0];
+            if (!keys.m_count)
+                return false;
+            CopyFloat(out, ArrayOf<const float>(keys.m_offset));
+            return true;
+        }
 
-                if (particleData->m_emitterType == 1) {
-                    self->m_particleEmitters[i] = (stock::CPlaneParticleEmitter_ctor(static_cast<CPlaneParticleEmitter*>(static_cast<void*>(emitterMemory)), nullptr), static_cast<CPlaneParticleEmitter*>(static_cast<void*>(emitterMemory)));
-                    emitterMemory += sizeof(CPlaneParticleEmitter);
-                } else if (particleData->m_emitterType == 2) {
-                    self->m_particleEmitters[i] = (stock::CSphereParticleEmitter_ctor(static_cast<CSphereParticleEmitter*>(static_cast<void*>(emitterMemory)), nullptr), static_cast<CSphereParticleEmitter*>(static_cast<void*>(emitterMemory)));
-                    emitterMemory += sizeof(CSphereParticleEmitter);
-                } else if (particleData->m_emitterType == 3) {
-                    self->m_particleEmitters[i] = (stock::CSplineParticleEmitter_ctor(static_cast<CSplineParticleEmitter*>(static_cast<void*>(emitterMemory)), nullptr), static_cast<CSplineParticleEmitter*>(static_cast<void*>(emitterMemory)));
-                    emitterMemory += sizeof(CSplineParticleEmitter);
-                }
+        /// A float field copied from a record as the client copies it, through the x87 stack: bit for bit, but a signalling
+        /// NaN turns quiet (its quiet bit set, sign and payload kept).
+        void Copy(float& to, const float& from)
+        {
+            uint32_t bits;
+            std::memcpy(&bits, &from, sizeof bits);
+            if ((bits & 0x7F800000u) == 0x7F800000u && (bits & 0x007FFFFFu) != 0)
+                bits |= 0x00400000u;
+            std::memcpy(&to, &bits, sizeof to);
+        }
 
-                CParticleEmitter2* emitter = self->m_particleEmitters[i];
-                emitter->m_flags &= ~1u;
+        /// The fault of the client's write through a missing emitter (its flags, at 0x134 from null).
+        [[noreturn]] void NoEmitter()
+        {
+            const ULONG_PTR info[2] = {1, 0x134}; // a write, at CParticleEmitter2::m_flags from null
+            RaiseException(EXCEPTION_ACCESS_VIOLATION, EXCEPTION_NONCONTINUABLE, 2, info);
+            std::abort();
+        }
 
-                if (M2Array_M2Array_operator(&(particleData->m_emissionRateTrack.m_sequenceKeys), 0).m_count) {
-                    [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[10])(wxl_o, nullptr, M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_emissionRateTrack.m_sequenceKeys), 0)), 0)); }(emitter);
-                }
+        /// The emitter's setter in slot `slot` of its virtual table (thiscall, one float).
+        void Virtual(CParticleEmitter2* e, uint32_t slot, float value)
+        {
+            reinterpret_cast<void(__fastcall*)(CParticleEmitter2*, void*, float)>(e->vftable[slot])(e, nullptr, value);
+        }
+        constexpr uint32_t kSetWidth = 6, kSetLength = 7, kSetLatitude = 8, kSetLongitude = 9, kSetEmissionRate = 10;
 
-                emitter->m_params.m_emissionRateVariation = particleData->m_emissionRateVariation;
-
-                if (M2Array_M2Array_operator(&(particleData->m_speedTrack.m_sequenceKeys), 0).m_count) {
-                    emitter->m_params.m_speed = M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_speedTrack.m_sequenceKeys), 0)), 0);
-                }
-
-                if (M2Array_M2Array_operator(&(particleData->m_variationTrack.m_sequenceKeys), 0).m_count) {
-                    emitter->m_params.m_variation = M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_variationTrack.m_sequenceKeys), 0)), 0);
-                }
-
-                if (M2Array_M2Array_operator(&(particleData->m_latitudeTrack.m_sequenceKeys), 0).m_count) {
-                    [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[8])(wxl_o, nullptr, M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_latitudeTrack.m_sequenceKeys), 0)), 0)); }(emitter);
-                }
-
-                if (M2Array_M2Array_operator(&(particleData->m_longitudeTrack.m_sequenceKeys), 0).m_count) {
-                    [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[9])(wxl_o, nullptr, M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_longitudeTrack.m_sequenceKeys), 0)), 0)); }(emitter);
-                }
-
-                M2Track_float& gravityTrack = bind::GravityTrack(self->m_shared, i, *particleData);
-
-                if (M2Array_M2Array_operator(&(gravityTrack.m_sequenceKeys), 0).m_count) {
-                    emitter->m_params.m_gravity = M2Array_float_operator(&(M2Array_M2Array_operator(&(gravityTrack.m_sequenceKeys), 0)), 0);
-                }
-
-                if (M2Array_M2Array_operator(&(particleData->m_lifeTrack.m_sequenceKeys), 0).m_count) {
-                    emitter->m_params.m_life = M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_lifeTrack.m_sequenceKeys), 0)), 0);
-                }
-
-                emitter->m_params.m_lifeVariation = particleData->m_lifeVariation;
-
-                if (M2Array_M2Array_operator(&(particleData->m_widthTrack.m_sequenceKeys), 0).m_count) {
-                    [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[6])(wxl_o, nullptr, M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_widthTrack.m_sequenceKeys), 0)), 0)); }(emitter);
-                }
-
-                if (M2Array_M2Array_operator(&(particleData->m_lengthTrack.m_sequenceKeys), 0).m_count) {
-                    [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, float)>((*reinterpret_cast<void* const* const*>(wxl_o))[7])(wxl_o, nullptr, M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_lengthTrack.m_sequenceKeys), 0)), 0)); }(emitter);
-                }
-
-                if (const bind::ParticleExtra* extra = bind::ExtraOf(self->m_shared, i); extra && extra->hasZSource) {
-                    stock::CParticleEmitter2_SetZsource(emitter, nullptr, extra->zSource);
-                } else if (M2Array_M2Array_operator(&(particleData->m_zsourceTrack.m_sequenceKeys), 0).m_count) {
-                    stock::CParticleEmitter2_SetZsource(emitter, nullptr, M2Array_float_operator(&(M2Array_M2Array_operator(&(particleData->m_zsourceTrack.m_sequenceKeys), 0)), 0));
-                }
-
-                uint32_t flags = particleData->m_flags;
-
-                if (flags & 0x10) {
-                    emitter->m_flags |= 0x200;
-                } else {
-                    emitter->m_flags &= ~0x200u;
-                }
-
-                if (flags & 0x40) {
-                    emitter->m_flags |= 0x800;
-                }
-
-                if (flags & 0x20) {
-                    emitter->m_flags |= 0x400;
-                }
-
-                if (flags & 0x800) {
-                    emitter->m_flags |= 0x2000;
-                }
-
-                if (flags & 0x1000) {
-                    emitter->m_flags |= 0x4000;
-                }
-
-                if (particleData->m_emitterType == 2) {
-                    if (flags & 0x80) {
-                        emitter->m_flags |= 0x1000;
-                    }
-
-                    if (flags & 0x100) {
-                        emitter->m_flags |= 0x8000;
-                    }
-                }
-
-                if (flags & 0x200) {
-                    emitter->m_flags |= 0x10000;
-                }
-
-                if (flags & 0x2000) {
-                    emitter->m_flags |= 0x40000;
-                }
-
-                if (flags & 0x4000) {
-                    emitter->m_flags |= 0x80000;
-                }
-
-                if (flags & 0x8000) {
-                    emitter->m_flags &= ~1u;
-                }
-
-                if (flags & 0x80000) {
-                    emitter->m_flags |= 0x800000;
-                }
-
-                stock::CParticleEmitter2_SetParticleStyle(emitter, nullptr, flags & 0x20000, flags & 0x40000, particleData->m_tailLength, flags & 0x400);
-
-                CParticleMat material;
-                material.m_flags = 7;
-                material.m_blendMode = 0;
-
-                switch (bind::ParticleBlend(self->m_shared, particleData->m_blendMode)) {
-                    case 0:
-                        material.m_blendMode = 0;
-                        material.m_flags |= 4;
-                        break;
-
-                    case 1:
-                        material.m_blendMode = 1;
-                        material.m_flags |= 4;
-                        break;
-
-                    case 2:
-                        material.m_blendMode = 2;
-                        material.m_flags &= ~4u;
-                        break;
-
-                    case 3:
-                        material.m_blendMode = 10;
-                        material.m_flags &= ~4u;
-                        break;
-
-                    case 4:
-                        material.m_blendMode = 3;
-                        material.m_flags &= ~4u;
-                        break;
-
-                    case 5:
-                        material.m_blendMode = 4;
-                        material.m_flags &= ~4u;
-                        break;
-
-                    case 6:
-                        material.m_blendMode = 5;
-                        material.m_flags &= ~4u;
-                        break;
-
-                    // Ours: a newer model's blend 7 (retail's BlendAdd), the premultiplied state, writing no depth as
-                    // every blended particle (bind::ParticleBlend gives 7 only once render/BlendAdd.cpp's reads are in).
-                    case 7:
-                        material.m_blendMode = blend::kParticleStateBlendAdd;
-                        material.m_flags &= ~4u;
-                        break;
-                }
-
-                material.m_flags = (material.m_flags & ~1u) | ((flags & 1) ? 0 : 1);
-                material.m_flags = (material.m_flags & ~2u) | ((flags & 8) ? 0 : 2);
-
-                if (flags & 2) {
-                    emitter->m_flags |= 0x20;
-                }
-
-                if (flags & 4) {
-                    emitter->m_flags |= 0x200000;
-                }
-
-                stock::CParticleEmitter2_SetTextureDimensions(emitter, nullptr, particleData->m_rows, particleData->m_cols);
-
-                if (flags & 0x10000) {
-                    stock::CParticleEmitter2_SetChooseRandomTexture(emitter, nullptr, 1);
-                }
-
-                stock::CParticleEmitter2_SetMaterial(emitter, nullptr, material, self->m_shared->m_textures[bind::ParticleTexture(self->m_shared, *particleData)]);
-
-                if (bind::RefractionParticle(*particleData)) {
-                    if (bind::ModelSide* side = bind::Newer(self->m_shared)) {
-                        bind::NoteOnce(*side, bind::kNoteRefraction, self->m_shared->m_fileName,
-                                 bind::g_switches.refractionParticles
-                                     ? "refraction particles (flag 0x100000: retail bends the scene behind them with their distortion map) drawn as plain particles, their map's colours seen (RefractionParticles on)"
-                                     : "refraction particles (flag 0x100000: retail bends the scene behind them with their distortion map, never drawn as colours) not emitted while RefractionParticles is off");
-                    }
-                }
-                emitter->m_params.m_colorTrack = &particleData->m_colorTrack;
-                emitter->m_params.m_scaleTrack = &particleData->m_scaleTrack;
-                emitter->m_params.m_alphaTrack = &particleData->m_alphaTrack;
-                emitter->m_params.m_scaleVariationX = particleData->m_scaleVariation.x;
-                emitter->m_params.m_scaleVariationY = particleData->m_scaleVariation.y;
-                emitter->m_params.m_headCellTrack = &particleData->m_headCellTrack;
-                emitter->m_params.m_tailCellTrack = &particleData->m_tailCellTrack;
-
-                CM2Model* source = self->m_model30;
-
-                if (source && (source->m_particleEmitters[i]->m_flags & 0x10)) {
-                    CImVector color0 = [&] { CImVector wxl_t; CImVector_ctor(&wxl_t); return wxl_t; }();
-                    CImVector color1 = [&] { CImVector wxl_t; CImVector_ctor(&wxl_t); return wxl_t; }();
-                    CImVector color2 = [&] { CImVector wxl_t; CImVector_ctor(&wxl_t); return wxl_t; }();
-                    stock::CParticleEmitter2_GetReplacementColors(source->m_particleEmitters[i], nullptr, color0, color1, color2);
-                    stock::CParticleEmitter2_SetParticleColors(emitter, nullptr, color0, color1, color2);
-                }
-
-                emitter->m_twinkleFPS = particleData->m_twinkleFPS;
-                emitter->m_twinkleOnOff = particleData->m_twinkleOnOff;
-                stock::CParticleEmitter2_SetTwinkleScale(emitter, nullptr, particleData->m_twinkleScale);
-                emitter->m_ivelScale = particleData->m_ivelScale;
-                emitter->m_tumbleBaseX = particleData->m_tumble.b.x;
-                emitter->m_tumbleSpanX = particleData->m_tumble.t.x - particleData->m_tumble.b.x;
-                emitter->m_tumbleBaseY = particleData->m_tumble.b.y;
-                emitter->m_tumbleSpanY = particleData->m_tumble.t.y - particleData->m_tumble.b.y;
-                emitter->m_tumbleBaseZ = particleData->m_tumble.b.z;
-                emitter->m_tumbleSpanZ = particleData->m_tumble.t.z - particleData->m_tumble.b.z;
-                emitter->m_drag = particleData->m_drag;
-                emitter->m_params.m_initialSpin = particleData->m_initialSpin;
-                emitter->m_params.m_initialSpinVariation = particleData->m_initialSpinVariation;
-                emitter->m_params.m_spin = particleData->m_spinVariation;
-                emitter->m_params.m_spinVariation = particleData->m_spin;
-                emitter->m_windVectorX = particleData->m_windVector.x;
-                emitter->m_windVectorY = particleData->m_windVector.y;
-                emitter->m_windTime = particleData->m_windTime;
-                emitter->m_windVectorZ = particleData->m_windVector.z;
-                stock::CParticleEmitter2_SetFollowParams(emitter, nullptr, particleData->m_followSpeed1, particleData->m_followScale1, particleData->m_followSpeed2, particleData->m_followScale2);
-                emitter->m_priorityPlane = particleData->m_priorityPlane;
-
-                if (particleData->m_emitterType == 3) {
-                    stock::CSplineParticleEmitter_SetSpline(static_cast<CSplineParticleEmitter*>(emitter), nullptr, M2Array_C3Vector_Data(&(particleData->m_spline)), particleData->m_spline.m_count);
-                }
-
-                if (particleData->m_geometryMdl.m_offset && *M2Array_char_Data(&(particleData->m_geometryMdl))) {
-                    stock::CParticleEmitter2_SetModel(emitter, nullptr, self->m_scene, M2Array_char_Data(&(particleData->m_geometryMdl)));
-                }
-
-                if (particleData->m_recursionMdl.m_offset && *M2Array_char_Data(&(particleData->m_recursionMdl))) {
-                    stock::CParticleEmitter2_CreateChildEmittersFromModel(emitter, nullptr, self->m_scene, M2Array_char_Data(&(particleData->m_recursionMdl)));
-                }
-
-                // A newer particle names its models by FileDataID.
-                char modelName[bind::kNameSize];
-
-                if (const char* geometry = bind::ParticleModel(self->m_shared, "GPID", i, modelName)) {
-                    stock::CParticleEmitter2_SetModel(emitter, nullptr, self->m_scene, geometry);
-                }
-
-                if (const char* recursion = bind::ParticleModel(self->m_shared, "RPID", i, modelName)) {
-                    stock::CParticleEmitter2_CreateChildEmittersFromModel(emitter, nullptr, self->m_scene, recursion);
-                }
-
-                stock::CParticleEmitter2_DetermineIfSimple(emitter, nullptr);
-                particle->m_visibilityTrack.m_currentValue = 1;
+        void FirstValues(CM2Shared* shared, CParticleEmitter2* e, M2Particle& p, uint32_t i)
+        {
+            float v;
+            if (FirstKey(p.m_emissionRateTrack, v))
+                Virtual(e, kSetEmissionRate, v);
+            Copy(e->m_params.m_emissionRateVariation, p.m_emissionRateVariation);
+            if (FirstKey(p.m_speedTrack, v))
+                Copy(e->m_params.m_speed, v);
+            if (FirstKey(p.m_variationTrack, v))
+                Copy(e->m_params.m_variation, v);
+            if (FirstKey(p.m_latitudeTrack, v))
+                Virtual(e, kSetLatitude, v);
+            if (FirstKey(p.m_longitudeTrack, v))
+                Virtual(e, kSetLongitude, v);
+            if (FirstKey(bind::GravityTrack(shared, i, p), v))
+                Copy(e->m_params.m_gravity, v);
+            if (FirstKey(p.m_lifeTrack, v))
+                Copy(e->m_params.m_life, v);
+            Copy(e->m_params.m_lifeVariation, p.m_lifeVariation);
+            if (FirstKey(p.m_widthTrack, v))
+                Virtual(e, kSetWidth, v);
+            if (FirstKey(p.m_lengthTrack, v))
+                Virtual(e, kSetLength, v);
+            const bind::ParticleExtra* extra = bind::ExtraOf(shared, i);
+            if (extra && extra->hasZSource)
+            {
+                Copy(v, extra->zSource);
+                stock::SetZsource(e, nullptr, v);
             }
+            else if (FirstKey(p.m_zsourceTrack, v))
+                stock::SetZsource(e, nullptr, v);
+        }
+
+        void SetFlags(CParticleEmitter2* e, const M2Particle& p, uint8_t kind)
+        {
+            const uint32_t f = p.m_flags;
+            uint32_t& out = e->m_flags;
+            out = f & 0x10 ? out | 0x200 : out & ~0x200u;
+            struct Pair { uint32_t from, to; };
+            for (const Pair& b : {Pair{0x40, 0x800}, Pair{0x20, 0x400}, Pair{0x800, 0x2000}, Pair{0x1000, 0x4000}})
+                if (f & b.from)
+                    out |= b.to;
+            if (kind == kSphere)
+            {
+                if (f & 0x80)
+                    out |= 0x1000;
+                if (f & 0x100)
+                    out |= 0x8000;
+            }
+            for (const Pair& b : {Pair{0x200, 0x10000}, Pair{0x2000, 0x40000}, Pair{0x4000, 0x80000}})
+                if (f & b.from)
+                    out |= b.to;
+            if (f & 0x8000)
+                out &= ~0x1u;
+            if (f & 0x80000)
+                out |= 0x800000;
+            float tail;
+            CopyFloat(tail, &p.m_tailLength);
+            stock::SetParticleStyle(e, nullptr, f & 0x20000, f & 0x40000, tail, f & 0x400);
+            if (f & 0x2)
+                e->m_flags |= 0x20;
+            if (f & 0x4)
+                e->m_flags |= 0x200000;
+        }
+
+        /// The emitter's material: its device blend state from the record's blend (read through bind::ParticleBlend),
+        /// depth write (flag 0x4) for blends 0, 1 and the unknown ones, lit (0x1) without the record's 0x1, fogged
+        /// (0x2) without its 0x8; no other bit.
+        CParticleMat MaterialOf(const CM2Shared* shared, const M2Particle& p)
+        {
+            static constexpr uint32_t kStates[8] = {0, 1, 2, 10, 3, 4, 5, blend::kParticleStateBlendAdd};
+            const uint8_t mode = bind::ParticleBlend(shared, p.m_blendMode);
+            CParticleMat mat{};
+            mat.m_blendMode = mode < 8 ? kStates[mode] : 0;
+            const bool depthWrite = mode < 2 || mode > 7;
+            mat.m_flags = (depthWrite ? 0x4u : 0u) | (p.m_flags & 0x1 ? 0u : 0x1u) | (p.m_flags & 0x8 ? 0u : 0x2u);
+            return mat;
+        }
+
+        /// A model name of the record's (its address and first character not null), or null.
+        const char* NameOf(const M2Array_char& name)
+        {
+            const char* s = ArrayOf<const char>(name.m_offset);
+            return s && *s ? s : nullptr;
+        }
+
+        void SetUp(CM2Model* self, CParticleEmitter2* e, M2Particle& p, uint32_t i, uint8_t kind)
+        {
+            CM2Shared* shared = self->m_shared;
+            FirstValues(shared, e, p, i);
+            SetFlags(e, p, kind);
+
+            const CParticleMat mat = MaterialOf(shared, p);
+            stock::SetTextureDimensions(e, nullptr, p.m_rows, p.m_cols);
+            if (p.m_flags & 0x10000)
+                stock::SetChooseRandomTexture(e, nullptr, 1);
+            stock::SetMaterial(e, nullptr, &mat, shared->m_textures[bind::ParticleTexture(shared, p)]);
+            if (bind::ModelSide* side = bind::Newer(shared); side && bind::RefractionParticle(p))
+                bind::NoteOnce(*side, bind::kNoteRefraction, shared->m_fileName,
+                               bind::g_switches.refractionParticles ? "refraction particles drawn as plain particles (RefractionParticles)"
+                                                                    : "refraction particles not emitted (RefractionParticles off)");
+
+            CParticleEmitter2_Params& params = e->m_params;
+            params.m_colorTrack = &p.m_colorTrack;
+            params.m_alphaTrack = &p.m_alphaTrack;
+            params.m_scaleTrack = &p.m_scaleTrack;
+            params.m_headCellTrack = &p.m_headCellTrack;
+            params.m_tailCellTrack = &p.m_tailCellTrack;
+            Copy(params.m_scaleVariationX, p.m_scaleVariation.x);
+            Copy(params.m_scaleVariationY, p.m_scaleVariation.y);
+            if (CM2Model* source = self->m_model30)
+                if (CParticleEmitter2* from = source->m_particleEmitters[i]; from->m_flags & 0x10)
+                {
+                    CImVector colors[3] = {};
+                    stock::GetReplacementColors(from, nullptr, &colors[0], &colors[1], &colors[2]);
+                    stock::SetParticleColors(e, nullptr, &colors[0], &colors[1], &colors[2]);
+                }
+
+            Copy(e->m_twinkleFPS, p.m_twinkleFPS);
+            Copy(e->m_twinkleOnOff, p.m_twinkleOnOff);
+            stock::SetTwinkleScale(e, nullptr, &p.m_twinkleScale);
+            Copy(e->m_ivelScale, p.m_ivelScale);
+            const CAaBox& tumble = p.m_tumble;
+            Copy(e->m_tumbleBaseX, tumble.b.x);
+            Copy(e->m_tumbleBaseY, tumble.b.y);
+            Copy(e->m_tumbleBaseZ, tumble.b.z);
+            e->m_tumbleSpanX = tumble.t.x - tumble.b.x;
+            e->m_tumbleSpanY = tumble.t.y - tumble.b.y;
+            e->m_tumbleSpanZ = tumble.t.z - tumble.b.z;
+            Copy(e->m_drag, p.m_drag);
+            Copy(params.m_initialSpin, p.m_initialSpin);
+            Copy(params.m_initialSpinVariation, p.m_initialSpinVariation);
+            Copy(params.m_spin, p.m_spin);
+            Copy(params.m_spinVariation, p.m_spinVariation);
+            Copy(e->m_windVectorX, p.m_windVector.x);
+            Copy(e->m_windVectorY, p.m_windVector.y);
+            Copy(e->m_windVectorZ, p.m_windVector.z);
+            Copy(e->m_windTime, p.m_windTime);
+            float speed1, scale1, speed2, scale2;
+            CopyFloat(speed1, &p.m_followSpeed1);
+            CopyFloat(scale1, &p.m_followScale1);
+            CopyFloat(speed2, &p.m_followSpeed2);
+            CopyFloat(scale2, &p.m_followScale2);
+            stock::SetFollowParams(e, nullptr, speed1, scale1, speed2, scale2);
+            e->m_priorityPlane = static_cast<uint32_t>(static_cast<int32_t>(p.m_priorityPlane));
+
+            if (kind == kSpline)
+                stock::SetSpline(e, nullptr, ArrayOf<const C3Vector>(p.m_spline.m_offset), p.m_spline.m_count);
+            if (const char* name = NameOf(p.m_geometryMdl))
+                stock::SetModel(e, nullptr, self->m_scene, name);
+            if (const char* name = NameOf(p.m_recursionMdl))
+                stock::CreateChildEmitters(e, nullptr, self->m_scene, name);
+            char byId[bind::kNameSize];
+            if (const char* name = bind::ParticleModel(shared, "GPID", i, byId))
+                stock::SetModel(e, nullptr, self->m_scene, name);
+            if (const char* name = bind::ParticleModel(shared, "RPID", i, byId))
+                stock::CreateChildEmitters(e, nullptr, self->m_scene, name);
+            stock::DetermineIfSimple(e, nullptr);
+            self->m_particles[i].m_visibilityTrack.m_currentValue = 1;
+        }
+    }
+
+    void FillRibbons(CM2Model* self, uint8_t* room)
+    {
+        const uint32_t count = self->m_shared->m_data->m_ribbons.m_count;
+        if (!count)
+            return;
+        for (uint32_t i = 0; i < count; ++i)
+            ZeroRibbon(self->m_ribbons[i]);
+        std::memset(self->m_ribbonEmitters, 0, static_cast<size_t>(count) * 4);
+        const uintptr_t base = reinterpret_cast<uintptr_t>(room);
+        for (uint32_t i = 0; i < count; ++i)
+            BuildRibbon(self, i, reinterpret_cast<CRibbonEmitter*>(base + i * kRibbonEmitterSize));
+    }
+
+    void FillParticles(CM2Model* self, uint8_t* room)
+    {
+        M2Data& d = *self->m_shared->m_data;
+        const uint32_t count = d.m_particles.m_count;
+        if (!count)
+            return;
+        for (uint32_t i = 0; i < count; ++i)
+            stock::ParticleCtor(&self->m_particles[i], nullptr);
+        std::memset(self->m_particleEmitters, 0, static_cast<size_t>(count) * 4);
+        const uintptr_t base = reinterpret_cast<uintptr_t>(room);
+        uint32_t used = 0;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            M2Particle& p = format::ParticleAt(&d.m_particles, i);
+            const uint8_t kind = p.m_emitterType;
+            CParticleEmitter2* e = nullptr;
+            if (const uint32_t size = EmitterSize(kind))
+            {
+                e = reinterpret_cast<CParticleEmitter2*>(base + used);
+                used += size;
+                (kind == kPlane ? stock::PlaneCtor : kind == kSphere ? stock::SphereCtor : stock::SplineCtor)(e, nullptr);
+            }
+            self->m_particleEmitters[i] = e;
+            if (!e)
+                NoEmitter();
+            e->m_flags &= ~0x1u;
+            SetUp(self, e, p, i, kind);
         }
     }
 }
