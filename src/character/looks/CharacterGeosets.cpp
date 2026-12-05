@@ -43,7 +43,6 @@ namespace wxl_modern_m2::character
         bool g_creatures = true;
         bool g_hairColorTextures = true;
         wxl::Hook<decltype(&CCharacterComponent_GeosRenderPrep)> g_prep;
-        wxl::Hook<decltype(&CCharacterComponent_ApplyMonsterGeosets)> g_monster;
 
         /// CCharacterComponent::ReplaceHairTexture (Wow.exe 0x004EA150, thiscall, two stack arguments: a hair style,
         /// the priority): the model's hair slot (M2TEX_HAIR, 6) bound to the CharSections texture of that style and
@@ -169,9 +168,9 @@ namespace wxl_modern_m2::character
     {
         namespace o = off::CCharacterComponent;
         if (!g_prep.Attach("CCharacterComponent::GeosRenderPrep", o::GeosRenderPrep, &CCharacterComponent_GeosRenderPrep) ||
-            !g_monster.Attach("CCharacterComponent::ApplyMonsterGeosets", o::ApplyMonsterGeosets, &CCharacterComponent_ApplyMonsterGeosets))
+            !wxl::AttachLink("CCharacterComponent::ApplyMonsterGeosets", o::ApplyMonsterGeosets, &CCharacterComponent_ApplyMonsterGeosets,
+                             native::g_original.applyMonsterGeosets))
             return false;
-        native::g_original.applyMonsterGeosets = reinterpret_cast<decltype(native::g_original.applyMonsterGeosets)>(g_monster.Original());
         // Every component's model known (Init, FreeComponent); an NPC of a race CharSections lacks (RetailRaceNpcs): its
         // component made from its baked skin.
         const bool init = g_init.Attach("CCharacterComponent::Init", o::Init, &CCharacterComponent_Init);

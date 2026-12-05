@@ -61,8 +61,9 @@ namespace wxl_modern_m2::native
     int32_t __cdecl M2Init_StridedParticles(uint8_t* base, uint32_t size, const client::M2Data& data,
                                             client::M2Array_M2Particle& array, uint32_t stride);
 
-    /// The client's functions the wrappers call: their entry points in Wow.exe until the hooks are in (through them a
-    /// harness calls the client's code), then the hooks' trampolines (native/Install.cpp, character/looks/CharacterGeosets.cpp).
+    /// The client's functions the wrappers call: their entry points in Wow.exe until the wrappers are in (through them a
+    /// harness calls the client's code), then each field is the link its wrapper is attached with (native/Install.cpp,
+    /// character/looks/CharacterGeosets.cpp): the core writes the next link of the chain there and keeps it up to date.
     struct Originals
     {
         decltype(&CM2Shared_Load) load;

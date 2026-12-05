@@ -33,27 +33,20 @@ namespace wxl_modern_m2::native
             wxl::Log::Warn("{}: not replaced", name);
             return false;
         }
-        /// A wrapper laid over the client's function, which it calls through `original` (the hook's trampoline once in).
-        template <class H, class F>
-        bool Wrap(H& hook, const char* name, uintptr_t address, F* with, F*& original)
+        /// A wrapper laid over the client's function, which it calls through `link`: the core writes the next link of the
+        /// chain there and keeps it up to date whenever the chain changes.
+        template <class F>
+        bool Wrap(const char* name, uintptr_t address, F* with, F*& link)
         {
-            if (!hook.Attach(name, address, with))
-            {
-                wxl::Log::Warn("{}: not wrapped", name);
-                return false;
-            }
-            original = reinterpret_cast<F*>(hook.Original());
-            return true;
+            if (wxl::AttachLink(name, address, with, link))
+                return true;
+            wxl::Log::Warn("{}: not wrapped", name);
+            return false;
         }
-        // Each replacement is the whole function: its hook's next link is never called. A wrapper calls the client's
-        // function through native::g_original (the load and the parse do for the client's own models).
-        wxl::Hook<decltype(&native::CM2Shared_Load)> g_load;
-        wxl::Hook<decltype(&native::CM2Shared_FinishLoading)> g_finishLoading;
-        wxl::Hook<decltype(&native::CM2Shared_dtor)> g_dtor;
-        wxl::Hook<decltype(&native::CM2Shared_Initialize)> g_initialize;
-        wxl::Hook<decltype(&native::MakeSkinFileName)> g_skinName;
+        // Each replacement is the whole function: its hook's next link is never called. A wrapper has no hook object: it
+        // calls the client's function through its field of native::g_original, which the core keeps up to date (the load
+        // and the parse do for the client's own models).
         wxl::Hook<decltype(&native::CM2Shared_InitializeSkinProfile)> g_initializeSkin;
-        wxl::Hook<decltype(&native::CM2Shared_SubstituteSimpleShaders)> g_simpleShaders;
         wxl::Hook<decltype(&native::CM2Shared_GetEffect_00836C90)> g_batchEffect;
         wxl::Hook<decltype(&native::CM2Shared_GetEffect_00836600)> g_countEffect;
         wxl::Hook<decltype(&native::CM2Model_InitializeLoaded)> g_initializeLoaded;
@@ -64,15 +57,12 @@ namespace wxl_modern_m2::native
         wxl::Hook<decltype(&native::CM2Scene_Animate)> g_sceneAnimate;
         wxl::Hook<decltype(&native::CM2Model_ReplaceTexture)> g_replaceTexture;
         wxl::Hook<decltype(&native::CM2Model_ReplaceParticleColor)> g_replaceParticleColor;
-        wxl::Hook<decltype(&native::CM2Model_SetPrimaryBoneSequence)> g_primarySequence;
         wxl::Hook<decltype(&native::CM2Model_GetNumGeometryBatches)> g_geometryBatches;
         wxl::Hook<decltype(&native::CM2Model_GetNumCombinableDoodadBatches)> g_combinableBatches;
         wxl::Hook<decltype(&native::CM2Model_GetNumPrimitives)> g_primitives;
         wxl::Hook<decltype(&native::CM2Model_GatherModelBatchesShadowMap)> g_shadowBatches;
         wxl::Hook<decltype(&native::CM2Model_RenderBatchShadowMap)> g_shadowBatchRender;
         wxl::Hook<decltype(&native::CM2Model_SetGeometryVisible)> g_geometryVisible;
-        wxl::Hook<decltype(&native::MakeAnimFileName)> g_animName;
-        wxl::Hook<decltype(&native::CM2Shared_FinishLoadingLowPrioritySequence)> g_finishSequence;
 
         /// The record group: every reader of particles and cameras (CM2Scene::Animate, which also reads the
         /// merged-layer mark, goes in with the load group), and the blend times, or none of them.
@@ -89,8 +79,8 @@ namespace wxl_modern_m2::native
                    Replace(g_replaceTexture, "CM2Model::ReplaceTexture", off::CM2Model::ReplaceTexture, &native::CM2Model_ReplaceTexture) &&
                    Replace(g_replaceParticleColor, "CM2Model::ReplaceParticleColor", off::CM2Model::ReplaceParticleColor,
                            &native::CM2Model_ReplaceParticleColor) &&
-                   Wrap(g_primarySequence, "CM2Model::SetPrimaryBoneSequence", off::CM2Model::SetPrimaryBoneSequence,
-                        &native::CM2Model_SetPrimaryBoneSequence, g_original.setPrimaryBoneSequence);
+                   Wrap("CM2Model::SetPrimaryBoneSequence", off::CM2Model::SetPrimaryBoneSequence, &native::CM2Model_SetPrimaryBoneSequence,
+                        g_original.setPrimaryBoneSequence);
         }
     }
 
@@ -107,16 +97,15 @@ namespace wxl_modern_m2::native
             wxl::Log::Warn("models: the record readers are not all in: newer models with particles or cameras stay unread");
         // The load group goes together: a model the native load reads is only freed, parsed and drawn by natives.
         const bool all =
-            Wrap(g_dtor, "CM2Shared::~CM2Shared", off::CM2Shared::CancelAllDeferredSequences::CM2Shared::dtor, &native::CM2Shared_dtor,
+            Wrap("CM2Shared::~CM2Shared", off::CM2Shared::CancelAllDeferredSequences::CM2Shared::dtor, &native::CM2Shared_dtor,
                  g_original.sharedDtor) &&
-            Wrap(g_finishLoading, "CM2Shared::FinishLoading", off::CM2Shared::FinishLoading, &native::CM2Shared_FinishLoading,
-                 g_original.finishLoading) &&
-            Wrap(g_initialize, "CM2Shared::Initialize", off::CM2Shared::Initialize, &native::CM2Shared_Initialize, g_original.initialize) &&
-            Wrap(g_skinName, "MakeSkinFileName", off::MakeSkinFileName, &native::MakeSkinFileName, g_original.makeSkinFileName) &&
+            Wrap("CM2Shared::FinishLoading", off::CM2Shared::FinishLoading, &native::CM2Shared_FinishLoading, g_original.finishLoading) &&
+            Wrap("CM2Shared::Initialize", off::CM2Shared::Initialize, &native::CM2Shared_Initialize, g_original.initialize) &&
+            Wrap("MakeSkinFileName", off::MakeSkinFileName, &native::MakeSkinFileName, g_original.makeSkinFileName) &&
             Replace(g_initializeSkin, "CM2Shared::InitializeSkinProfile", off::CM2Shared::InitializeSkinProfile,
                     &native::CM2Shared_InitializeSkinProfile) &&
-            Wrap(g_simpleShaders, "CM2Shared::SubstituteSimpleShaders", off::CM2Shared::SubstituteSimpleShaders,
-                 &native::CM2Shared_SubstituteSimpleShaders, g_original.substituteSimpleShaders) &&
+            Wrap("CM2Shared::SubstituteSimpleShaders", off::CM2Shared::SubstituteSimpleShaders, &native::CM2Shared_SubstituteSimpleShaders,
+                 g_original.substituteSimpleShaders) &&
             Replace(g_batchEffect, "CM2Shared::GetEffect (batch)", off::CM2Shared::GetEffect_836C90, &native::CM2Shared_GetEffect_00836C90) &&
             Replace(g_countEffect, "CM2Shared::GetEffect (count)", off::CM2Shared::GetEffect, &native::CM2Shared_GetEffect_00836600) &&
             // Every reader of the merged-layer mark: a newer model's effect 0 drawn, counted and shadowed.
@@ -136,8 +125,8 @@ namespace wxl_modern_m2::native
         bind::g_switches.skeletons = true;
         bind::g_switches.streamedSequences =
             all &&
-            Wrap(g_animName, "MakeAnimFileName", off::MakeAnimFileName, &native::MakeAnimFileName, g_original.makeAnimFileName) &&
-            Wrap(g_finishSequence, "CM2Shared::FinishLoadingLowPrioritySequence", off::CM2Shared::FinishLoadingLowPrioritySequence,
+            Wrap("MakeAnimFileName", off::MakeAnimFileName, &native::MakeAnimFileName, g_original.makeAnimFileName) &&
+            Wrap("CM2Shared::FinishLoadingLowPrioritySequence", off::CM2Shared::FinishLoadingLowPrioritySequence,
                  &native::CM2Shared_FinishLoadingLowPrioritySequence, g_original.finishSequence);
         bind::g_switches.skeletonParents = s.SkeletonParents;
         bind::g_switches.skeletonParentPivots = s.SkeletonParentPivots;
@@ -158,7 +147,7 @@ namespace wxl_modern_m2::native
         const bool geosets = loadGroup && Replace(g_geometryVisible, "CM2Model::SetGeometryVisible", off::CM2Model::SetGeometryVisible,
                                                   &native::CM2Model_SetGeometryVisible);
         // The load last: no newer model is read unless everything that handles one is in.
-        return loadGroup && geosets && Wrap(g_load, "CM2Shared::Load", off::CM2Shared::Load, &native::CM2Shared_Load, g_original.load);
+        return loadGroup && geosets && Wrap("CM2Shared::Load", off::CM2Shared::Load, &native::CM2Shared_Load, g_original.load);
     }
 
     void TellLoad(bool loaded)

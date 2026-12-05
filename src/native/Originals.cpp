@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The client's functions the wrappers call (native/Natives.hpp), at their entry points until the hooks are in.
+// The client's functions the wrappers call (native/Natives.hpp), at their entry points until the wrappers are in; the core
+// keeps them up to date after.
 
 #include "native/Natives.hpp"
 
